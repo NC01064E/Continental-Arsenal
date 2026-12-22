@@ -18,6 +18,13 @@
     return boxes[key] = b;
   }
   const join = list => list.filter(Boolean).reduce((a, c) => ({ svg: a.svg + c.svg, box: a.box ? [Math.min(a.box[0], c.box[0]), Math.min(a.box[1], c.box[1]), Math.max(a.box[2], c.box[2]), Math.max(a.box[3], c.box[3])] : c.box }), { svg: '', box: null });
+  /** Where a receiver's front face is. Ahead of it is only the threaded collar for the barrel nut, which the handguard covers. */
+  function faceOf(key, rail, fallback) {
+    if (!SHAPES[key]) return fallback;
+    const v = SHAPES[key][0].split('z')[0].match(/-?\d+/g).map(Number); let x = v[0], y = v[1], face = -Infinity;
+    for (let i = 2; i <= v.length; i += 2) { if (y < rail + 25) face = Math.max(face, x); x += v[i]; y += v[i + 1]; }
+    return Math.abs(face - fallback) < 40 ? face : fallback;
+  }
   /** A traced part, moved so its joint sits at x, y. */
   function trace(key, x, y, { sx = 1, sy = 1, clip } = {}) {
     if (!SHAPES[key]) return null;   // nobody has traced this part yet
@@ -200,7 +207,7 @@
 
     /* the front end */
     const bp = get('Barrel').part, gas = REACH[bp.fit?.gas] ?? 1000, block = Math.min(gas - (A?.seat ?? 0), length * 100 - 230), tube = barrel(bp, length, { bolt, seat: bolt ? 70 : A.seat, block }), muz = tube.end;
-    const hg = !bolt && handguard(sku('Handguard'), get('Handguard').part.fit?.length ?? 13, rail, A.tooth), floor = bolt ? C.floor : hg.bot, nose = bolt ? C.nose : hg.x1;
+    const hg = !bolt && handguard(sku('Handguard'), get('Handguard').part.fit?.length ?? 13, rail, faceOf(sku('Upper receiver') ?? sku('Lower receiver'), rail, A.tooth)), floor = bolt ? C.floor : hg.bot, nose = bolt ? C.nose : hg.x1;
     const out = bolt ? [430, -300] : [420, 0], can = sku('Suppressor'), adapter = sku('Suppressor adapter');
     const canX = can ? muz + (adapter ? 40 : -50) : 0, canPiece = !can ? null : can === 'OCL-POLONIUM-30' ? polonium(canX) : trace(can, canX, 0);
 
@@ -230,7 +237,6 @@
       const id = `handle-${build.id}`;
       items.push({ role: 'Action', sku: sku('Action'), name: get('Action').part.name, svg: `<clipPath id="${id}"><polygon points="${handle}"/></clipPath>${trace(shape, 0, 0, { clip: id }).svg}`, box: [-882, 12, -572, 262], move: [0, -300], again: true });
     } else {
-      add('Handguard', hg.piece, [out[0], -330]);
       const one = has(get('Lower receiver')?.part ?? { name: '' }, /upper and lower/i), up = sku('Upper receiver'), low = sku('Lower receiver');
       // Inside parts show only when the picture is taken apart.
       if (get('Bolt carrier')) add('Bolt carrier', trace(CARRIERS[sku('Bolt carrier')] ?? 'TOOLCRAFT-DLC-BCG', -20, 0), [0, one ? -380 : -40], { inside: true });
@@ -260,6 +266,7 @@
       if (get('Charging handle')) { const x = big ? -930 : -835; add('Charging handle', join([poly([[x, -104], [x + 26, -110], [x + 120, -104], [x + 120, -72], [x + 40, -72], [x + 30, -58], [x - 16, -62], [x - 22, -84]]), rect(x + 4, -100, 100, 9, 'h')]), [-330, -330]); }
       if (up) add('Upper receiver', trace(up, 0, 0), [0, -330]);
       if (get('Port cover')) add('Port cover', join([rect(-385, -50, 300, 88, 'b', 8), rect(-372, -42, 118, 58, 'm', 6), rect(-216, -42, 118, 58, 'm', 6), rect(-368, -36, 110, 16, 'h', 4), rect(-212, -36, 110, 16, 'h', 4), rect(-390, 32, 310, 9, 'h', 4)]), [0, -330]);
+      add('Handguard', hg.piece, [out[0], -330]);   // last, so it covers the receiver's threads and the barrel nut
     }
 
     /* the top rail, packed from the rear sight forward */
