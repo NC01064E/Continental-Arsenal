@@ -298,11 +298,13 @@ table.sorts{--cell:98px}.fold td>a{margin-top:-8px}.sorts thead{display:block;bo
 <div id="pop" popover tabindex="-1"></div>
 <dialog class="dr" id="drawer" aria-labelledby="dr-title"></dialog>
 <div id="subtitle" role="status" aria-live="polite"></div>
-<script src="price-wire/fit.js"></script>
-<script src="price-wire/ballistics.js"></script>
-<script src="price-wire/shapes.js"></script>
-<script src="price-wire/draw.js"></script>
-<script src="price-wire/feed.js"></script>
+<script>/* Connections drop. A file that didn't arrive is asked for once more, before the next one runs. */
+function again(arrived, file) { if (!arrived) document.write(`<script src="price-wire/${file}.js?again"><\/script>`); }</script>
+<script src="price-wire/fit.js"></script><script>again(window.checkFit, 'fit')</script>
+<script src="price-wire/ballistics.js"></script><script>again(window.fly, 'ballistics')</script>
+<script src="price-wire/shapes.js"></script><script>again(window.PART_SHAPES, 'shapes')</script>
+<script src="price-wire/draw.js"></script><script>again(window.assemble, 'draw')</script>
+<script src="price-wire/feed.js"></script><script>again(window.PRICE_WIRE, 'feed')</script>
 <script>
 'use strict';
 /* ---------- helpers ---------- */
@@ -771,6 +773,7 @@ function render() {
   const { page, arg, tab } = route(), here = location.hash, focus = document.activeElement?.dataset?.k, caret = document.activeElement?.selectionStart;
   $('.nav').innerHTML = NAV.map(([k, t, i]) => html`<a href="#/${k}" ${page === k || (page === 'build' && !k) ? new Safe('aria-current="page"') : ''}>${icon(i)}${t}</a>`.s).join('');
   $('#sound').innerHTML = icon(S.sound ? 'sound' : 'mute').s; $('#sound').setAttribute('aria-pressed', S.sound);
+  if (typeof checkFit !== 'function' || typeof fly !== 'function') { $('#hero').hidden = true; $('#view').innerHTML = html`<section class="wrap"><div class="empty">Part of the page didn't load.<br><button class="btn" data-act="reload">Try again</button></div></section>`.s; return; }
   if (!F) { $('#hero').hidden = true; $('#view').innerHTML = html`<section class="wrap"><div class="empty">${WEB ? 'The prices didn\'t load. Reload the page to try again.' : html`Prices haven't been collected yet.<br>Double-click <code>Refresh prices.command</code>, next to this page.`}</div></section>`.s; return; }
   const b = page === 'build' && F.builds.find(x => slug(x) === arg);
   $('#hero').hidden = !!page && !(page === 'build' && !b);
@@ -795,6 +798,7 @@ document.addEventListener('error', e => { if (e.target.tagName === 'IMG') e.targ
 
 /* ---------- actions ---------- */
 const act = {
+  reload: () => location.reload(),
   unsift: () => { for (const s of $$('[data-sift]')) s.value = ''; sift(); $('.opt[aria-selected=true]', $('#pop'))?.focus(); },
   pick: el => openPicker(el), ghost: el => openPicker($('.pick', el.parentNode)),
   choose: el => { const { b, role } = popFor, k = popFor.btn.dataset.k; $('#pop').hidePopover(); choose(b, role, el.dataset.sku || null); $(`[data-k="${CSS.escape(k)}"]`)?.focus({ preventScroll: true }); },
@@ -1125,7 +1129,7 @@ document.addEventListener('change', e => { if (e.target.dataset?.dial) render();
 </script>
 <script>
 /* ---------- the finished build, pieced together from its parts ---------- */
-const canDraw = typeof assemble === 'function' && typeof shapeDefs === 'function';   // draw.js and shapes.js sit next to the feed
+const canDraw = typeof assemble === 'function' && typeof shapeDefs === 'function' && !!window.PART_SHAPES;   // draw.js and shapes.js sit next to the feed. Without them the page works, just without pictures
 if (canDraw) document.body.insertAdjacentHTML('afterbegin', shapeDefs());
 const HOME_WIDE = 5700, drawn = {};                                                  // home shows every build at the same scale: 57" across
 const low = s => /^(IR|ARCA)\b/.test(s) ? s : s[0].toLowerCase() + s.slice(1);
