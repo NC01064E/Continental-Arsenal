@@ -260,7 +260,7 @@ figure.stage{position:relative;margin:0 0 30px;padding:14px clamp(12px,2vw,28px)
   <div class="tools">
     <div class="search"><input id="q" type="search" placeholder="Find a part" aria-label="Find a part" autocomplete="off"><kbd>/</kbd></div>
     <a class="wire" href="#/wire"><span class="pulse"></span><span id="next"></span></a>
-    <button class="icon-btn" id="sound" aria-pressed="false" aria-label="Sound" title="Sound"></button>
+    <button class="icon-btn" id="sound" aria-pressed="false" aria-label="Music and sounds" title="Music and sounds"></button>
   </div>
 </header>
 <div id="banner"></div>
@@ -465,6 +465,51 @@ function ping() {
     a.gain.setValueAtTime(g, t); a.gain.exponentialRampToValueAtTime(.0001, t + d); o.start(t); o.stop(t + d);
   }
 }
+
+/** Music plays while sound is on and the page is in view, and nothing is fetched until someone turns it on.
+    It is one long mix, cut on the bar into the pieces in price-wire/set. Each piece is timed to the exact sample after
+    the one before, so the beat never slips; after the last piece it carries on from piece `back`, for ever. */
+let mix;
+const wantsMusic = () => S.sound && !document.hidden;
+const script = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = () => { s.remove(); ok(); }; s.onerror = no; document.head.append(s); });
+async function piece(ctx, n) {
+  await script(`price-wire/set/${n}.js`); const raw = atob(PRICE_SET[n]); delete PRICE_SET[n];
+  const sound = await ctx.decodeAudioData(Uint8Array.from(raw, c => c.charCodeAt(0)).buffer), d = sound.getChannelData(0);
+  // Browsers put different amounts of silence in front of what they decode. A click that is never played marks the true start.
+  let click = 0; for (let i = 0; i < sound.sampleRate * .15; i++) if (Math.abs(d[i]) > Math.abs(d[click])) click = i;
+  return { sound, start: click / sound.sampleRate + PRICE_SET.lead };
+}
+/** Keeps the next stretch lined up, well before it is needed. */
+async function lineUp(ahead = 20) {
+  if (!mix || mix.busy || mix.misses > 2 || mix.ctx.state !== 'running') return;
+  mix.busy = true;
+  try {
+    const { ctx, out } = mix, X = .004;
+    while (mix.at < ctx.currentTime + ahead) {
+      const n = mix.next, { sound, start } = await piece(ctx, n), secs = PRICE_SET.secs, late = ctx.currentTime + .05 > mix.at - X;
+      if (late) mix.at = ctx.currentTime + .1; // a slow connection: carry on as soon as it can
+      const from = ctx.createBufferSource(), edge = ctx.createGain(), at = mix.at; from.buffer = sound; from.connect(edge).connect(out);
+      edge.gain.setValueAtTime(0, at - X); edge.gain.linearRampToValueAtTime(1, at + X); edge.gain.setValueAtTime(1, at + secs - X); edge.gain.linearRampToValueAtTime(0, at + secs + X);
+      from.start(at - X, start - X, secs + 2 * X); from.onended = () => edge.disconnect();
+      mix.log.push({ n, at }); if (mix.log.length > 40) mix.log.shift();
+      mix.misses = 0; mix.at = at + secs; mix.next = n + 1 < PRICE_SET.pieces ? n + 1 : PRICE_SET.back;
+    }
+  } catch { mix.misses++; } finally { mix.busy = false; }
+}
+async function music() {
+  if (!mix) {
+    if (!wantsMusic()) return;
+    const ctx = new AudioContext(), out = ctx.createGain(); out.gain.value = 0; out.connect(ctx.destination);
+    mix = { ctx, out, at: 0, next: 0, log: [], busy: false, misses: 0 }; ctx.onstatechange = () => lineUp(); setInterval(lineUp, 1000);
+  }
+  const { ctx, out } = mix, g = out.gain, now = ctx.currentTime, fade = (to, s) => { g.cancelScheduledValues(now); g.setValueAtTime(g.value, now); g.linearRampToValueAtTime(to, now + s); };
+  clearTimeout(mix.stop);
+  if (!wantsMusic()) { fade(0, .5); mix.stop = setTimeout(() => ctx.suspend(), 550); return; }
+  // A browser won't start sound by itself, so a visitor who left it on hears it from their first click or key press.
+  if (ctx.state !== 'running') { for (const t of ['click', 'keydown']) addEventListener(t, music, { once: true }); ctx.resume().catch(() => {}); }
+  mix.misses = 0; fade(.6, 1.5); lineUp();
+}
+document.addEventListener('visibilitychange', music);
 
 /* ---------- views ---------- */
 const NAV = [['', 'Builds', 'home'], ['parts', 'Parts', 'grid'], ['buy', 'Buy list', 'cart'], ['wire', 'Price wire', 'pulse'], ['notes', 'Notes', 'note']];
@@ -786,9 +831,9 @@ document.addEventListener('input', e => {
   else if (e.target.id === 'q') { if (route().page !== 'parts') { if (e.target.value) { lastRoute = '#/parts'; history.pushState(null, '', '#/parts'); } else return; } render(); $('#q').focus(); }
 });
 document.addEventListener('keydown', e => { if (e.key === '/' && !e.target.closest('input,textarea,select,dialog') && !popFor) { e.preventDefault(); $('#q').focus(); } if (e.key === 'Escape' && e.target.id === 'q') { e.target.value = ''; e.target.blur(); render(); } });
-$('#sound').onclick = () => { S.sound = !S.sound; save(); ping(); $('#sound').innerHTML = icon(S.sound ? 'sound' : 'mute').s; $('#sound').setAttribute('aria-pressed', S.sound); };
+$('#sound').onclick = () => { S.sound = !S.sound; save(); ping(); music(); $('#sound').innerHTML = icon(S.sound ? 'sound' : 'mute').s; $('#sound').setAttribute('aria-pressed', S.sound); };
 addEventListener('hashchange', () => { if (popFor) $('#pop').hidePopover(); if ($('#drawer').open) $('#drawer').close(); render(); });
-addEventListener('storage', e => { if (e.key === KEY) { S = load(); render(); } });
+addEventListener('storage', e => { if (e.key === KEY) { S = load(); render(); music(); } });
 
 /* ---------- live prices ---------- */
 /** The checks keep the time of the Mac that runs them, which may not be the reader's. */
@@ -1225,7 +1270,7 @@ void main(){
   new IntersectionObserver(([e]) => { seen = e.isIntersecting; go(); }).observe(cv); document.addEventListener('visibilitychange', go); calm.addEventListener('change', go); new ResizeObserver(still).observe(cv);
   document.getElementById('hero').addEventListener('pointermove', e => { mx = e.clientX / innerWidth * 2 - 1; my = 1 - e.clientY / innerHeight * 2; });
 })();
-render();
+render(); music();
 </script>
 </body>
 </html>
