@@ -1,0 +1,1231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Continental Arsenal: Parts Ledger</title>
+<meta name="description" content="Five builds, every part, live prices, fit checks and ballistic charts.">
+<meta property="og:title" content="Continental Arsenal">
+<meta property="og:description" content="Five builds, every part, live prices, fit checks and ballistic charts.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%2307080c' stroke='%23e3b341' stroke-width='3'/%3E%3Cpath d='M20.500 11.500a6.500 6.500 0 1 0 0 9' fill='none' stroke='%23e3b341' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&family=Marcellus&display=swap">
+<style>
+:root{
+  --night:#07080c;--panel:#0e1017;--panel-2:#151823;--line:#242938;--line-2:#363d52;
+  --ink:#eef0f6;--ink-2:#b4bacb;--ink-3:#868ea3;
+  --crimson:#ff2a4d;--ice:#2cc8ff;--violet:#a56bff;
+  --gold:#e3b34c;--ok:#45d69a;--warn:#ffb545;--stop:#ff7a1a;
+  --c:var(--crimson);--mark:#e8304c;
+  --display:Marcellus,"Optima","Palatino Linotype",Georgia,serif;
+  --ui:Barlow,"Avenir Next","Segoe UI",system-ui,sans-serif;
+  --cond:"Barlow Condensed","Avenir Next Condensed","Arial Narrow",var(--ui);
+  --pad:clamp(16px,4vw,56px);--r:6px;
+}
+[data-c=heavy]{--c:#ff2a4d;--mark:#e8304c}[data-c=long]{--c:#2cc8ff;--mark:#1f9fd0}[data-c=whisper]{--c:#a56bff;--mark:#9a63f0}[data-c=cold]{--c:#2dffb5;--mark:#17a877}[data-c=follow]{--c:#ff9a1f;--mark:#c98a12}
+*{box-sizing:border-box}html{scroll-behavior:smooth;scrollbar-color:var(--line-2) var(--night)}
+body{margin:0;background:var(--night);color:var(--ink);font:400 16px/1.5 var(--ui);-webkit-font-smoothing:antialiased;min-height:100vh}
+h1,h2,h3,p,ul,ol,dl,dd,figure{margin:0;padding:0}ul,ol{list-style:none}
+h1,h2{font-family:var(--display);font-weight:400;line-height:1.08;text-wrap:balance}
+button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer;background:none;border:0;padding:0;text-align:inherit}
+a{color:inherit;text-decoration-color:var(--line-2);text-underline-offset:3px}a:hover{text-decoration-color:currentColor}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px;border-radius:3px}
+[hidden]{display:none!important}
+.num{font-variant-numeric:tabular-nums;font-family:var(--cond);font-weight:600;letter-spacing:.01em}
+.muted{color:var(--ink-3)}.soft{color:var(--ink-2)}.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.icon{width:1.05em;height:1.05em;flex:none;vertical-align:-.16em}
+.skip{position:absolute;left:-999px}.skip:focus{left:12px;top:12px;z-index:99;background:var(--gold);color:#000;padding:8px 14px}
+
+/* Top bar */
+.top{position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:28px;padding:12px var(--pad);background:rgb(7 8 12/.86);backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:10px;font:400 18px var(--display);text-decoration:none;white-space:nowrap}.brand svg{width:26px;height:26px;color:var(--gold)}
+.nav{display:flex;gap:4px;flex:1}.nav a{padding:7px 12px;text-decoration:none;color:var(--ink-2);border-radius:var(--r);font-weight:500;white-space:nowrap}
+.nav a:hover{color:var(--ink);background:var(--panel-2)}.nav a[aria-current]{color:var(--ink);box-shadow:inset 0 -2px var(--gold);border-radius:var(--r) var(--r) 0 0}.nav a svg{display:none}
+.tools{display:flex;align-items:center;gap:14px}
+.search{position:relative}.search input{width:190px;padding:7px 30px 7px 12px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r)}.search input::placeholder{color:var(--ink-3)}
+.search kbd{position:absolute;right:8px;top:50%;translate:0 -50%;font:500 12px var(--ui);color:var(--ink-3);border:1px solid var(--line-2);border-radius:3px;padding:0 6px}.search input:focus+kbd{display:none}
+.wire{display:flex;align-items:center;gap:8px;color:var(--ink-2);font-size:14px;text-decoration:none;white-space:nowrap}
+.pulse{width:8px;height:8px;border-radius:50%;background:var(--ok);box-shadow:0 0 10px var(--ok);animation:pulse 2.4s infinite}.stale .pulse{background:var(--stop);box-shadow:0 0 10px var(--stop)}
+@keyframes pulse{50%{opacity:.35}}
+.icon-btn{width:36px;height:36px;display:grid;place-items:center;border-radius:var(--r);color:var(--ink-2)}.icon-btn:hover{background:var(--panel-2);color:var(--ink)}.icon-btn[aria-pressed=true]{color:var(--gold)}
+
+/* Hero */
+.hero{position:relative;min-height:min(74vh,720px);display:grid;align-items:end;overflow:hidden;background:radial-gradient(60% 80% at 70% 40%,#2a0a1c,transparent),linear-gradient(#0a0b14,#07080c)}
+.hero canvas{position:absolute;inset:0;width:100%;height:100%}
+.hero::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgb(7 8 12/.86),rgb(7 8 12/.5) 38%,transparent 62%),linear-gradient(transparent 70%,var(--night));pointer-events:none}
+.hero-in{position:relative;z-index:1;padding:clamp(56px,10vh,110px) var(--pad) clamp(40px,7vh,72px);max-width:860px}
+.hero h1{font-size:clamp(46px,8vw,104px);letter-spacing:-.01em}
+.hero-sub{margin-top:14px;font-size:clamp(17px,1.6vw,21px);color:var(--ink-2);max-width:34em}
+.togo{margin-top:clamp(28px,5vh,52px)}.togo p{color:var(--ink-2);margin-bottom:10px}
+.flap{display:inline-flex;gap:4px;font:600 clamp(40px,6.4vw,76px)/1 var(--cond);font-variant-numeric:tabular-nums}
+.flap.sm{font-size:44px;gap:3px}
+.flap i{position:relative;font-style:normal;display:grid;place-items:center;min-width:.66em;height:1.22em;padding:0 .06em;border-radius:5px;background:linear-gradient(#1c202d 0 49%,#05060a 49% 51%,#151823 51%);color:#fff;box-shadow:0 1px 0 #2d3346 inset,0 8px 20px rgb(0 0 0/.5)}
+.flap i.p{min-width:.3em;background:none;box-shadow:none;padding:0;color:var(--ink-2)}.flap i.flip{animation:flip .13s ease-in}
+@keyframes flip{50%{transform:scaleY(.06);filter:brightness(.4)}}
+
+/* Ticker */
+.ticker{border-block:1px solid var(--line);background:#0a0c12;overflow:hidden;white-space:nowrap;display:flex}
+.ticker ul{display:flex;gap:44px;padding:11px 22px;animation:tick var(--dur,80s) linear infinite;flex:none}.ticker:hover ul,.ticker:focus-within ul{animation-play-state:paused}
+.ticker button{display:flex;gap:9px;align-items:baseline;font-size:15px;color:var(--ink-2)}.ticker button:hover{color:var(--ink)}
+@keyframes tick{to{transform:translateX(-100%)}}
+.up,.down{white-space:nowrap}.up{color:#ff8f86}.down{color:var(--ok)}
+
+/* Sections */
+.wrap{padding:clamp(32px,6vh,64px) var(--pad)}.wrap>h2,.head h2{font-size:clamp(28px,3.4vw,44px)}
+.head{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:16px 32px;margin-bottom:24px}.head p{color:var(--ink-2);max-width:62ch;margin-top:8px}
+.btn{display:inline-flex;align-items:center;gap:8px;padding:9px 15px;border:1px solid var(--line-2);border-radius:var(--r);font-weight:500;background:var(--panel-2);text-decoration:none;white-space:nowrap}
+.btn:hover{border-color:var(--ink-3);background:#1c2030}.btn.gold{background:var(--gold);border-color:var(--gold);color:#17110a;font-weight:600}.btn.gold:hover{background:#f2c763}.btn.sm{padding:5px 11px;font-size:14px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.stop{display:flex;gap:16px;align-items:start;padding:18px 20px;border-radius:var(--r);background:#24130a;border:1px solid var(--stop);color:#ffe9d9}
+.stop .icon{width:26px;height:26px;color:var(--stop);margin-top:1px}.stop b{display:block;font-size:18px;color:#fff}.stop>div{min-width:0}.stop .btn{white-space:normal}.stop .row{margin-top:12px}.stops{display:grid;gap:12px;margin-bottom:36px}
+
+/* Build bands */
+.band{position:relative;display:grid;grid-template-columns:minmax(230px,1fr) minmax(0,2.6fr);gap:24px 48px;align-items:center;padding:34px 0;border-top:1px solid var(--line)}
+.band h3{font:400 clamp(32px,4vw,54px)/1 var(--display)}.band h3 a{text-decoration:none}.band h3 a::after{content:"";position:absolute;inset:0}
+.band:hover h3{text-shadow:0 0 28px var(--c)}
+.band-meta{display:flex;flex-wrap:wrap;gap:4px 22px;margin-top:16px;color:var(--ink-2)}.band-meta b{color:var(--ink);font-size:21px}
+.lineup{display:grid;grid-template-columns:repeat(auto-fill,minmax(66px,1fr));gap:3px}.lineup .x{height:58px}
+.x{position:relative;isolation:isolate;background:#000;overflow:hidden;flex:1 1 0;min-width:0;border-radius:3px}
+.x img{width:100%;height:100%;object-fit:contain;filter:grayscale(1) invert(1) contrast(1.2);mix-blend-mode:screen;display:block}
+.x.wood img{filter:grayscale(1) invert(1) brightness(.8) contrast(2.6)}
+.x::after{content:"";position:absolute;inset:0;background:#7f8aa8;mix-blend-mode:multiply;transition:background .5s}
+.x.lit::after{background:var(--c)}.x.lit{box-shadow:inset 0 0 18px color-mix(in srgb,var(--c) 40%,transparent)}
+.x.err{background:var(--panel-2)}.x.err img{display:none}
+.tube{height:8px;border-radius:8px;background:#1a1d28;margin-top:14px;position:relative;box-shadow:inset 0 1px 3px #000}
+.tube i{position:absolute;inset:0 auto 0 0;width:var(--w);min-width:8px;border-radius:8px;background:var(--mark);box-shadow:0 0 6px var(--c),0 0 22px color-mix(in srgb,var(--c) 65%,transparent);transition:width .8s cubic-bezier(.2,.8,.2,1)}
+
+/* Build page */
+.crumb{display:flex;gap:6px;margin-bottom:26px;flex-wrap:wrap}.crumb a{padding:8px 15px;border-radius:var(--r);text-decoration:none;color:var(--ink-2);border:1px solid var(--line)}.crumb a[aria-current]{color:#fff;border-color:var(--c);box-shadow:0 0 16px color-mix(in srgb,var(--c) 35%,transparent),inset 0 0 12px color-mix(in srgb,var(--c) 18%,transparent)}
+.title{font-size:clamp(40px,6vw,80px)!important;text-shadow:0 0 40px color-mix(in srgb,var(--c) 55%,transparent)}
+.cfg{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:40px;align-items:start}
+.side{position:sticky;top:84px;max-height:calc(100vh - 100px);overflow:auto;scrollbar-width:thin;display:grid;align-content:start;gap:22px;padding:22px;background:var(--panel);border:1px solid var(--line);border-radius:8px;border-top:2px solid var(--c)}
+.side dl{display:grid;grid-template-columns:1fr auto;gap:7px 12px}.side dt{color:var(--ink-2)}.side dd{text-align:right}
+.seg{display:flex;border:1px solid var(--line-2);border-radius:var(--r);overflow:hidden}.seg button{flex:1;padding:8px 10px;text-align:center;font-weight:500;font-size:15px;color:var(--ink-2);white-space:nowrap}.seg button+button{border-left:1px solid var(--line-2)}.seg button:hover{background:var(--panel-2);color:var(--ink)}.seg button[aria-pressed=true]{background:var(--ink);color:var(--night)}
+.side h3,.grp>h3{font:600 17px var(--ui)}.side h3+*{margin-top:9px}
+.fits{display:grid;gap:12px}.fits li{padding-left:28px;position:relative;font-size:15px;line-height:1.42}.fits .icon{position:absolute;left:0;top:2px;width:19px;height:19px}
+.fits .danger .icon{color:var(--stop)}.fits .conflict .icon{color:var(--warn)}.fits .extra .icon{color:var(--ink-3)}.fits .good .icon{color:var(--ok)}
+.fits .btn{margin-top:8px;white-space:normal}
+.grp{margin-bottom:44px}.grp>h3{font:400 26px var(--display);margin-bottom:4px}.grp>p{color:var(--ink-2);margin-bottom:12px;max-width:66ch}
+.slot{display:grid;grid-template-columns:64px minmax(0,1fr) 116px 132px 42px;gap:16px;align-items:center;padding:11px 0;border-top:1px solid var(--line)}
+.slot .x{width:64px;height:52px;cursor:zoom-in}
+.slot .role{font-size:14px;color:var(--ink-3);display:flex;gap:8px;align-items:center;margin-bottom:3px}
+.pick{display:flex;align-items:center;gap:10px;width:100%;min-height:38px;padding:6px 11px;border:1px solid var(--line-2);border-radius:var(--r);background:var(--panel);line-height:1.25}
+.pick span:first-child{flex:1;min-width:0}.pick .icon{color:var(--ink-3)}button.pick:hover,button.pick[aria-expanded=true]{border-color:var(--c);background:var(--panel-2)}
+.pick.fixed{border-color:transparent;background:none;padding-left:0;cursor:pointer}.pick.fixed:hover{text-decoration:underline;text-underline-offset:3px}
+.price{text-align:right;font-size:20px;line-height:1.15}.price small{display:block;font:400 13px var(--ui);color:var(--ink-3);letter-spacing:0}
+.stock{font-size:14px;line-height:1.3;color:var(--ink-2)}.stock a{text-decoration:none}.stock a:hover{text-decoration:underline}.stock .st{display:flex;gap:5px;align-items:center;color:var(--ink)}
+.s-in .icon{color:var(--ok)}.s-out .icon{color:var(--ink-3)}.s-backorder .icon,.s-unknown .icon{color:var(--warn)}
+.coin{width:40px;height:40px;border-radius:50%;border:2px dashed var(--line-2);display:grid;place-items:center;color:var(--ink-3);transition:.2s}.coin:hover{border-color:var(--gold);color:var(--gold)}
+.coin[aria-pressed=true]{border:0;background:radial-gradient(circle at 32% 28%,#ffe9ae,#e3b34c 42%,#8a5f17 100%);color:#4a3208;box-shadow:0 0 0 2px #6e4c12 inset,0 3px 12px rgb(227 179 76/.35)}
+.coin.toss{animation:toss .8s cubic-bezier(.3,.7,.3,1)}@keyframes toss{40%{transform:translateY(-46px) rotateX(720deg)}100%{transform:rotateX(1440deg)}}
+.tag{display:inline-block;font-size:13px;line-height:1.35;padding:1px 7px;border-radius:3px;border:1px solid var(--line-2);color:var(--ink-2);white-space:nowrap}
+.tag.upgrade{border-color:var(--gold);color:var(--gold)}.tag.fit{border-color:var(--ok);color:var(--ok)}.tag.mine{border-color:var(--ink-3);color:var(--ink)}.tag.paper{border-color:#6b5a86;color:#cdb8ef}
+.adds{display:grid;grid-template-columns:repeat(auto-fill,minmax(262px,1fr));gap:14px}
+.add{display:flex;flex-direction:column;gap:11px;padding:14px;border:1px solid var(--line);border-radius:8px;background:var(--panel);transition:border-color .3s,box-shadow .3s}
+.add.on{border-color:color-mix(in srgb,var(--c) 70%,transparent);box-shadow:0 0 22px color-mix(in srgb,var(--c) 20%,transparent)}
+.add-top{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:40px}.add-top h4{margin:0;font:500 17px var(--ui)}
+.add .x{height:104px;flex:none;cursor:zoom-in}.add:not(.on) .pick{color:var(--ink-2)}
+.ghost{height:104px;border:1px dashed var(--line-2);border-radius:4px;display:grid;place-items:center;color:var(--line-2)}.ghost svg{width:26px;height:26px}.ghost:hover{color:var(--c);border-color:var(--c)}
+.add-foot{margin-top:auto;display:flex;justify-content:space-between;gap:10px;align-items:end}.add .price{text-align:left}.add .stock{text-align:right}
+.pending{margin-top:14px;color:var(--ink-3);font-size:15px}
+
+/* Caliber, tabs and ballistics */
+.setup{display:grid;gap:12px;margin-bottom:26px}.setup>p{max-width:70ch}.pickrow{display:grid;grid-template-columns:118px minmax(0,1fr);gap:8px 14px;align-items:center}.pickrow>span{color:var(--ink-2)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}.chips button{padding:8px 14px;border:1px solid var(--line-2);border-radius:var(--r);background:var(--panel);font-weight:500;color:var(--ink-2)}.chips button:hover{border-color:var(--c);color:var(--ink)}
+.chips button[aria-pressed=true]{color:#fff;border-color:var(--c);background:color-mix(in srgb,var(--c) 16%,var(--panel));box-shadow:0 0 14px color-mix(in srgb,var(--c) 28%,transparent)}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line-2);margin-bottom:30px}.tabs a{padding:10px 18px;text-decoration:none;color:var(--ink-2);font-size:18px;font-weight:500}.tabs a:hover{color:var(--ink)}.tabs a[aria-current]{color:#fff;box-shadow:inset 0 -3px var(--c)}
+.plot{position:relative;touch-action:pan-y;min-width:0}.plot figcaption{display:flex;flex-wrap:wrap;gap:2px 12px;align-items:baseline;margin-bottom:8px}.plot figcaption b{font-weight:600;font-size:18px}.plot figcaption span{color:var(--ink-3);font-size:15px}
+.plot svg{display:block;width:100%;height:auto;overflow:visible;cursor:crosshair}.plot path{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}.plot path.on{stroke-width:3.5}.plot .grid{stroke:#1b1f2b}.plot .guide{stroke:#4a5269;stroke-dasharray:3 5}
+.plot text{font:500 12px var(--ui);fill:var(--ink-2)}.plot text.dim{fill:var(--ink-3)}.plot text.name{font-size:13px}.plot text.name.on{fill:var(--ink);font-weight:600}.plot .cross{stroke:var(--ink-3)}.plot .at{stroke:var(--gold);stroke-width:1.5}.plot circle{stroke:var(--night);stroke-width:2}.plot circle.mine{stroke:var(--ink)}
+.plot .tip{translate:none;z-index:5;padding:9px 12px;display:grid;gap:4px;box-shadow:0 12px 34px #000}.plot .tip[hidden]{display:none}.plot .tip p{color:var(--ink-2);font-size:13px}.plot .tip div{display:flex;gap:8px;align-items:center}.plot .tip i{width:14px;height:3px;border-radius:2px}.plot .tip b{font-weight:600}.plot .tip span{color:var(--ink-2)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 20px;font-size:15px}.legend i,td>i{display:inline-block;width:18px;height:4px;border-radius:2px;margin-right:8px;vertical-align:.22em}.legend a{text-decoration:none}.legend+.plot{margin-top:22px}.legend button:hover,.legend a:hover{text-decoration:underline;text-underline-offset:4px}
+.verdict{margin-bottom:26px}.verdict p:first-child{font-size:clamp(19px,2vw,24px);line-height:1.4;max-width:60ch;text-wrap:pretty}.verdict b{font-weight:600}.verdict p+p{margin-top:8px}
+input[type=range]{width:100%;height:28px;margin:0;accent-color:var(--gold);cursor:pointer}.atbar{position:sticky;top:61px;z-index:12;background:rgb(7 8 12/.94);padding:10px 0 6px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 24px;align-items:center;border-bottom:1px solid var(--line)}.atbar output{font:600 24px var(--cond);margin-left:8px;display:inline-block;min-width:8.4em}
+.readout{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:18px 26px;padding:20px 0 34px}.readout dt{color:var(--ink-2)}.readout dd b{font-size:38px;line-height:1.15}.readout dd.muted{font-size:14px;line-height:1.35}
+.comparebar{display:flex;flex-wrap:wrap;gap:12px 26px;align-items:center;margin-bottom:22px}.comparebar .seg{flex:none}.comparebar .seg button{padding-inline:16px}.comparebar>p{flex-basis:100%;font-size:15px}
+.trio{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:30px 24px;margin:36px 0 44px}.duo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:30px 24px;margin-top:20px}.sec{font:400 26px var(--display);margin-bottom:12px}.sec-block{margin-top:52px}.sec+.soft{max-width:66ch;margin-bottom:16px}
+tr.mine{background:color-mix(in srgb,var(--c) 9%,transparent)}tr.mine td:first-child{box-shadow:inset 3px 0 var(--c)}td>i{margin-right:10px}
+.dials{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 32px;margin-bottom:18px}.dials label{color:var(--ink-2)}.dials output{display:block;color:var(--ink);font-weight:500}
+.pips{display:inline-flex;gap:4px;margin-right:10px;vertical-align:-.06em}.pips i{width:11px;height:11px;border-radius:50%;border:1.5px solid var(--ink-3)}.pips i.hit{background:var(--mark);border-color:var(--mark)}
+.effects{display:grid;gap:4px}.effect{display:grid;grid-template-columns:minmax(200px,1fr) 2.6fr;gap:8px 36px;padding:18px 0;border-top:1px solid var(--line);align-items:center}.effect b{font-weight:600}.effect p{font-size:15px;line-height:1.4}
+.track{position:relative;height:20px;margin:0 9px;background:linear-gradient(var(--line),var(--line)) center/100% 1px no-repeat}.track i{position:absolute;top:50%}.track .span{height:4px;translate:0 -50%;background:var(--line-2);border-radius:2px}.track .dot-off,.track .dot-on{width:10px;height:10px;border-radius:50%;translate:-50% -50%;background:var(--ink-3);box-shadow:0 0 0 2px var(--night)}.track .dot-on{width:18px;height:18px;background:var(--mark);box-shadow:0 0 0 2px var(--night),0 0 14px var(--c);z-index:1}
+.effect .track+p{display:flex;flex-wrap:wrap;gap:2px 20px;color:var(--ink-3);margin-top:6px}.effect .track+p b{color:var(--ink-2)}.effect .track+p .cur,.effect .track+p .cur b{color:var(--ink)}
+.sec-block h4{font:600 17px var(--ui);margin:28px 0 12px}.soft-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:18px 32px}.soft-list dt{font-weight:600}.soft-list dd{color:var(--ink-2);line-height:1.42}
+.cite{color:var(--ink-3);font-size:.88em;overflow-wrap:anywhere;text-underline-offset:3px}.cite::before{content:"("}.cite::after{content:")"}.cite:hover{color:var(--ink)}
+.says{display:grid;gap:10px}.says li{display:grid;grid-template-columns:92px minmax(0,1fr);gap:12px;line-height:1.45;font-size:16px}.says .kind{font-size:14px;color:var(--ink-3);padding-top:2px}.says .test .kind{color:var(--ok)}.says .ask .kind{color:var(--warn)}
+.proof-top{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:30px 48px;margin-top:34px}.proof-top .fits li{font-size:16px}
+.proofs article{display:grid;grid-template-columns:minmax(240px,.8fr) minmax(0,2fr);gap:14px 40px;padding:20px 0;border-top:1px solid var(--line)}.proofs article>div:first-child{display:grid;grid-template-columns:64px minmax(0,1fr);gap:14px;align-items:start;align-content:start}.proofs h4{margin:2px 0 0;font:500 17px/1.3 var(--ui)}.proofs h5{font:500 15px var(--ui);margin:16px 0 8px;color:var(--ink-2)}.proofs details{margin-top:14px}.proofs summary{cursor:pointer;color:var(--ink-2);padding:8px 0;min-height:24px}.proofs summary:hover{color:var(--ink)}
+.sources{max-width:none}.sources p{max-width:84ch}.sources h3{font:600 17px var(--ui);margin-bottom:8px}.rough{display:flex;gap:10px;color:var(--ink)}.rough .icon{color:var(--warn);margin-top:4px;width:18px;height:18px}
+.mini{display:grid;gap:12px}.mini .plot figcaption{display:none}.side .mini h3+*{margin-top:0}.opt .meta .range{color:var(--ink)}
+
+/* Option list */
+#pop{position:fixed;inset:auto;margin:0;padding:6px;width:min(480px,calc(100vw - 24px));max-height:min(520px,70vh);overflow:auto;background:#12151f;color:var(--ink);border:1px solid var(--line-2);border-radius:8px;box-shadow:0 24px 70px rgb(0 0 0/.75),0 0 0 1px #000}
+#pop::backdrop{background:transparent}
+.opt{display:grid;grid-template-columns:60px minmax(0,1fr) auto;gap:4px 13px;align-items:center;padding:9px;border-radius:5px;cursor:pointer;scroll-margin:8px}
+.opt .x{width:60px;height:48px}.opt:hover,.opt:focus{background:#1e2333;outline:0}.opt:focus-visible{outline:2px solid var(--gold);outline-offset:-2px}
+.opt[aria-selected=true]{box-shadow:inset 3px 0 var(--c);background:#191d2a}.opt b{font-weight:500;line-height:1.25;display:block}
+.opt .meta{display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:5px;font-size:14px;color:var(--ink-2);align-items:center}
+.opt .warn{grid-column:2/-1;font-size:14px;color:var(--warn);line-height:1.35}.opt .warn.danger{color:var(--stop)}
+.opt[hidden]{display:none}
+.sift{position:sticky;top:-6px;z-index:1;margin:-6px -6px 4px;padding:12px;background:#12151f;border-bottom:1px solid var(--line-2);display:grid;gap:10px}
+.sift div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.sift label{display:grid;gap:4px;font-size:14px;color:var(--ink-2)}.sift select{width:100%;min-width:0;text-overflow:ellipsis}.opt .meta .row{flex-basis:100%}
+.sift p{font-size:14px;color:var(--ink-2);line-height:1.4;max-width:none}.none-left{padding:22px 12px;display:grid;gap:12px;justify-items:start}.none-left[hidden]{display:none}
+.none-x{width:60px;height:48px;border:1px dashed var(--line-2);border-radius:3px;display:grid;place-items:center;color:var(--ink-3)}
+
+/* Tables */
+.filters{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:18px;align-items:center}
+.filters select,.sift select{padding:8px 32px 8px 11px;background:var(--panel) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='m1 1 5 5 5-5' fill='none' stroke='%23868ea3' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right 11px center/11px;border:1px solid var(--line-2);border-radius:var(--r);appearance:none}
+.check{display:inline-flex;gap:7px;align-items:center;padding:7px 11px;border:1px solid var(--line);border-radius:var(--r);color:var(--ink-2);cursor:pointer}.check:has(:checked){border-color:var(--gold);color:var(--ink)}.check input{accent-color:var(--gold);margin:0}
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:8px}
+table{border-collapse:collapse;width:100%}th,td{padding:10px 14px;text-align:left;border-bottom:1px solid var(--line);vertical-align:middle}tr:last-child td{border-bottom:0}
+th{font-weight:500;color:var(--ink-2);background:var(--panel);white-space:nowrap;font-size:15px}th button{color:inherit;font-weight:500}th button:hover{color:var(--ink)}th[aria-sort] button{color:var(--gold)}
+td.r,th.r{text-align:right}tbody tr:hover{background:#0c0e15}.namecell{display:flex;gap:13px;align-items:center;min-width:270px}.namecell .x{width:50px;height:42px;flex:none}.namecell button{line-height:1.3}.namecell button:hover{text-decoration:underline;text-underline-offset:3px}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--mark);margin-right:7px;box-shadow:0 0 8px var(--c)}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:16px}
+.card{display:grid;gap:10px;align-content:start;text-align:left}.card .x{height:170px}.card:hover .x::after{background:var(--c)}.card b{font-weight:500;line-height:1.3}.card .foot{display:flex;justify-content:space-between;align-items:baseline}
+.offers{display:flex;gap:8px;flex-wrap:wrap}.offer-chip{display:grid;padding:6px 11px;border:1px solid var(--line);border-radius:var(--r);text-decoration:none;font-size:14px;color:var(--ink-2)}.offer-chip b{font-size:18px;color:var(--ink)}.offer-chip.best{border-color:var(--gold)}.offer-chip:hover{border-color:var(--ink-3)}.offer-chip.off b{color:var(--ink-3)}
+.empty{padding:56px 24px;text-align:center;color:var(--ink-2);border:1px dashed var(--line-2);border-radius:8px}.empty .btn{margin-top:16px}
+
+/* Buy list */
+.store{margin-bottom:34px}.store>header{display:flex;justify-content:space-between;gap:16px;align-items:baseline;padding-bottom:9px;border-bottom:1px solid var(--line-2)}.store h3{font:400 25px var(--display)}
+.buy{display:grid;grid-template-columns:42px minmax(0,1fr) auto auto;gap:16px;align-items:center;padding:11px 0;border-bottom:1px solid var(--line)}.buy p{line-height:1.35}.buy .price{min-width:92px}
+
+/* Wire */
+.two{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(280px,1fr);gap:48px;align-items:start}.two h3{font:400 25px var(--display);margin-bottom:14px}
+.bar{position:relative;height:8px;min-width:150px;background:linear-gradient(90deg,transparent calc(50% - .5px),var(--line-2) 0 calc(50% + .5px),transparent 0)}.bar i{position:absolute;top:0;height:8px;background:#d6594f;left:50%;width:var(--w);border-radius:0 4px 4px 0}.bar i.d{left:auto;right:50%;background:#2a9d74;border-radius:4px 0 0 4px}
+.events li{padding:11px 0;border-top:1px solid var(--line);line-height:1.4}.events time{display:block;font-size:14px;color:var(--ink-3)}
+.panel{padding:22px;background:var(--panel);border:1px solid var(--line);border-radius:8px}.panel p+p{margin-top:10px}.panel+*{margin-top:32px}.panel h3{margin-top:0}
+code{font:500 14px ui-monospace,Menlo,monospace;background:#000;border:1px solid var(--line);border-radius:4px;padding:2px 6px;overflow-wrap:anywhere}
+.notes article{border-top:1px solid var(--line);padding:30px 0;display:grid;grid-template-columns:minmax(200px,1fr) 2.4fr;gap:20px 48px}.notes h3{font:400 30px var(--display)}.notes li{padding:8px 0;max-width:72ch}.notes li b{font-weight:600}
+.notes textarea,.dr textarea{width:100%;min-height:84px;padding:10px 12px;background:var(--panel);border:1px solid var(--line-2);border-radius:var(--r);resize:vertical}
+
+/* Drawer */
+dialog.dr{margin:0 0 0 auto;width:min(620px,100vw);max-width:none;height:100dvh;max-height:none;padding:0;border:0;border-left:1px solid var(--line-2);background:var(--night);color:var(--ink);overflow:auto;box-shadow:-30px 0 90px #000}
+dialog.dr[open]{animation:slide .28s cubic-bezier(.2,.8,.2,1)}@keyframes slide{from{transform:translateX(60px);opacity:0}}dialog::backdrop{background:rgb(3 4 7/.72);backdrop-filter:blur(3px)}
+.dr>.x{display:block;height:270px;border-radius:0;cursor:pointer}.dr .x.photo{background:#fff}.dr .x.photo img{filter:none;mix-blend-mode:normal}.dr .x.photo::after{display:none}
+.dr-close{position:absolute;right:14px;top:14px;z-index:3;background:rgb(7 8 12/.8);border:1px solid var(--line-2)}.photo-btn{position:absolute;left:16px;top:232px;z-index:3}
+.dr-in{padding:24px 28px 48px;display:grid;gap:30px}.dr h2{font-size:30px}.dr h3{font:600 17px var(--ui);margin-bottom:10px}
+.dr .big{display:flex;justify-content:space-between;align-items:end;gap:16px;flex-wrap:wrap}.dr .big .num{font-size:46px;line-height:1}
+.ofr{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:4px 16px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}.ofr small{color:var(--ink-3);display:block;font-size:14px;line-height:1.35}.ofr .num{font-size:20px}
+.spec{display:grid;grid-template-columns:auto 1fr;gap:6px 20px;font-size:15px}.spec dt{color:var(--ink-3)}.field{display:grid;gap:5px}.field input{padding:8px 11px;background:var(--panel);border:1px solid var(--line-2);border-radius:var(--r);width:100%}.fields{display:grid;grid-template-columns:1fr 1fr;gap:14px}.field small{color:var(--ink-3)}
+.chart{position:relative}.chart svg{display:block;width:100%;height:auto;overflow:visible}.chart text{font:500 12px var(--ui);fill:var(--ink-2)}.tip{position:absolute;pointer-events:none;background:#1a1e2b;border:1px solid var(--line-2);padding:5px 10px;border-radius:5px;font-size:14px;white-space:nowrap;translate:-50% -115%}
+details summary{cursor:pointer;color:var(--ink-2);font-size:15px}
+
+/* Lower third */
+#subtitle{position:fixed;left:50%;bottom:7vh;translate:-50% 0;z-index:60;text-align:center;font:600 clamp(19px,2.2vw,28px)/1.3 var(--cond);text-shadow:0 2px 3px #000,0 0 18px #000;max-width:min(880px,92vw);display:grid;gap:10px;justify-items:center;pointer-events:none}
+#subtitle p{animation:sub .3s;background:rgb(7 8 12/.88);border:1px solid var(--line-2);border-radius:6px;padding:9px 20px}#subtitle em{font-style:normal;color:var(--c);text-shadow:0 0 16px var(--c)}#subtitle button{pointer-events:auto;margin-left:14px;text-decoration:underline;text-underline-offset:4px;color:var(--gold)}
+@keyframes sub{from{opacity:0;transform:translateY(8px)}}
+.banner{display:flex;gap:14px;align-items:center;padding:13px var(--pad);background:#24130a;border-bottom:1px solid var(--stop);color:#ffe9d9}.banner b{font:400 20px var(--display);color:#fff}
+footer{padding:34px var(--pad) 60px;border-top:1px solid var(--line);color:var(--ink-3);font-size:15px;display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-between}footer p{max-width:74ch}
+
+/* The finished build, drawn from its parts. Shapes are shared through <use>, so states are set with inherited variables. */
+.gun{display:block;width:100%;height:auto;overflow:visible}
+.shape .b{fill:var(--gb,#1b1f2c);stroke:var(--gs,#7380a3);stroke-width:var(--gw,2.4);stroke-dasharray:var(--gd,none)}.shape .st{fill:var(--gb,#3a4152);stroke:var(--gs,#9aa5c2)}
+.shape .m{fill:var(--gm,#2d3447)}.shape .h{fill:var(--gh,#515c7a)}.shape .d{fill:var(--gk,#090b11)}.shape .k{fill:none;stroke:var(--gk,#0b0d14);stroke-width:3}
+.shape .e{fill:none;stroke:#55607d;stroke-width:3}.shape .w{fill:none;stroke:#0f121b;stroke-width:5}.shape .c{fill:none;stroke:var(--gs,#8290b3);stroke-width:7}.shape .cb{fill:none;stroke:#3a425a;stroke-width:14}.shape .sw{fill:none;stroke:var(--gs,#7a86a5);stroke-width:9}.shape .lv{fill:#b9ff6a}
+.shape .sl{fill:none;stroke:#1f2433;stroke-width:62}.shape .sl2{fill:none;stroke:var(--gs,#39415a);stroke-width:3;stroke-dasharray:10 8}.shape .pad{stroke:#181c29;stroke-width:104}
+.shape .p{transition:transform .7s cubic-bezier(.22,.8,.3,1),opacity .4s}.shape .got{--gs:var(--c);--gh:color-mix(in srgb,var(--c) 38%,#515c7a)}.shape .hot{--gs:#fff;--gb:#2c3348;--gm:#414b66;--gh:#8290b3}
+
+.shape .inside{opacity:0;pointer-events:none}.gun.apart .inside{opacity:1;pointer-events:auto}.gun.apart .p{transform:translate(var(--dx),var(--dy))}
+.gun .ground{transition:opacity .3s;pointer-events:none}.gun.apart .ground{opacity:0}.gun .floor{stroke:var(--c);stroke-width:5}.gun .tick{stroke:var(--ink-3);stroke-width:4;fill:none}.gun text{fill:var(--ink-3);font:600 58px var(--cond);text-anchor:middle}
+.shape .in{animation:snap .55s cubic-bezier(.2,.8,.3,1)}@keyframes snap{from{opacity:0;transform:translate(calc(var(--dx)*.4),calc(var(--dy)*.4))}}
+.stage>.gun{filter:drop-shadow(0 -1px 0 color-mix(in srgb,var(--c) 70%,transparent)) drop-shadow(0 0 18px color-mix(in srgb,var(--c) 30%,transparent))}.gun.stage .p[data-sku]{cursor:pointer}
+figure.stage{position:relative;margin:0 0 30px;padding:14px clamp(12px,2vw,28px) 18px;overflow:hidden;border:1px solid var(--line);border-radius:8px;background:radial-gradient(62% 58% at 50% 42%,color-mix(in srgb,var(--c) 17%,transparent),transparent 72%),linear-gradient(#0b0d15,#07080c 70%)}
+.stage-bar{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:42px;margin-top:4px}.stage-bar b{color:var(--ink);margin-right:6px}.stage-bar .num{color:var(--ink);margin-left:6px}.stage figcaption{font-size:14px;max-width:96ch;margin-top:8px}
+.clash{display:block;color:var(--warn);margin-bottom:4px}.clash .icon{margin-right:6px}
+.gun.home{margin-bottom:16px;pointer-events:none;--gs:#8a97bc;--gm:#343c52;--gh:#606c8e}.band:hover .gun.home{filter:drop-shadow(0 0 14px color-mix(in srgb,var(--c) 45%,transparent))}
+@media(max-width:1120px){.side .gun{display:none}.cfg{grid-template-columns:1fr}.side{position:static;max-height:none;overflow:visible;order:-1;grid-template-columns:repeat(auto-fit,minmax(250px,1fr))}.search input{width:140px}.wire span:last-child{display:none}}
+@media(max-width:1000px){.trio,.duo,.dials{grid-template-columns:minmax(0,1fr)}.readout{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}.effect{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:900px){.duo{grid-template-columns:minmax(0,1fr)}.band{grid-template-columns:1fr}.two,.notes article{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:760px){
+  body{padding-bottom:66px}.top{gap:12px;padding-block:9px}.brand span{display:none}.tools{flex:1;justify-content:flex-end}.search{flex:1}.search input{width:100%}.search kbd{display:none}
+  .nav{position:fixed;inset:auto 0 0;z-index:40;background:rgb(10 12 18/.97);border-top:1px solid var(--line-2);gap:0;padding-bottom:env(safe-area-inset-bottom)}.nav a{flex:1;display:grid;justify-items:center;gap:2px;font-size:13px;padding:8px 2px 9px}.nav a svg{display:block;width:21px;height:21px}.nav a[aria-current]{box-shadow:inset 0 2px var(--gold)}
+  .top{backdrop-filter:none;background:var(--night)}.pickrow{grid-template-columns:minmax(0,1fr)}.proof-top,.proofs article{grid-template-columns:minmax(0,1fr)}.says li{grid-template-columns:minmax(0,1fr);gap:0}.tabs a{flex:1;text-align:center}.atbar{top:54px;grid-template-columns:minmax(0,1fr);gap:0}.readout{grid-template-columns:1fr 1fr}.readout dd b{font-size:32px}.comparebar .seg{flex:1 1 100%}.comparebar .seg button{padding-inline:6px}
+  .hero::after{background:linear-gradient(transparent 25%,rgb(7 8 12/.82) 62%,var(--night))}.hero{min-height:660px}
+  .slot{grid-template-columns:52px minmax(0,1fr) 42px;gap:8px 12px}.slot .x{width:52px;height:46px}.slot .price{grid-column:2;text-align:left;display:flex;gap:10px;align-items:baseline}.slot .stock{grid-column:2/-1}.slot .coin{grid-column:3;grid-row:1}.slot .price small{display:inline}
+  #pop{inset:auto 0 0!important;width:100vw;max-height:76vh;border-radius:14px 14px 0 0;padding-bottom:max(12px,env(safe-area-inset-bottom))}#pop::backdrop{background:rgb(3 4 7/.7)}
+  .buy{grid-template-columns:42px minmax(0,1fr) auto}.buy .btn{grid-column:2/-1;justify-self:start}.lineup{grid-template-columns:repeat(auto-fill,minmax(50px,1fr))}.lineup .x{height:44px}.dr-in{padding-inline:18px}.fields{grid-template-columns:1fr}#subtitle{bottom:84px}.wire{display:none}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition:none!important;scroll-behavior:auto!important}.ticker{overflow-x:auto}.ticker ul{animation:none}.ticker ul+ul{display:none}}
+@media print{body{background:#fff;color:#000}.top,.nav,footer,.filters,.btn,#subtitle,.coin,.banner{display:none!important}*{color:#000!important;text-shadow:none!important;box-shadow:none!important}.buy{grid-template-columns:1fr auto}}
+</style>
+</head>
+<body>
+<a class="skip" href="#view">Skip to content</a>
+<header class="top">
+  <a class="brand" href="#/"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="16" cy="16" r="14"/><circle cx="16" cy="16" r="11.4" stroke-width=".7"/><g id="keys"><circle cx="10.6" cy="10.6" r="2.7"/><path d="m12.6 12.6 9.6 9.6m-2.6-.2 2-2m-4 0 2-2"/></g><g transform="matrix(-1 0 0 1 32 0)"><circle cx="10.6" cy="10.6" r="2.7"/><path d="m12.6 12.6 9.6 9.6m-2.6-.2 2-2m-4 0 2-2"/></g></svg><span>Continental Arsenal</span></a>
+  <nav class="nav" aria-label="Main"></nav>
+  <div class="tools">
+    <div class="search"><input id="q" type="search" placeholder="Find a part" aria-label="Find a part" autocomplete="off"><kbd>/</kbd></div>
+    <a class="wire" href="#/wire"><span class="pulse"></span><span id="next"></span></a>
+    <button class="icon-btn" id="sound" aria-pressed="false" aria-label="Sound" title="Sound"></button>
+  </div>
+</header>
+<div id="banner"></div>
+<section class="hero" id="hero" hidden>
+  <canvas id="gl" aria-hidden="true"></canvas>
+  <div class="hero-in">
+    <h1>Parts Ledger</h1>
+    <p class="hero-sub" id="herosub"></p>
+    <div class="togo"><p id="togolabel"></p><div class="flap" id="total" role="text"></div></div>
+  </div>
+</section>
+<main id="view" tabindex="-1"></main>
+<footer><p>Rules for suppressors, short barrels, braces and night vision differ by state. Check yours before you buy. Prices are what each store's page showed at the last check, before tax and shipping.</p>
+<div class="row"><button class="btn sm" data-act="export">Export</button><button class="btn sm" data-act="import">Import</button><input type="file" id="file" accept="application/json,.json" hidden></div></footer>
+<div id="pop" popover tabindex="-1"></div>
+<dialog class="dr" id="drawer" aria-labelledby="dr-title"></dialog>
+<div id="subtitle" role="status" aria-live="polite"></div>
+<script src="price-wire/fit.js"></script>
+<script src="price-wire/ballistics.js"></script>
+<script src="price-wire/shapes.js"></script>
+<script src="price-wire/draw.js"></script>
+<script src="price-wire/feed.js"></script>
+<script>
+'use strict';
+/* ---------- helpers ---------- */
+const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+class Safe { constructor(s) { this.s = s; } toString() { return this.s; } }
+const esc = v => String(v).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const put = v => v == null || v === false ? '' : v instanceof Safe ? v.s : Array.isArray(v) ? v.map(put).join('') : esc(v);
+/** Every value dropped into html`` is escaped unless it is itself html``. */
+const html = (t, ...v) => new Safe(t.reduce((a, s, i) => a + put(v[i - 1]) + s));
+const link = u => /^https:\/\//.test(u ?? '') ? u : '#';
+const money = (n, cents) => n == null ? 'No price' : n.toLocaleString('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: cents ?? (n % 1 ? 2 : 0), maximumFractionDigits: cents ?? 2 });
+const signed = n => (n > 0 ? '+' : n < 0 ? '−' : '±') + money(Math.abs(n), 0);
+const weight = oz => { const t = Math.round(oz * 10) / 10; return t < 16 ? `${+t.toFixed(1)} oz` : `${Math.floor(t / 16)} lb ${+(t % 16).toFixed(1)} oz`; };
+const plural = (n, w, many = w + 's') => `${n} ${n === 1 ? w : many}`;
+const day = t => new Date(t.length === 10 ? t + 'T12:00' : t).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+const when = t => { const d = new Date(t); return `${d.toDateString() === new Date().toDateString() ? 'Today' : day(t)}, ${d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`; };
+const ago = t => { const m = Math.round((Date.now() - Date.parse(t)) / 6e4); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 2880 ? `${plural(Math.round(m / 60), 'hour')} ago` : `${Math.round(m / 1440)} days ago`; };
+const calm = matchMedia('(prefers-reduced-motion:reduce)');
+const PATHS = {
+  check: 'm3 8.5 3.2 3.2L13 4.8', out: 'M3.8 3.8l8.4 8.4M12.2 3.8l-8.4 8.4', wait: 'M8 4v4.2l2.6 1.6M8 1.6a6.4 6.4 0 1 0 0 12.8A6.4 6.4 0 0 0 8 1.6', ask: 'M6 6.2a2 2 0 1 1 2.9 1.8c-.6.3-.9.7-.9 1.4M8 11.8v.1M8 1.6a6.4 6.4 0 1 0 0 12.8A6.4 6.4 0 0 0 8 1.6',
+  down: 'm4 6 4 4 4-4', stop: 'M5.3 1.7h5.4l3.6 3.6v5.4l-3.6 3.6H5.3l-3.6-3.6V5.3zM8 4.6v4M8 11v.2', warn: 'M8 2 1.6 13.5h12.8zM8 6.4v3.4M8 11.6v.1', info: 'M8 7.4v3.8M8 4.8v.1M8 1.6a6.4 6.4 0 1 0 0 12.8A6.4 6.4 0 0 0 8 1.6',
+  sound: 'M2.5 6v4h2.6L8.6 13V3L5.1 6zM11 5.6a3.4 3.4 0 0 1 0 4.8M12.8 3.8a6 6 0 0 1 0 8.4', mute: 'M2.5 6v4h2.6L8.6 13V3L5.1 6zM11 6.2l3.6 3.6M14.6 6.2 11 9.8', coin: 'M8 1.8a6.2 6.2 0 1 0 0 12.4A6.2 6.2 0 0 0 8 1.8M5.6 8.2l1.8 1.8 3.2-3.8',
+  home: 'M2 13.6V6.4L8 2l6 4.4v7.2M6 13.6V9.4h4v4.2', grid: 'M2.4 2.4h4.4v4.4H2.4zM9.2 2.4h4.4v4.4H9.2zM2.4 9.2h4.4v4.4H2.4zM9.2 9.2h4.4v4.4H9.2z', cart: 'M1.6 2.4h2l1.8 7.6h7l1.6-5.4H4.4M6 13.2v.1M11.6 13.2v.1', pulse: 'M1.4 8.4h3l1.8-5 3 9.4 1.9-4.4h3.5', note: 'M3.4 1.8h9.2v12.4H3.4zM5.8 5.2h4.4M5.8 8h4.4M5.8 10.8h2.6'
+};
+const icon = n => new Safe(`<svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${PATHS[n]}"/></svg>`);
+
+/* ---------- saved state ---------- */
+const KEY = 'partsLedger.v4', V3_KEY = 'continentalArsenalInventoryV1:build-parts-tracker-v3.html';
+const blank = () => ({ v: 4, owned: {}, picks: {}, limits: {}, manual: {}, notes: {}, range: {}, sound: false });
+const plain = o => o && typeof o === 'object' && !Array.isArray(o) ? o : {};
+function clean(raw) {
+  const s = blank(), r = plain(raw);
+  for (const [k, v] of Object.entries(plain(r.owned))) if (typeof v === 'string' && !isNaN(Date.parse(v))) s.owned[k] = v;
+  for (const [b, p] of Object.entries(plain(r.picks))) s.picks[b] = Object.fromEntries(Object.entries(plain(p)).filter(([, v]) => v === null || typeof v === 'string').map(([k, v]) => [k === 'Brace' ? 'Stock or brace' : k, v]));   // the brace slot now takes stocks too
+  for (const k of ['limits', 'manual']) for (const [a, v] of Object.entries(plain(r[k]))) if (Number.isFinite(v) && v > 0) s[k][a] = v;
+  for (const [a, v] of Object.entries(plain(r.notes))) if (typeof v === 'string' && v) s.notes[a] = v;
+  for (const [b, d] of Object.entries(plain(r.range))) s.range[b] = Object.fromEntries(Object.entries(plain(d)).filter(([k, v]) => ['at', 'plate', 'group', 'wind'].includes(k) && Number.isFinite(v) && v >= 0));
+  s.sound = r.sound === true;
+  return s;
+}
+function load() {
+  try { const mine = localStorage.getItem(KEY); if (mine) return clean(JSON.parse(mine)); } catch { /* unreadable: start from v3 or fresh */ }
+  try { return clean({ owned: JSON.parse(localStorage.getItem(V3_KEY)) }); } catch { return blank(); }
+}
+let S = load(), undoState = null;
+function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { say('This browser is blocking saved changes.'); } }
+function change(fn, message) { undoState = JSON.stringify(S); fn(); save(); render(); if (message) say(message, true); }
+
+/* ---------- reading the feed ---------- */
+let F = window.PRICE_WIRE ?? null;
+const SLUG = { '10.5in_458_SOCOM': 'heavy', '16in_556_Rifle': 'long', '8.5in_300_BLK': 'whisper', bolt_distance: 'cold', semi_distance: 'follow' };
+const WEB = location.protocol.startsWith('http');   // the published copy, as opposed to the file on this Mac
+const TIER = { mine: 'Original pick', start: 'Starting pick', standard: 'Standard', upgrade: 'Upgrade', fit: 'Right fit', old: 'Old list', tune: 'For tuning' };
+const GROUP = { core: ['Core parts', 'Everything the build can\'t run without. Each dropdown switches one part.'], optic: ['Optics', 'Leave any of these at None if you already have one.'], addon: ['Add-ons', 'Each one is separate. Add it, swap it or set it to None without touching the rest.'] };
+const slug = b => SLUG[b.id] ?? b.id;
+const keyOf = (b, sku) => `${b.id}::${sku}`;
+
+function priceOf(sku) {
+  const p = F.parts[sku], b = p.best, offer = b && p.offers.find(o => o.id === b.offerId);
+  if (S.manual[sku]) return { value: S.manual[sku], from: 'yours', stock: b?.stock ?? 'unknown', vendor: b?.vendor, url: b?.url };
+  if (b) return { value: b.price, from: 'live', stock: b.stock, vendor: b.vendor, url: b.url, okAt: b.okAt, inCart: offer?.inCart };
+  if (p.baseline?.price) return { value: p.baseline.price, from: 'june', stock: 'unknown' };
+  return { value: null, from: 'none', stock: 'unknown' };
+}
+const since = sku => { const p = F.parts[sku], now = p.best?.price; return p.baseline?.price && now ? now - p.baseline.price : null; };
+const limitOf = sku => S.limits[sku] ?? F.parts[sku].ceiling ?? null;
+const titleOf = b => { const a = aim(b), stock = a.picks.some(p => p.role === 'Stock or brace' && p.part?.category === 'Stock'); return b.title.replace(/^[\d.]+"/, () => inch(a.length)).replace(/pistol$/, stock ? (a.length < 16 ? 'short-barreled rifle' : 'rifle') : 'pistol'); };   // names the barrel you picked
+const fits = picks => checkFit(picks, F.pairs);
+const picksFor = (b, c = S.picks[b.id]) => resolvePicks(b, F.parts, c);
+function sums(picks, b) {
+  const t = { total: 0, owned: 0, togo: 0, have: 0, count: 0, oz: 0, noWeight: 0, noPrice: 0 };
+  for (const p of picks) if (p.part) {
+    const v = priceOf(p.sku).value, cost = (v ?? 0) * p.qty, got = !!S.owned[keyOf(b, p.sku)];
+    t.count++; t.total += cost; if (v == null) t.noPrice++;
+    if (got) { t.owned += cost; t.have++; } else t.togo += cost;
+    if (p.part.weightOz) t.oz += p.part.weightOz * p.qty; else t.noWeight++;
+  }
+  return t;
+}
+const LEVEL = { danger: 100, conflict: 10, extra: 1 };
+const score = issues => issues.reduce((n, i) => n + (i.advice ? 0 : LEVEL[i.level]), 0);   // advice isn't something to repair
+const tierOf = (s, sku) => s.options.find(o => o.sku === sku)?.tier ?? 'mine';
+const labelOf = (s, sku) => sku === s.was ? 'old' : s.was && sku === s.sku ? 'fit' : s.added && sku === s.sku ? 'start' : tierOf(s, sku);   // was: the old list's part, where a safer one is now the starting pick
+/** A stock and a brace are different guns to the law, so only you can switch between them. */
+const sameKind = (p, sku) => p.role !== 'Stock or brace' || F.parts[sku].category === p.part.category;
+const COUNT = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight'], inWords = n => COUNT[n] ?? String(n);
+
+/** The single change that clears an issue without causing a worse one. */
+function fixFor(b, choices, issue, pinned = [], only = null, swapOnly = false) {
+  if (issue.advice) return null;
+  const picks = picksFor(b, choices), before = score(fits(picks));
+  let best = null;
+  for (const p of picks) {
+    if (p.off || pinned.includes(p.role) || (only && p.role !== only)) continue;
+    for (const sku of [...p.options, ...(!swapOnly && p.slot.group !== 'core' && issue.level === 'extra' ? [null] : [])]) {
+      if (sku === p.sku || (sku && !sameKind(p, sku))) continue;
+      const next = { ...choices, [p.role]: sku }, left = fits(picksFor(b, next));
+      if (left.some(i => i.text === issue.text) || score(left) >= before || (swapOnly && left.some(i => i.unsettled))) continue;   // never swap in a part whose safety is still an open question
+      const at = p.role === issue.add ? 0 : issue.roles.indexOf(p.role), pr = sku ? priceOf(sku) : { stock: 'in', value: 0 };
+      const rank = score(left) * 1000 + (tierOf(p.slot, sku) === 'fit' ? 0 : 200) + (at < 0 ? 100 : at * 20) + (pr.stock === 'in' ? 0 : 10) + (p.role === 'Barrel' ? 1e6 : 0);   // a new barrel is the last thing to suggest
+      if (!best || rank < best.rank) best = { rank, role: p.role, sku, choices: next };
+    }
+  }
+  return best;
+}
+/** Buttons for one issue. A danger can offer a way out through each part involved, such as a longer barrel or another suppressor. */
+function fixes(b, choices, issue) {
+  const best = fixFor(b, choices, issue), list = best ? [best] : [];
+  if (issue.level === 'danger') for (const r of issue.roles) { const f = r !== best?.role && fixFor(b, choices, issue, [], r); if (f) list.push(f); }
+  return list.map(f => fixBtn(b, f));
+}
+/**
+ * Clear conflicts one swap at a time. It never takes a part off by itself: only a button does that.
+ * leave: messages that were already there before, so they stay the user's call. pinned: slots the person just set, which are never the ones to change.
+ */
+function repair(b, choices, leave = new Set(), pinned = []) {
+  const made = [];
+  for (let n = 0; n < 8; n++) {
+    const fix = fits(picksFor(b, choices)).filter(i => !leave.has(i.text)).map(i => fixFor(b, choices, i, pinned, null, true)).find(Boolean);
+    if (!fix) break;
+    choices = fix.choices; made.push(fix.role.toLowerCase());
+  }
+  return { choices, made };
+}
+
+/* ---------- small pieces ---------- */
+const STOCK = { in: ['check', 'In stock'], out: ['out', 'Sold out'], backorder: ['wait', 'Backorder'], unknown: ['ask', 'Stock not shown'] };
+const stock = s => html`<span class="st s-${s}">${icon(STOCK[s][0])}${STOCK[s][1]}</span>`;
+function pic(sku, { size = 300, lit, tag = 'span', attrs = '' } = {}) {
+  const t = F.parts[sku].thumb;
+  const src = t.startsWith('https://www.primaryarms.com/') ? `${t}?resizeid=2&resizeh=${size}&resizew=${size}` : t;
+  return html`<${new Safe(tag)} class="x${lit ? ' lit' : ''}${/TROMIX/.test(t) ? ' wood' : ''}" ${new Safe(attrs)}><img src="${src}" alt="" loading="lazy" decoding="async"></${new Safe(tag)}>`;
+}
+const delta = d => d == null || Math.abs(d) < .5 ? '' : html`<span class="${d > 0 ? 'up' : 'down'}">${d > 0 ? '▲' : '▼'} ${money(Math.abs(d), 0)}</span>`;
+function priceCell(sku, qty = 1) {
+  const p = priceOf(sku), d = since(sku);
+  const sub = p.from === 'yours' ? 'Your price' : p.from === 'june' ? 'June price' : p.from === 'none' ? '' : p.inCart ? 'Shown in cart' : d && Math.abs(d) >= .5 ? html`${delta(d)} since June` : '';
+  return html`<div class="price num">${money(p.value == null ? null : p.value * qty)}<small>${qty > 1 ? `${qty} at ${money(p.value)}` : sub}</small></div>`;
+}
+function stockCell(sku) {
+  const p = priceOf(sku);
+  return html`<div class="stock">${stock(p.stock)}${p.vendor ? html`<a href="${link(p.url)}" target="_blank" rel="noopener noreferrer">${p.vendor}</a>` : 'No live listing'}</div>`;
+}
+const PAPER = { nfa: 'Check state law', ffl: 'Ships to a dealer' };
+const paper = sku => F.parts[sku].paperwork ? html`<span class="tag paper">${PAPER[F.parts[sku].paperwork]}</span>` : '';
+function coin(b, sku, role) {
+  const on = !!S.owned[keyOf(b, sku)];
+  return html`<button class="coin" data-act="own" data-b="${b.id}" data-sku="${sku}" data-k="own-${b.id}-${role}" aria-pressed="${on}" aria-label="${on ? 'Acquired' : 'Mark as acquired'}: ${F.parts[sku].name}" title="${on ? `Acquired ${day(S.owned[keyOf(b, sku)])}` : 'Mark as acquired'}">${icon(on ? 'coin' : 'check')}</button>`;
+}
+function flap(el, text) {
+  const old = $$('i', el).map(i => i.textContent).join('');
+  if (old === text) return;
+  el.setAttribute('aria-label', text);
+  const pad = text.length !== old.length;
+  if (pad) el.innerHTML = [...text].map(c => `<i class="${/\d|\$/.test(c) ? '' : 'p'}" aria-hidden="true">${/\d/.test(c) ? '0' : c}</i>`).join('');
+  $$('i', el).forEach((cell, n) => {
+    const to = text[n]; if (!/\d/.test(to) || calm.matches) { cell.textContent = to; return; }
+    let left = 4 + n * 2; clearInterval(cell.t);
+    cell.t = setInterval(() => {
+      cell.classList.remove('flip'); void cell.offsetWidth; cell.classList.add('flip');
+      cell.textContent = --left ? (Number(cell.textContent) + 1) % 10 || 0 : to;
+      if (!left) clearInterval(cell.t);
+    }, 62);
+  });
+}
+/** Short messages, set like film subtitles. {words in braces} take the build's color. */
+function say(text, undo) {
+  const p = document.createElement('p');
+  p.innerHTML = esc(text).replace(/\{(.+?)\}/g, '<em>$1</em>') + (undo ? '<button data-act="undo">Undo</button>' : '');
+  if (undo) $$('#subtitle button').forEach(b => b.parentNode.remove());
+  $('#subtitle').append(p); while ($('#subtitle').children.length > 3) $('#subtitle').firstChild.remove();
+  setTimeout(() => p.remove(), undo ? 7500 : 5500);
+}
+let audio;
+function ping() {
+  if (!S.sound) return;
+  audio ??= new AudioContext(); const t = audio.currentTime;
+  for (const [f, g, d] of [[2093, .12, 1.1], [3520, .07, .8], [5274, .04, .5]]) {
+    const o = audio.createOscillator(), a = audio.createGain(); o.frequency.value = f; o.connect(a).connect(audio.destination);
+    a.gain.setValueAtTime(g, t); a.gain.exponentialRampToValueAtTime(.0001, t + d); o.start(t); o.stop(t + d);
+  }
+}
+
+/* ---------- views ---------- */
+const NAV = [['', 'Builds', 'home'], ['parts', 'Parts', 'grid'], ['buy', 'Buy list', 'cart'], ['wire', 'Price wire', 'pulse'], ['notes', 'Notes', 'note']];
+const UI = { build: '', group: '', store: '', view: innerWidth < 760 ? 'cards' : 'table', need: false, trouble: false, ids: false, every: false, by: '', sort: 'slot', dir: 1, buyBuild: '', apart: false };
+const route = () => { const [page = '', arg, tab = ''] = location.hash.replace(/^#\/?/, '').split('/'); return { page, arg, tab }; };
+
+function dangers() {
+  return F.builds.flatMap(b => {
+    const c = S.picks[b.id] ?? {};
+    return fits(picksFor(b)).filter(i => i.level === 'danger').map(i => ({ b, i, fix: fixes(b, c, i) }));
+  }).map(({ b, i, fix }) => html`<div class="stop" role="alert">${icon('stop')}<div><b>${b.codename}: don't use this ${i.roles[0].toLowerCase()}</b>${i.text}${cite(i.source)}<div class="row">${fix}<a href="#/build/${slug(b)}">Open ${b.codename}</a></div></div></div>`);
+}
+const fixBtn = (b, fix) => fix ? html`<button class="btn sm" data-act="fix" data-b="${b.id}" data-role="${fix.role}" data-sku="${fix.sku ?? ''}">${fix.sku ? `Switch to ${F.parts[fix.sku].name}` : `Set ${fix.role.toLowerCase()} to None`}</button>` : '';
+
+function home() {
+  const moves = movers().slice(0, 14);
+  const li = moves.map(m => html`<li><button data-act="open" data-sku="${m.sku}">${m.name} <b class="num">${money(m.now)}</b> ${delta(m.d)}</button></li>`);
+  return html`${moves.length > 3 ? html`<div class="ticker" aria-label="Price moves since June" style="--dur:${moves.length * 6}s"><ul>${li}</ul><ul aria-hidden="true" inert>${li}</ul></div>` : ''}
+  <section class="wrap"><div class="stops">${dangers()}</div>
+  ${F.builds.map(b => {
+    const picks = picksFor(b).filter(p => p.part), t = sums(picks, b), a = aim(b);
+    return html`<article class="band" data-c="${slug(b)}"><div><h3><a href="#/build/${slug(b)}">${b.codename.replace('-', '\u2060-\u2060')}</a></h3><p class="soft" style="margin-top:8px">${titleOf(b)}</p>
+      <div class="band-meta"><span><b class="num">${money(t.togo, 0)}</b> to go</span><span><b class="num">${money(t.total, 0)}</b> in all</span><span><b class="num">${whole(rowAt(a.rows, b.range.at).ftlb)} ft-lb</b> at ${feet(b.range.at)}</span></div></div>
+      <div>${canDraw ? gun(b, a, 'home').svg : ''}<div class="lineup">${picks.map(p => pic(p.sku, { lit: S.owned[keyOf(b, p.sku)] }))}</div><div class="tube" style="--w:${t.have / t.count * 100}%"><i></i></div><p class="muted" style="margin-top:9px">${t.have} of ${t.count} parts acquired</p></div></article>`;
+  })}</section>${allBuilds()}`;
+}
+
+function buildPage(b, tab) {
+  const a = aim(b), picks = a.picks, t = sums(picks, b), c = S.picks[b.id] ?? {}, issues = fits(picks);
+  const trouble = new Map(issues.flatMap(i => i.roles.slice(0, 1).map(r => [r, i])));
+  const row = p => {
+    const many = p.options.length > 1;
+    return html`<div class="slot">${pic(p.sku, { lit: S.owned[keyOf(b, p.sku)], tag: 'button', attrs: `data-act="open" data-sku="${esc(p.sku)}" aria-label="Details: ${esc(p.part.name)}"` })}
+      <div><div class="role">${p.role}${listTag(p)}${paper(p.sku)}${flag(trouble.get(p.role))}</div>${many ? picker(b, p) : html`<button class="pick fixed" data-act="open" data-sku="${p.sku}"><span>${p.part.name}</span></button>`}</div>
+      ${priceCell(p.sku, p.qty)}${stockCell(p.sku)}${coin(b, p.sku, p.role)}</div>`;
+  };
+  const tile = p => p.part ? html`<div class="add on"><div class="add-top"><h4>${p.role}</h4>${coin(b, p.sku, p.role)}</div>${pic(p.sku, { lit: true, tag: 'button', attrs: `data-act="open" data-sku="${esc(p.sku)}" aria-label="Details: ${esc(p.part.name)}"` })}${picker(b, p)}<div class="row">${p.slot.was ? listTag(p) : ''}${paper(p.sku)}${flag(trouble.get(p.role))}</div><div class="add-foot">${priceCell(p.sku, p.qty)}${stockCell(p.sku)}</div></div>`
+    : html`<div class="add"><div class="add-top"><h4>${p.role}</h4></div><button class="ghost" data-act="ghost" tabindex="-1" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor"><path d="M8 2v12M2 8h12"/></svg></button>${picker(b, p)}<div class="add-foot"><p class="muted">${plural(p.options.length, 'option')}, from ${money(Math.min(...p.options.map(k => priceOf(k).value ?? Infinity)), 0)}</p></div></div>`;
+  const waiting = picks.filter(p => p.off === 'alone'), covered = picks.filter(p => p.off === 'covered');
+  const preset = Object.keys(c).some(k => k[0] !== '$') ? '' : b.fresh ? 'standard' : 'mine', spare = g => covered.filter(p => p.slot.group === g || (g === 'addon' && p.slot.group !== 'core'));
+  return html`<section class="wrap" data-c="${slug(b)}"><nav class="crumb" aria-label="Builds">${F.builds.map(x => html`<a href="#/build/${slug(x)}" data-c="${slug(x)}" ${x === b ? new Safe('aria-current="page"') : ''}>${x.codename}</a>`)}</nav>
+  <div class="head"><div><h2 class="title">${b.codename}</h2><p>${titleOf(b)}. ${b.scope ?? ''}</p>${b.changed && !tab ? html`<p class="soft" id="changed">${b.changed}${hadOld(b)}</p>` : ''}</div></div>${tab ? '' : stage(b, a)}${setupBar(b, a, tab === 'range')}${tabs(b, tab)}
+  ${tab === 'range' ? rangePage(b, a) : tab === 'proof' ? proofPage(b, a) : html`<div class="cfg"><div>${['core', 'optic', 'addon'].map(g => {
+    const list = picks.filter(p => p.slot.group === g && !p.off);
+    return html`<section class="grp"><h3>${GROUP[g][0]}</h3><p>${GROUP[g][1]}</p>${g === 'core' ? list.map(row) : html`<div class="adds">${list.map(tile)}</div>`}
+      ${g === 'addon' && waiting.length ? html`<p class="pending">These show up once you add what they go with: ${waiting.map(p => `${p.role.toLowerCase()} (${p.slot.needs.join(' or ').toLowerCase()})`).join(', ')}.</p>` : ''}${g !== 'optic' && spare(g).length ? html`<p class="pending">Already included with what you picked: ${spare(g).map(p => p.role.toLowerCase()).join(', ')}.</p>` : ''}</section>`;
+  })}</div>
+  <aside class="side" aria-label="${b.codename} summary">${canDraw ? gun(b, a, 'small').svg : ''}<div><p class="soft">Left to finish</p><div class="flap sm" data-flap="${money(t.togo, 0)}" role="text"></div>
+    <div class="tube" style="--w:${t.have / t.count * 100}%"><i></i></div></div>
+    <dl><dt>Whole build</dt><dd class="num">${money(t.total, 0)}</dd><dt>Acquired</dt><dd class="num">${t.have} of ${t.count}</dd><dt>Add-ons</dt><dd class="num">${money(sums(picks.filter(p => p.slot.group === 'addon'), b).total, 0)}</dd><dt>Listed weight</dt><dd class="num">${weight(t.oz)}</dd></dl>
+    ${t.noWeight ? html`<p class="muted" style="font-size:14px;margin-top:-12px">${plural(t.noWeight, 'part')} without a published weight ${t.noWeight === 1 ? 'isn\'t' : 'aren\'t'} counted.</p>` : ''}
+    ${downrange(b, a)}
+    <div><h3>Switch everything to</h3><div class="seg" role="group">${b.fresh ? '' : html`<button data-act="preset" data-b="${b.id}" data-tier="mine" aria-pressed="${preset === 'mine'}">${b.changed ? 'Default' : 'Original'}</button>`}<button data-act="preset" data-b="${b.id}" data-tier="standard" aria-pressed="${preset === 'standard'}">Standard</button><button data-act="preset" data-b="${b.id}" data-tier="upgrade" aria-pressed="false">Upgrade</button></div></div>
+    <div><h3>Do these parts fit?</h3><ul class="fits">${issues.some(i => !i.advice) ? '' : html`<li class="good">${icon('check')}No conflicts in ${b.slots.some(s => s.role === 'Gas tube') ? 'bore, gas system, rail length' : 'caliber, bore'}, mounts or suppressor.</li>`}${issues.map(i => html`<li class="${i.level}">${icon({ danger: 'stop', conflict: 'warn', extra: 'info' }[i.level])}${i.text}${cite(i.source)}<br>${fixes(b, c, i)}</li>`)}</ul><p class="muted" style="margin-top:12px"><a href="#/build/${slug(b)}/proof">What makers and testers say</a>${asks(b, picks).length ? `, with ${plural(asks(b, picks).length, 'thing')} to check before you buy` : ''}</p></div>
+  </aside></div>`}</section>`;
+}
+const hadOld = b => { const got = b.slots.filter(s => s.was && S.owned[`${b.id}::${s.was}`]).map(s => s.role.toLowerCase()); return got.length ? ` You marked the old ${joined(got)} as acquired.` : ''; };
+const listTag = p => p.slot.was && p.sku === p.slot.sku ? html`<span class="tag">Changed from the old list</span>` : p.slot.added && p.chosen === p.slot.sku ? html`<span class="tag">Not on the old list</span>` : '';
+const flag = i => i ? html`<span class="tag" style="border-color:var(${i.level === 'danger' ? '--stop' : i.level === 'conflict' ? '--warn' : '--ink-3'})">${{ danger: 'Do not use', conflict: 'Doesn\'t fit', extra: 'Check this' }[i.level]}</span>` : '';
+function picker(b, p) {
+  const tier = p.sku && labelOf(p.slot, p.sku);
+  return html`<button class="pick" data-act="pick" data-b="${b.id}" data-role="${p.role}" data-k="pick-${b.id}-${p.role}" aria-haspopup="listbox" aria-expanded="false" aria-label="${p.role}: ${p.part?.name ?? 'None'}. Change"><span>${p.part?.name ?? 'None'}</span>${tier && !['mine', 'start'].includes(tier) ? html`<span class="tag ${tier}">${TIER[tier]}</span>` : ''}${icon('down')}</button>`;
+}
+
+/* ---------- the dropdown ---------- */
+let popFor = null;
+/** Keeps the list next to its button. On a phone it is a sheet at the bottom instead. */
+function placePicker() {
+  const pop = $('#pop'); if (innerWidth <= 760) { pop.style.left = pop.style.top = ''; return; }
+  const r = popFor.btn.getBoundingClientRect(), h = pop.offsetHeight, below = innerHeight - r.bottom - 12;
+  pop.style.left = `${Math.max(12, Math.min(r.left, innerWidth - pop.offsetWidth - 12))}px`;
+  pop.style.top = `${below >= h || below > r.top ? Math.min(r.bottom + 6, innerHeight - h - 12) : Math.max(12, r.top - h - 6)}px`;
+}
+/* Magazines come in many brands, materials and sizes, so their list gets three filters. */
+const SIFT = [['brand', 'Brand', 'All brands'], ['material', 'Material', 'All materials'], ['rounds', 'Size', 'All sizes']];
+const sized = n => `${n} ${n === 1 ? 'round' : 'rounds'}`, makeup = part => `${part.specs.brand}, ${part.specs.material.toLowerCase()}, ${sized(part.specs.rounds)}`;
+const LIMITS = 'https://giffords.org/lawcenter/gun-laws/policy-areas/hardware-ammunition/large-capacity-magazines/';
+function sifter(role, options) {
+  if (role !== 'Magazine') return '';
+  const all = k => [...new Set(options.map(o => F.parts[o].specs[k]))].sort((x, y) => k === 'rounds' ? parseInt(x) - parseInt(y) : x.localeCompare(y));
+  return html`<div class="sift"><div>${SIFT.map(([k, t, any]) => html`<label>${t}<select data-sift="${k}"><option value="">${any}</option>${all(k).map(v => html`<option value="${v}">${k === 'rounds' ? sized(v) : v}</option>`)}</select></label>`)}</div>
+    <p>Fourteen states and Washington, D.C. limit magazine size, most to 10 rounds. <a class="cite" href="${LIMITS}" target="_blank" rel="noopener noreferrer">See the list</a></p></div>
+    <div class="none-left" hidden><p class="soft">No magazine here matches all three.</p><button class="btn sm" data-act="unsift">Show them all</button></div>`;
+}
+/** Hides what doesn't match, and greys out filter choices that would leave nothing. */
+function sift() {
+  const pop = $('#pop'), picks = $$('[data-sift]', pop), want = Object.fromEntries(picks.map(s => [s.dataset.sift, s.value]));
+  const suitsAll = (sku, w) => !sku || Object.entries(w).every(([k, v]) => !v || String(F.parts[sku].specs[k]) === v), opts = $$('.opt', pop);
+  for (const o of opts) o.hidden = !suitsAll(o.dataset.sku, want);
+  for (const s of picks) for (const o of [...s.options].slice(1)) o.disabled = !opts.some(x => suitsAll(x.dataset.sku, { ...want, [s.dataset.sift]: o.value }));
+  $('.none-left', pop).hidden = opts.some(o => !o.hidden); placePicker();
+}
+$('#pop').addEventListener('change', e => { if (e.target.dataset.sift) sift(); });
+function openPicker(btn) {
+  const pop = $('#pop'), b = F.builds.find(x => x.id === btn.dataset.b), role = btn.dataset.role, c = S.picks[b.id] ?? {};
+  const picks = picksFor(b), p = picks.find(x => x.role === role), now = sums(picks, b).total, had = new Set(fits(picks).map(i => i.text)), reach = aim(b);
+  const list = [...(p.slot.group === 'core' ? [] : [null]), ...p.options];
+  pop.dataset.c = slug(b);
+  pop.innerHTML = html`${sifter(role, p.options)}<div role="listbox" aria-label="${role} options">${list.map(sku => {
+    const next = picksFor(b, { ...c, [role]: sku }), diff = sums(next, b).total - now, sel = sku === p.sku;
+    const fresh = fits(next).filter(i => !had.has(i.text) || (sel && i.roles[0] === role));
+    const far = rangeHint(b, role, sku, reach), tag = (tier => html`<span class="tag ${tier}">${TIER[tier]}</span>`), part = sku && F.parts[sku], pr = sku && priceOf(sku);
+    return html`<div class="opt" role="option" tabindex="-1" data-act="choose" data-sku="${sku ?? ''}" aria-selected="${sel}">${sku ? pic(sku, { lit: sel }) : html`<span class="none-x">${icon('out')}</span>`}
+      <div><b>${part?.name ?? 'None'}</b><div class="meta">${sku ? html`${tag(labelOf(p.slot, sku))}${stock(pr.stock)}${part.weightOz ? weight(part.weightOz) : ''}${far ? html`<span class="range">${far}</span>` : ''}${part.specs.rounds ? html`<span class="row">${makeup(part)}</span>` : ''}` : 'Leave it off this build'}</div></div>
+      <div class="price num">${sku ? money(pr.value == null ? null : pr.value * p.qty) : ''}<small>${sel ? 'Chosen' : html`<span class="${diff > 0 ? 'up' : 'down'}">${signed(diff)}</span>`}</small></div>
+      ${fresh.filter(i => i.brief !== '').map(i => html`<p class="warn ${i.level}">${i.brief ?? i.text}</p>`)}</div>`;
+  })}</div>`.s;
+  btn.scrollIntoView({ block: 'nearest', behavior: 'instant' });                       // a page still gliding to this button would carry the list away
+  popFor = { btn, b, role }; pop.showPopover(); btn.setAttribute('aria-expanded', 'true'); placePicker();
+  ($('[aria-selected=true]', pop) ?? $('.opt', pop)).focus({ preventScroll: false });
+}
+$('#pop').addEventListener('toggle', e => { if (e.newState === 'closed' && popFor) { const k = popFor.btn.dataset.k; popFor = null; const b = $(`[data-k="${CSS.escape(k)}"]`); b?.setAttribute('aria-expanded', 'false'); if (document.activeElement === document.body || $('#pop').contains(document.activeElement)) b?.focus({ preventScroll: true }); } });
+$('#pop').addEventListener('keydown', e => {
+  const pop = e.currentTarget, all = $$('.opt:not([hidden])', pop), i = all.indexOf(document.activeElement), picks = $$('[data-sift]', pop), at = picks.indexOf(e.target);
+  if (e.target.closest('a, .none-left button')) return;
+  // In the filters, Tab walks through them and then into the list. Everything else is left to the select.
+  if (at >= 0) { if (e.key !== 'Tab') return; e.preventDefault(); const next = at + (e.shiftKey ? -1 : 1); if (next < 0) pop.hidePopover(); else (picks[next] ?? $('.opt[aria-selected=true]:not([hidden])', pop) ?? all[0] ?? $('.none-left button', pop)).focus(); return; }
+  if (e.key === 'Tab' && e.shiftKey && picks.length) { e.preventDefault(); picks.at(-1).focus(); return; }
+  const go = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: all.length - 1 }[e.key];
+  if (go !== undefined) { e.preventDefault(); all[(go + all.length) % all.length].focus(); }
+  else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); document.activeElement.click(); }
+  else if (e.key === 'Tab') { e.preventDefault(); e.currentTarget.hidePopover(); }
+  else if (/^\w$/.test(e.key) && !e.metaKey && !e.ctrlKey) { const hit = [...all.slice(i + 1), ...all.slice(0, i + 1)].find(o => $('b', o).textContent.toLowerCase().startsWith(e.key.toLowerCase())); hit?.focus(); }
+});
+addEventListener('scroll', e => { if (!popFor || innerWidth <= 760 || e.target !== document) return; const r = popFor.btn.getBoundingClientRect(); if (r.bottom < 60 || r.top > innerHeight) $('#pop').hidePopover(); else placePicker(); }, { passive: true, capture: true });
+function choose(b, role, sku) {
+  const before = picksFor(b), reach = aim(b), was = sums(before, b).total, base = before.find(p => p.role === role).base ?? null, box = role === 'Ammunition' && sku ? F.parts[sku].fit.load : null;
+  change(() => { const p = S.picks[b.id] ??= {}; if (sku === base) delete p[role]; else p[role] = sku; if (box) p.$load = box; });
+  const after = picksFor(b), d = sums(after, b).total - was, had = p => before.find(q => q.role === p.role).sku, names = l => l.map(p => p.role.toLowerCase()).join(', ');
+  const others = after.filter(p => p.role !== role), came = others.filter(p => p.sku && !had(p)), left = others.filter(p => !p.sku && had(p)), swapped = others.filter(p => p.sku && had(p) && had(p) !== p.sku);
+  const extra = [came.length && ` Added: ${names(came)}.`, left.length && ` Also removed: ${names(left)}.`, swapped.length && ` Changed to match: ${names(swapped)}.`, reachText(reach, aim(b))].filter(Boolean).join('');
+  $('#subtitle').dataset.c = slug(b); say(`${role}: {${sku ? F.parts[sku].name : 'None'}}. ${b.codename} ${d ? `${signed(d)}.` : 'costs the same.'}${extra}`, true);
+}
+
+/* ---------- parts ---------- */
+function rows() {
+  return F.builds.flatMap(b => {
+    const picks = picksFor(b), bad = new Set(fits(picks).filter(i => i.level !== 'extra').map(i => i.roles[0]));
+    return picks.flatMap(p => (UI.every ? p.options : p.sku ? [p.sku] : []).map(sku => ({ b, p, sku, part: F.parts[sku], picked: sku === p.sku, own: S.owned[keyOf(b, sku)], price: priceOf(sku), bad: sku === p.sku && bad.has(p.role) })));
+  });
+}
+const over = sku => { const l = limitOf(sku), p = priceOf(sku).value; return l && p > l; };
+function partsPage() {
+  const q = $('#q').value.trim().toLowerCase(), all = rows(), stores = [...new Set(all.map(r => r.price.vendor).filter(Boolean))].sort();
+  const list = all.filter(r => (!UI.build || r.b.id === UI.build) && (!UI.group || r.p.slot.group === UI.group) && (!UI.store || r.part.offers.some(o => o.vendor === UI.store)) && (!UI.need || !r.own)
+    && (!UI.trouble || r.bad || over(r.sku) || r.price.stock !== 'in' || r.price.from === 'june') && (!q || `${r.part.name} ${r.sku} ${r.p.role} ${r.part.category} ${r.b.codename} ${r.price.vendor ?? ''} ${r.part.specs.material ?? ''}`.toLowerCase().includes(q)));
+  const by = { name: r => r.part.name.toLowerCase(), build: r => r.b.codename, price: r => r.price.value ?? -1, since: r => since(r.sku) ?? 0, stock: r => r.price.stock, store: r => r.price.vendor ?? '~', own: r => r.own ?? '~' }[UI.sort];
+  if (by) list.sort((x, y) => { const a = by(x), z = by(y); return (a < z ? -1 : a > z ? 1 : 0) * UI.dir; });
+  const sel = (k, label, opts) => html`<select data-ui="${k}" data-k="ui-${k}" aria-label="${label}"><option value="">${label}</option>${opts.map(([v, t]) => html`<option value="${v}" ${UI[k] === v ? new Safe('selected') : ''}>${t}</option>`)}</select>`;
+  const chk = (k, t) => html`<label class="check"><input type="checkbox" data-ui="${k}" data-k="ui-${k}" ${UI[k] ? new Safe('checked') : ''}>${t}</label>`;
+  const th = (k, t, r) => html`<th class="${r ? 'r' : ''}" ${UI.sort === k ? new Safe(`aria-sort="${UI.dir > 0 ? 'ascending' : 'descending'}"`) : ''}><button data-act="sort" data-sort="${k}" data-k="sort-${k}">${t}${UI.sort === k ? (UI.dir > 0 ? ' ↑' : ' ↓') : ''}</button></th>`;
+  const name = r => html`<div class="namecell">${pic(r.sku, { lit: r.own })}<div><button data-act="open" data-sku="${r.sku}">${r.part.name}</button><div class="muted" style="font-size:14px">${r.p.role}${UI.every && !r.picked ? html`, ${TIER[tierOf(r.p.slot, r.sku)].toLowerCase()} option` : ''}${UI.ids ? html` · <span class="num">${r.sku}</span>` : ''}</div></div></div>`;
+  const body = !list.length ? html`<div class="empty">No parts match.<br><button class="btn" data-act="clear">Clear filters</button></div>`
+    : UI.view === 'cards' ? html`<div class="cards">${list.map(r => html`<button class="card" data-c="${slug(r.b)}" data-act="open" data-sku="${r.sku}">${pic(r.sku, { size: 400, lit: r.own })}<b>${r.part.name}</b><span class="foot"><span class="muted">${r.b.codename}</span><span class="num" style="font-size:20px">${money(r.price.value)}</span></span></button>`)}</div>`
+    : UI.view === 'stores' ? html`<div class="scroll"><table><thead><tr>${th('name', 'Part')}<th>Every store, cheapest first</th></tr></thead><tbody>${[...new Map(list.map(r => [r.sku, r])).values()].map(r => html`<tr data-c="${slug(r.b)}"><td>${name(r)}</td><td><div class="offers">${[...r.part.offers].sort((a, z) => (a.price ?? 1e9) - (z.price ?? 1e9)).map(o => html`<a class="offer-chip${o.id === r.part.best?.offerId ? ' best' : ''}${o.stock === 'out' ? ' off' : ''}" href="${link(o.url)}" target="_blank" rel="noopener noreferrer"><b class="num">${money(o.price)}</b>${o.vendor}${o.alternative ? ', not an exact match' : ''}<span>${STOCK[o.stock][1]}</span></a>`)}${r.part.offers.length ? '' : html`<span class="muted">No live listing</span>`}</div></td></tr>`)}</tbody></table></div>`
+    : html`<div class="scroll"><table><thead><tr>${th('name', 'Part')}${th('build', 'Build')}${th('price', 'Best price', 1)}${th('since', 'Since June', 1)}<th class="r">Your limit</th>${th('stock', 'Stock')}${th('store', 'Store')}${th('own', 'Acquired')}</tr></thead><tbody>${list.map(r => html`<tr data-c="${slug(r.b)}"><td>${name(r)}</td><td style="white-space:nowrap"><span class="dot"></span><a href="#/build/${slug(r.b)}">${r.b.codename}</a></td><td class="r num" style="font-size:19px">${money(r.price.value)}</td><td class="r">${delta(since(r.sku)) || html`<span class="muted">${r.part.baseline ? 'Same' : 'New'}</span>`}</td><td class="r">${limitOf(r.sku) ? html`<span class="${over(r.sku) ? 'up' : ''}">${money(limitOf(r.sku), 0)}${over(r.sku) ? ', over' : ''}</span>` : html`<span class="muted">None</span>`}</td><td class="stock">${stock(r.price.stock)}</td><td>${r.price.vendor ? html`<a href="${link(r.price.url)}" target="_blank" rel="noopener noreferrer">${r.price.vendor}</a>` : html`<span class="muted">None live</span>`}</td><td>${coin(r.b, r.sku, r.p.role + r.sku)}</td></tr>`)}</tbody></table></div>`;
+  return html`<section class="wrap"><div class="head"><div><h2>Parts</h2><p>${plural(list.length, 'part')} across ${UI.build ? 'one build' : `all ${inWords(F.builds.length)} builds`}, worth <span class="num">${money(list.reduce((n, r) => n + (r.price.value ?? 0) * r.p.qty, 0), 0)}</span>.</p></div>
+    <div class="seg" role="group" aria-label="View">${[['table', 'Table'], ['cards', 'Cards'], ['stores', 'Compare stores']].map(([v, t]) => html`<button data-act="view" data-view="${v}" data-k="view-${v}" aria-pressed="${UI.view === v}">${t}</button>`)}</div></div>
+    <div class="filters">${sel('build', 'All builds', F.builds.map(b => [b.id, b.codename]))}${sel('group', 'All groups', Object.entries(GROUP).map(([k, v]) => [k, v[0]]))}${sel('store', 'All stores', stores.map(s => [s, s]))}${chk('need', 'Still needed')}${chk('trouble', 'Needs attention')}${chk('every', 'Include other options')}${chk('ids', 'Part numbers')}</div>${body}</section>`;
+}
+
+/* ---------- buy list ---------- */
+function buyRows() {
+  return rowsPicked().filter(r => !r.own && (!UI.buyBuild || r.b.id === UI.buyBuild));
+}
+const rowsPicked = () => { const e = UI.every; UI.every = false; const r = rows(); UI.every = e; return r; };
+function buyPage() {
+  const list = buyRows(), ready = list.filter(r => ['in', 'backorder'].includes(r.price.stock) && r.price.vendor), wait = list.filter(r => !ready.includes(r));
+  const cost = l => l.reduce((n, r) => n + (r.price.value ?? 0) * r.p.qty, 0), groups = [...Map.groupBy(ready, r => r.price.vendor)].sort((a, b) => cost(b[1]) - cost(a[1]));
+  const line = r => html`<li class="buy" data-c="${slug(r.b)}">${coin(r.b, r.sku, r.p.role)}<p><button data-act="open" data-sku="${r.sku}">${r.part.name}</button><br><span class="muted"><span class="dot"></span>${r.b.codename}, ${r.p.role.toLowerCase()}</span> ${paper(r.sku)}${r.bad ? html` <span class="tag" style="border-color:var(--stop)">Doesn't fit yet</span>` : ''}</p>${priceCell(r.sku, r.p.qty)}${r.price.url ? html`<a class="btn sm" href="${link(r.price.url)}" target="_blank" rel="noopener noreferrer">Open listing</a>` : ''}</li>`;
+  return html`<section class="wrap"><div class="head"><div><h2>Buy list</h2><p>${list.length ? html`<span class="num">${money(cost(ready), 0)}</span> can be ordered now. <span class="num">${money(cost(wait), 0)}</span> is waiting on stock.` : 'Nothing left to buy.'}</p></div>
+    <div class="row"><button class="btn" data-act="copy">Copy</button><button class="btn" data-act="csv">CSV</button><button class="btn" data-act="print">Print</button></div></div>
+    <div class="filters"><select data-ui="buyBuild" data-k="ui-buyBuild" aria-label="Build"><option value="">All builds</option>${F.builds.map(b => html`<option value="${b.id}" ${UI.buyBuild === b.id ? new Safe('selected') : ''}>${b.codename}</option>`)}</select></div>
+    ${groups.map(([v, l]) => html`<section class="store"><header><h3>${v}</h3><span class="num" style="font-size:22px">${money(cost(l))}</span></header><ul>${l.map(line)}</ul></section>`)}
+    ${wait.length ? html`<section class="store"><header><h3>Waiting on stock</h3><span class="num" style="font-size:22px">${money(cost(wait))}</span></header><ul>${wait.map(line)}</ul></section>` : ''}
+    ${list.length ? '' : html`<div class="empty">Every part here is acquired.</div>`}</section>`;
+}
+
+/* ---------- wire ---------- */
+function movers() {
+  return Object.values(F.parts).map(p => ({ sku: p.sku, name: p.name, then: p.baseline?.price, now: p.best?.price, d: since(p.sku) })).filter(m => m.d && Math.abs(m.d) >= .5).map(m => ({ ...m, pct: m.d / m.then * 100 })).sort((a, b) => Math.abs(b.pct) - Math.abs(a.pct));
+}
+const eventText = e => { const n = F.parts[e.sku]?.name ?? e.sku; return e.type === 'price' ? html`${n} went ${e.to > e.from ? 'up' : 'down'} from ${money(e.from)} to <b>${money(e.to)}</b> at ${e.vendor}.` : html`${n} is ${{ in: 'back in stock', out: 'sold out', backorder: 'on backorder' }[e.to] ?? 'changed'} at ${e.vendor}.`; };
+function wirePage() {
+  const m = movers(), max = Math.max(...m.map(x => Math.abs(x.pct)), 1), total = F.stores.reduce((n, s) => n + s.listings, 0), good = F.stores.reduce((n, s) => n + s.ok, 0);
+  return html`<section class="wrap"><div class="head"><div><h2>Price wire</h2><p>${good} of ${total} store listings read at the last check${F.sweptAt ? `, ${when(F.sweptAt).replace('Today,', 'today at')}` : ''}. Next check <span data-next></span>.</p></div></div>
+  <div class="two"><div><h3>Moves since June 13</h3><div class="scroll"><table><thead><tr><th>Part</th><th class="r">June</th><th class="r">Now</th><th class="r">Change</th><th>Cheaper / dearer</th></tr></thead><tbody>${m.map(x => html`<tr><td><button data-act="open" data-sku="${x.sku}">${x.name}</button></td><td class="r num">${money(x.then)}</td><td class="r num">${money(x.now)}</td><td class="r">${delta(x.d)}</td><td><div class="bar" title="${x.pct > 0 ? '+' : '−'}${Math.abs(x.pct).toFixed(0)}%"><i class="${x.pct < 0 ? 'd' : ''}" style="--w:${Math.abs(x.pct) / max * 50}%"></i></div></td></tr>`)}</tbody></table></div></div>
+  <div><div class="panel"><h3>How prices update</h3>${WEB ? html`<p>Every store is checked at seven minutes past, every ${F.settings.sweepHours} hours, and this page is updated right after. An open page picks up the new prices by itself.</p><p>The checks run on one Mac. If it was asleep, they run when it wakes.</p><p>Your picks, notes and acquired parts are saved in this browser only. Nobody else sees them. Use Export and Import at the bottom of the page to move them.</p>` : html`<p>This Mac checks every store at seven minutes past, every ${F.settings.sweepHours} hours, whether or not this page is open. An open page picks up new prices within a minute.</p><p>If the Mac was asleep, the check runs when it wakes. To check right now, double-click <code>Refresh prices.command</code>, in the same folder as this page.</p>`}</div>
+  <div style="margin-top:32px"><h3>Latest changes</h3>${F.events.length ? html`<ul class="events">${F.events.slice(0, 30).map(e => html`<li><time>${when(e.t)}</time>${eventText(e)}</li>`)}</ul>` : html`<p class="soft">Nothing has moved since live checks began${F.sweptAt ? ' today' : ''}. Changes show up here as they happen.</p>`}</div>
+  <div style="margin-top:32px"><h3>Stores</h3><div class="scroll"><table><thead><tr><th>Store</th><th class="r">Listings</th><th>Last read</th></tr></thead><tbody>${F.stores.map(s => html`<tr><td>${s.vendor}</td><td class="r num">${s.ok} of ${s.listings}</td><td>${s.ok < s.listings ? html`<span class="up">${s.listings - s.ok} not read</span>` : s.okAt ? ago(s.okAt) : 'Not yet'}</td></tr>`)}</tbody></table></div></div></div></div></section>`;
+}
+
+function notesPage() {
+  return html`<section class="wrap notes"><div class="head"><div><h2>Notes</h2><p>What to know about each build, plus room for your own notes.</p></div></div>${F.builds.map(b => html`<article data-c="${slug(b)}"><div><h3>${b.codename}</h3><p class="soft">${b.title}</p></div><div><ul>${b.notes.map(n => { const [, h, t] = n.match(/^([^:]{3,40}): (.*)$/s) ?? [, '', n]; return html`<li>${h ? html`<b>${h}.</b> ` : ''}${t}</li>`; })}</ul><textarea data-note="build:${b.id}" data-k="note-${b.id}" aria-label="Your notes on ${b.codename}" placeholder="Your notes" style="margin-top:14px">${S.notes[`build:${b.id}`] ?? ''}</textarea></div></article>`)}</section>`;
+}
+
+/* ---------- drawer ---------- */
+let open = null, photo = false;
+function drawer() {
+  const p = F.parts[open], pr = priceOf(open), dlg = $('#drawer'), at = dlg.scrollTop;
+  const uses = F.builds.flatMap(b => picksFor(b).filter(x => x.sku === open).map(x => ({ b, x })));
+  dlg.innerHTML = html`<button class="icon-btn dr-close" data-act="close" aria-label="Close">${icon('out')}</button>
+  ${new Safe(pic(open, { size: 700, lit: uses.some(u => S.owned[keyOf(u.b, open)]) }).s.replace('class="x', `class="x${photo ? ' photo' : ''} `))}<button class="btn sm photo-btn" data-act="photo">${photo ? 'X-ray' : 'Photo'}</button>
+  <div class="dr-in"><div><p class="muted">${p.category} · <span class="num">${open}</span></p><h2 id="dr-title">${p.name}</h2>${p.note ? html`<p class="soft" style="margin-top:12px">${p.note}</p>` : ''}</div>
+  <div class="big"><div><div class="num">${money(pr.value)}</div><p class="soft">${pr.from === 'live' ? html`${pr.vendor}, checked ${ago(pr.okAt)}` : pr.from === 'yours' ? 'Your own price' : pr.from === 'june' ? 'June price. No store lists it now.' : 'No price yet'}</p></div>${pr.url ? html`<a class="btn gold" href="${link(pr.url)}" target="_blank" rel="noopener noreferrer">Open at ${pr.vendor}</a>` : ''}</div>
+  ${uses.length ? html`<div>${uses.map(u => html`<div class="ofr" data-c="${slug(u.b)}"><div><span class="dot"></span>${u.b.codename}, ${u.x.role.toLowerCase()}${S.owned[keyOf(u.b, open)] ? html`<small>Acquired ${day(S.owned[keyOf(u.b, open)])}</small>` : ''}</div><span></span>${coin(u.b, open, 'dr')}</div>`)}${paper(open)}</div>` : ''}
+  ${p.findings?.length ? html`<div><h3>What makers and testers say</h3>${findings(p.findings)}</div>` : ''}
+  <div><h3>Stores</h3>${p.offers.length ? p.offers.map(o => html`<div class="ofr"><div><a href="${link(o.url)}" target="_blank" rel="noopener noreferrer">${o.vendor}</a><small>${[o.alternative && 'Not an exact match', o.note, o.status !== 'ok' && (o.detail || 'Couldn\'t be read at the last check')].filter(Boolean).join('. ')}</small></div><span class="stock">${stock(o.stock)}</span><span class="num">${money(o.price)}</span></div>`) : html`<p class="soft">No store I can read lists this part.</p>`}</div>
+  <div><h3>Price history</h3>${chart(p)}</div>
+  <div class="fields"><label class="field">Your price limit<input type="number" min="0" step="1" data-num="limits" value="${limitOf(open) ?? ''}" placeholder="None"></label><label class="field">Use my own price<input type="number" min="0" step="0.01" data-num="manual" value="${S.manual[open] ?? ''}" placeholder="Live price"></label></div>
+  <label class="field">Your notes<textarea data-note="${open}">${S.notes[open] ?? ''}</textarea></label>
+  ${Object.keys(p.specs).length || p.weightOz ? html`<div><h3>Specs</h3><dl class="spec">${p.weightOz ? html`<dt>Weight</dt><dd>${weight(p.weightOz)}</dd>` : ''}${Object.entries(p.specs).map(([k, v]) => html`<dt>${(k[0].toUpperCase() + k.slice(1)).replace(/_/g, ' ')}</dt><dd>${Array.isArray(v) ? v.join(', ') : String(v)}</dd>`)}</dl></div>` : ''}</div>`.s;
+  if (!dlg.open) dlg.showModal(); else dlg.scrollTop = at;
+}
+function chart(p) {
+  const h = p.history.filter(x => x.price); if (!h.length) return html`<p class="soft">Starts with the next check.</p>`;
+  const W = 560, H = 170, L = 8, R = 62, T = 18, B = 24, t = x => Date.parse(x.length === 10 ? x + 'T12:00' : x), now = Math.max(Date.now(), t(h.at(-1).t)), t0 = Math.min(t(h[0].t), now - 864e5), lim = limitOf(p.sku);
+  const vals = [...h.map(x => x.price), ...(lim ? [lim] : [])], lo = Math.min(...vals), hi = Math.max(...vals), gap = (hi - lo) * .18 || hi * .1;
+  const X = v => L + (v - t0) / (now - t0) * (W - L - R), Y = v => T + (hi + gap - v) / (hi - lo + 2 * gap) * (H - T - B);
+  const d = h.map((x, i) => `${i ? `H${X(t(x.t)).toFixed(1)}V` : `M${X(t(x.t)).toFixed(1)} `}${Y(x.price).toFixed(1)}`).join('') + `H${X(now).toFixed(1)}`, last = h.at(-1);
+  const limY = lim && Y(lim), lastY = Y(last.price), apart = lim && Math.abs(limY - lastY) > 14;
+  return html`<div class="chart" data-chart="${JSON.stringify(h.map(x => [+(X(t(x.t)) / W).toFixed(4), +(Y(x.price) / H).toFixed(4), `${day(x.t)}: ${money(x.price)}`]))}"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${p.name}: ${h.map(x => `${day(x.t)} ${money(x.price)}`).join(', ')}">
+    <line x1="${L}" x2="${W - R}" y1="${H - B}" y2="${H - B}" stroke="#242938"/><text x="${L}" y="${H - 6}">${day(h[0].t)}</text><text x="${W - R}" y="${H - 6}" text-anchor="end">Now</text>
+    ${lim ? html`<line x1="${L}" x2="${W - R}" y1="${limY}" y2="${limY}" stroke="#868ea3" stroke-dasharray="4 5"/>${apart ? html`<text x="${W - R + 8}" y="${limY + 4}">Limit</text>` : ''}` : ''}
+    <path d="${d}" fill="none" stroke="#e3b34c" stroke-width="2" stroke-linejoin="round"/>${h.map(x => html`<circle cx="${X(t(x.t))}" cy="${Y(x.price)}" r="4" fill="#e3b34c" stroke="#07080c" stroke-width="2"/>`)}<text x="${W - R + 8}" y="${lastY + 4}" style="fill:#eef0f6;font-weight:600">${money(last.price, 0)}</text></svg><div class="tip" hidden></div></div>
+    <details style="margin-top:8px"><summary>Show as a table</summary><table><tbody>${h.map(x => html`<tr><td>${day(x.t)}${x.baseline ? ' (old list)' : ''}</td><td class="r num">${money(x.price)}</td></tr>`)}</tbody></table></details>`;
+}
+$('#drawer').addEventListener('pointermove', e => {
+  const c = e.target.closest?.('.chart'); if (!c) return $$('.tip').forEach(t => t.hidden = true);
+  const r = $('svg', c).getBoundingClientRect(), x = (e.clientX - r.left) / r.width, pts = JSON.parse(c.dataset.chart), hit = pts.filter(p => p[0] <= x + .02).at(-1) ?? pts[0], tip = $('.tip', c);
+  tip.textContent = hit[2]; tip.hidden = false; tip.style.left = `${Math.min(Math.max(hit[0] * r.width, 60), r.width - 60)}px`; tip.style.top = `${hit[1] * r.height}px`;
+});
+$('#drawer').addEventListener('close', () => { open = null; photo = false; });
+$('#drawer').addEventListener('click', e => { if (e.target === e.currentTarget) e.currentTarget.close(); });
+
+/* ---------- render ---------- */
+let lastRoute = null;
+function render() {
+  const { page, arg, tab } = route(), here = location.hash, focus = document.activeElement?.dataset?.k, caret = document.activeElement?.selectionStart;
+  $('.nav').innerHTML = NAV.map(([k, t, i]) => html`<a href="#/${k}" ${page === k || (page === 'build' && !k) ? new Safe('aria-current="page"') : ''}>${icon(i)}${t}</a>`.s).join('');
+  $('#sound').innerHTML = icon(S.sound ? 'sound' : 'mute').s; $('#sound').setAttribute('aria-pressed', S.sound);
+  if (!F) { $('#hero').hidden = true; $('#view').innerHTML = html`<section class="wrap"><div class="empty">${WEB ? 'The prices didn\'t load. Reload the page to try again.' : html`Prices haven't been collected yet.<br>Double-click <code>Refresh prices.command</code>, next to this page.`}</div></section>`.s; return; }
+  const b = page === 'build' && F.builds.find(x => slug(x) === arg);
+  $('#hero').hidden = !!page && !(page === 'build' && !b);
+  PLOTS.clear();
+  const view = b ? buildPage(b, tab) : { parts: partsPage, buy: buyPage, wire: wirePage, notes: notesPage }[page]?.() ?? home();
+  $('#view').innerHTML = view.s;
+  document.title = `${b ? `${b.codename}${{ range: ' ballistics', proof: ' fit and tests' }[tab] ?? ''}` : NAV.find(n => n[0] === page)?.[1] ?? 'Builds'} · Parts Ledger`;
+  if (!$('#hero').hidden) {
+    const t = F.builds.map(x => sums(picksFor(x), x)), n = t.reduce((a, x) => a + x.count, 0), have = t.reduce((a, x) => a + x.have, 0);
+    $('#herosub').textContent = `${inWords(F.builds.length).replace(/^./, c => c.toUpperCase())} builds, ${n} parts, ${have} acquired. Every price below is checked at the store every ${F.settings.sweepHours} hours.`;
+    $('#togolabel').textContent = `Left to finish all ${inWords(F.builds.length)}`; flap($('#total'), money(t.reduce((a, x) => a + x.togo, 0), 0)); glow = t.map(x => .9 + .7 * x.have / x.count);
+  }
+  $$('[data-flap]').forEach(el => { const prev = lastRoute === here && render.flap ? render.flap : ''; if (prev) el.innerHTML = [...prev].map(c => `<i class="${/\d|\$/.test(c) ? '' : 'p'}" aria-hidden="true">${esc(c)}</i>`).join(''); flap(el, el.dataset.flap); render.flap = el.dataset.flap; });
+  if (open) drawer();
+  const stay = b && /^#\/build\/([^/]+)/.exec(lastRoute ?? '')?.[1] === arg;                    // switching tabs keeps your place
+  if (lastRoute !== null && lastRoute !== here && !stay) { scrollTo({ top: 0, behavior: 'instant' }); $('#view').focus({ preventScroll: true }); }
+  else if (focus) { const el = $(`[data-k="${CSS.escape(focus)}"]`); el?.focus({ preventScroll: true }); if (caret != null && el?.setSelectionRange) try { el.setSelectionRange(caret, caret); } catch { /* not a text field */ } }
+  lastRoute = here; clock();
+}
+document.addEventListener('error', e => { if (e.target.tagName === 'IMG') e.target.closest('.x')?.classList.add('err'); }, true);
+
+/* ---------- actions ---------- */
+const act = {
+  unsift: () => { for (const s of $$('[data-sift]')) s.value = ''; sift(); $('.opt[aria-selected=true]', $('#pop'))?.focus(); },
+  pick: el => openPicker(el), ghost: el => openPicker($('.pick', el.parentNode)),
+  choose: el => { const { b, role } = popFor, k = popFor.btn.dataset.k; $('#pop').hidePopover(); choose(b, role, el.dataset.sku || null); $(`[data-k="${CSS.escape(k)}"]`)?.focus({ preventScroll: true }); },
+  fix: el => choose(F.builds.find(b => b.id === el.dataset.b), el.dataset.role, el.dataset.sku || null),
+  preset: el => {
+    const b = F.builds.find(x => x.id === el.dataset.b), tier = el.dataset.tier, old = S.picks[b.id] ?? {}, now = picksFor(b);
+    const next = Object.fromEntries(Object.entries(old).filter(([k]) => k[0] === '$')), made = [], cost = c => score(fits(picksFor(b, c))), long = aim(b).length;
+    if (tier !== 'mine') {
+      const some = now.map(p => ({ p, list: p.options.filter(k => tierOf(p.slot, k) === tier && sameKind(p, k) && (b.fresh || p.role !== 'Barrel' || setupOf(b, F.parts, old).madeIn(k).includes(long))) }));   // an original build keeps its barrel length
+      for (const { p, list } of some) if (p.chosen === null) { if (p.role in old) next[p.role] = null; } else if (list.length) next[p.role] = list[0]; else if (p.role === 'Barrel' && old.Barrel) next.Barrel = old.Barrel;
+      // Where a part comes in several sizes, take the one that fits. Keep the barrel length if this tier has it.
+      for (const { p, list } of some) if (p.chosen !== null && list.length > (p.slot.follow ? 0 : 1)) next[p.role] = (p.slot.follow ? [...list, p.base] : list).map((k, i) => [k, cost({ ...next, [p.role]: k }) * 100 + (p.role === 'Barrel' && !setupOf(b, F.parts, next).madeIn(k).includes(long) ? 50 : 0) + i]).sort((x, y) => x[1] - y[1])[0][0];
+      const fixed = repair(b, next); Object.assign(next, fixed.choices); made.push(...fixed.made);
+      for (const p of picksFor(b, next)) if (next[p.role] === p.base) delete next[p.role];
+    }
+    change(() => { S.picks[b.id] = next; });
+    $('#subtitle').dataset.c = slug(b);
+    say(tier === 'mine' ? b.changed ? `${b.codename} is back to its {default} parts.` : `${b.codename} is back to your {original} list.` : `${b.codename}: {${tier}} parts wherever there is one.${made.length ? ` Also changed so it all fits: ${[...new Set(made)].join(', ')}.` : ''}`, true);
+  },
+  own: el => {
+    const k = `${el.dataset.b}::${el.dataset.sku}`, b = F.builds.find(x => x.id === el.dataset.b), got = !S.owned[k], dk = el.dataset.k;
+    change(() => { if (got) S.owned[k] = new Date().toISOString(); else delete S.owned[k]; });
+    $('#subtitle').dataset.c = slug(b);
+    if (got) { ping(); $(`[data-k="${CSS.escape(dk)}"]`)?.classList.add('toss'); const t = sums(picksFor(b), b); say(t.have === t.count ? `${b.codename} is {finished}.` : `{${F.parts[el.dataset.sku].name}} acquired. ${t.count - t.have} to go.`, true); }
+    else say(`${F.parts[el.dataset.sku].name} is back on the list.`, true);
+  },
+  open: el => { open = el.dataset.sku; photo = false; drawer(); }, close: () => $('#drawer').close(), photo: () => { photo = !photo; drawer(); },
+  undo: () => { if (undoState) { S = clean(JSON.parse(undoState)); undoState = null; save(); render(); $('#subtitle').innerHTML = ''; say('Undone.'); } },
+  sort: el => { const s = el.dataset.sort; if (UI.sort === s) UI.dir *= -1; else { UI.sort = s; UI.dir = 1; } render(); },
+  view: el => { UI.view = el.dataset.view; render(); },
+  clear: () => { Object.assign(UI, { build: '', group: '', store: '', need: false, trouble: false }); $('#q').value = ''; render(); },
+  print: () => print(),
+  copy: async () => { try { await navigator.clipboard.writeText(buyRows().map(r => `${r.part.name}${r.p.qty > 1 ? ` x${r.p.qty}` : ''}, ${money(r.price.value)}, ${STOCK[r.price.stock][1].toLowerCase()}${r.price.url ? `, ${r.price.url}` : ''}`).join('\n')); say('Buy list copied.'); } catch { say('The browser blocked copying. Use CSV instead.'); } },
+  csv: () => { const q = v => `"${String(v ?? '').replace(/^[=+@-]/, "'$&").replace(/"/g, '""')}"`; download('buy-list.csv', [['Build', 'Slot', 'Part', 'Part number', 'Qty', 'Price', 'Stock', 'Store', 'Link'], ...buyRows().map(r => [r.b.codename, r.p.role, r.part.name, r.sku, r.p.qty, r.price.value, STOCK[r.price.stock][1], r.price.vendor, r.price.url])].map(r => r.map(q).join(',')).join('\r\n'), 'text/csv'); },
+  export: () => { download(`parts-ledger-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify({ app: 'parts-ledger', exportDate: new Date().toISOString(), state: S, builds: F?.builds.map(b => ({ build: b.codename, ...(({ caliber, length, load }) => ({ caliber: caliber.name, barrelLength: length, load: load.name }))(aim(b)), parts: picksFor(b).filter(p => p.sku).map(p => ({ slot: p.role, sku: p.sku, name: p.part.name, qty: p.qty, price: priceOf(p.sku).value, acquired: S.owned[keyOf(b, p.sku)] ?? null })) })) }, null, 2), 'application/json'); say('Exported.'); },
+  import: () => $('#file').click()
+};
+function download(name, text, type) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
+/** Accepts this page's export and v3's. */
+function importText(text) {
+  const j = JSON.parse(text);
+  const next = j?.app === 'parts-ledger' ? clean(j.state) : j?.INVENTORY_STATE ? { ...S, owned: { ...S.owned, ...clean({ owned: j.INVENTORY_STATE }).owned } } : null;
+  if (!next) throw new Error('not a ledger');
+  change(() => { S = next; }, `Imported. {${plural(Object.keys(next.owned).length, 'part')}} acquired.`);
+}
+document.addEventListener('click', e => { const el = e.target.closest('[data-act]'); if (el) act[el.dataset.act](el); });
+document.addEventListener('change', async e => {
+  const el = e.target;
+  if (el.dataset.ui) { UI[el.dataset.ui] = el.type === 'checkbox' ? el.checked : el.value; render(); }
+  else if (el.dataset.num) { const v = parseFloat(el.value), k = el.dataset.num, sku = open; change(() => { if (v > 0) S[k][sku] = v; else delete S[k][sku]; }); }
+  else if (el.id === 'file' && el.files[0]) { try { importText(await el.files[0].text()); } catch { say('That file isn\'t a Parts Ledger or v3 export. Nothing changed.'); } el.value = ''; }
+});
+document.addEventListener('input', e => {
+  if (e.target.dataset.note) { const k = e.target.dataset.note, v = e.target.value; if (v.trim()) S.notes[k] = v; else delete S.notes[k]; save(); }
+  else if (e.target.id === 'q') { if (route().page !== 'parts') { if (e.target.value) { lastRoute = '#/parts'; history.pushState(null, '', '#/parts'); } else return; } render(); $('#q').focus(); }
+});
+document.addEventListener('keydown', e => { if (e.key === '/' && !e.target.closest('input,textarea,select,dialog') && !popFor) { e.preventDefault(); $('#q').focus(); } if (e.key === 'Escape' && e.target.id === 'q') { e.target.value = ''; e.target.blur(); render(); } });
+$('#sound').onclick = () => { S.sound = !S.sound; save(); ping(); $('#sound').innerHTML = icon(S.sound ? 'sound' : 'mute').s; $('#sound').setAttribute('aria-pressed', S.sound); };
+addEventListener('hashchange', () => { if (popFor) $('#pop').hidePopover(); if ($('#drawer').open) $('#drawer').close(); render(); });
+addEventListener('storage', e => { if (e.key === KEY) { S = load(); render(); } });
+
+/* ---------- live prices ---------- */
+/** The checks keep the time of the Mac that runs them, which may not be the reader's. */
+const hourThere = d => Number(new Intl.DateTimeFormat('en-US', { hour: 'numeric', hourCycle: 'h23', timeZone: F.settings.zone }).format(d));
+function nextSweep(now = new Date()) { const d = new Date(now); d.setUTCMinutes(F.settings.sweepMinute, 0, 0); while (d <= now || hourThere(d) % F.settings.sweepHours) d.setTime(+d + 36e5); return d; }
+function clock() {
+  if (!F) return;
+  const m = Math.ceil((nextSweep() - Date.now()) / 6e4), t = m < 60 ? `in ${m} min` : `in ${Math.floor(m / 60)} hr ${m % 60} min`, stale = !F.sweptAt || Date.now() - Date.parse(F.sweptAt) > F.settings.staleHours * 36e5;
+  $('#next').textContent = stale ? 'Prices are old' : `Next check ${t}`; $$('[data-next]').forEach(e => e.textContent = t); $('.wire').classList.toggle('stale', stale);
+  $('#banner').innerHTML = stale ? html`<div class="banner" role="status">${icon('warn')}<p><b>Excommunicado.</b> ${F.sweptAt ? `Prices were last checked ${ago(F.sweptAt)}` : 'Prices have never been checked'}. ${WEB ? 'Check with the store before you rely on one.' : html`Double-click <code>Refresh prices.command</code> to bring them back.`}</p></div>`.s : '';
+}
+function adopt(next) {
+  if (!next || next.generatedAt === F?.generatedAt) return false;
+  const old = F; F = next;
+  if (popFor) $('#pop').hidePopover();
+  if (!document.activeElement?.matches('textarea,dialog input')) render();
+  if (old) {
+    const used = new Map(F.builds.flatMap(b => picksFor(b).filter(p => p.sku).map(p => [p.sku, b])));
+    const moved = [...used].filter(([k]) => old.parts[k]?.best && F.parts[k].best && old.parts[k].best.price !== F.parts[k].best.price);
+    for (const [k, b] of moved.slice(0, 2)) { $('#subtitle').dataset.c = slug(b); say(`${F.parts[k].name}: ${money(old.parts[k].best.price)} is now {${money(F.parts[k].best.price)}}.`); }
+    if (moved.length > 2) say(`${moved.length - 2} more prices moved. See the price wire.`);
+  }
+  return true;
+}
+async function poll() {
+  // On the web, read a tiny file first and fetch the prices only when they are new.
+  if (WEB) try { if ((await (await fetch('price-wire/stamp.json', { cache: 'no-cache' })).json()).generatedAt === F?.generatedAt) return; } catch { return; }
+  const s = document.createElement('script'); s.src = `price-wire/feed.js?t=${Date.now()}`; s.onload = s.onerror = () => { s.remove(); adopt(window.PRICE_WIRE); }; document.head.append(s);
+}
+setInterval(poll, WEB ? 3e5 : 6e4); setInterval(clock, 2e4); document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
+let glow = [.9, .9, .9, .9, .9];
+</script>
+<script>
+'use strict';
+/* ---------- ballistics: what the chosen parts do downrange ----------
+   The math is in price-wire/ballistics.js. This part turns the picks into flights, charts and plain sentences. */
+const CALIBER_COLOR = { cm65: '#338ced', w308: '#e76624', cm6: '#00a888', prc65: '#d28e05', w243: '#e24d8b' };
+const LENGTH_COLOR = ['#a9cdf5', '#7ab1ee', '#4d96e6', '#2c78cc', '#2460a3'];          // longest first
+const BUILD_COLOR = { heavy: '#e8304c', long: '#1f9fd0', whisper: '#9a63f0', cold: '#17a877', follow: '#c98a12' };
+const OTHER_COLOR = ['#b4bacb', '#737c95'];
+const whole = n => Math.round(n).toLocaleString('en-US');
+const yards = n => `${whole(n)} yd`, feet = yd => `${whole(yd * 3 / 5) === '0' ? 0 : (Math.round(yd * 3 / 5) * 5).toLocaleString('en-US')} ft`;
+const inch = n => `${n}"`;
+const long = n => Math.abs(n) >= 48 ? `${(Math.abs(n) / 12).toFixed(Math.abs(n) < 120 ? 1 : 0)} ft` : `${Math.abs(n) < 10 ? Math.abs(n).toFixed(1) : whole(Math.abs(n))} in`;
+const joined = l => l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} and ${l.at(-1)}`;
+
+const ten = n => n == null ? n : Math.round(n / 10) * 10;                              // these are estimates, so ranges are given to the nearest 10 yards
+const flights = new Map();
+/** One bullet's flight, remembered so sliders and dropdowns stay quick. */
+function flown(b, load, fps, max = 2500) {
+  const k = [load.id, fps, b.range.zero, b.range.sight, max].join();
+  if (!flights.has(k)) flights.set(k, fly(load, fps, { zero: b.range.zero, sight: b.range.sight, max }));
+  return flights.get(k);
+}
+/** Everything the current picks mean for the bullet: speed, flight, how far it stays steady, how far the scope can dial. */
+function aim(b, choices = S.picks[b.id]) {
+  const set = setupOf(b, F.parts, choices), picks = picksFor(b, choices), fit = r => picks.find(p => p.role === r)?.fit ?? {};
+  const fps = muzzleSpeed(set.load, set.length), rows = flown(b, set.load, fps);
+  const up = upTravel(fit('Scope').travel, (fit('Action').cant ?? 0) + (fit('Scope mount').cant ?? 0) + (fit('Scope rings').cant ?? 0));
+  return { ...set, picks, fps, rows, steady: ten(steadyTo(rows)), dial: ten(dialTo(rows, up)) };
+}
+const dials = b => ({ at: b.range.at * 3, plate: 12, group: b.range.group, wind: 2, ...S.range[b.id] });   // distance in feet, plate in inches, group in MOA, wind error in mph
+const SPREAD = 10;                                                                    // fps from shot to shot, typical of match ammunition
+const odds = (b, s, yd, d) => hitOdds(flown(b, s.load, s.fps), flown(b, s.load, s.fps + SPREAD), flown(b, s.load, s.fps - SPREAD), yd, { plate: d.plate, group: d.group, windMiss: d.wind });
+/** The farthest distance where at least 4 of 5 shots should still land. */
+function fourOfFive(b, s, d) { let lo = 0, hi = b.range.max; if (odds(b, s, hi, d) >= .8) return hi; while (hi - lo > 5) { const m = (lo + hi) / 2; if (odds(b, s, m, d) >= .8) lo = m; else hi = m; } return ten(lo); }
+
+/* ---------- what is being compared ---------- */
+const MODES = b => [...(b.calibers.length > 1 ? [['caliber', 'Calibers']] : []), ['load', 'Ammunition'], ['length', 'Barrel lengths']];
+const modeOf = b => MODES(b).some(m => m[0] === UI.by) ? UI.by : MODES(b)[0][0];
+function compared(b, a, by = modeOf(b)) {
+  const one = (v, name, color, load, inches, on, can = true) => { const fps = muzzleSpeed(load, inches), rows = flown(b, load, fps); return { v, name, color, load, inches, on, can, fps, rows, steady: ten(steadyTo(rows)) }; };
+  if (by === 'caliber') return b.calibers.map(c => { const on = c.id === a.caliber.id; return one(c.id, c.name, CALIBER_COLOR[c.id], on ? a.load : c.loads[0], a.length, on); });
+  if (by === 'length') { const all = a.lengths; return all.map((n, i) => one(n, inch(n), LENGTH_COLOR[all.length - 1 - i], a.load, n, n === a.length, a.lengths.includes(n))); }
+  let other = 0; return a.caliber.loads.map(l => one(l.id, l.name, l === a.load ? BUILD_COLOR[slug(b)] : OTHER_COLOR[other++], l, a.length, l === a.load));
+}
+
+/* ---------- charts ---------- */
+const PLOTS = new Map();
+function steps(lo, hi, n) {
+  const raw = (hi - lo) / n || 1, p = 10 ** Math.floor(Math.log10(raw)), s = [1, 2, 2.5, 5, 10].map(m => m * p).find(s => s >= raw - 1e-9);
+  const from = Math.floor(lo / s + 1e-9) * s, to = Math.ceil(hi / s - 1e-9) * s; return { from, to, ticks: Array.from({ length: Math.round((to - from) / s) + 1 }, (_, i) => +(from + i * s).toFixed(6)) };
+}
+/** A line chart. list: [{ name, color, on, pts: [[x, y]], dots: [x] }]. Colors belong to things, never to their order on the page. */
+function plot(id, { title, sub, list, x, y, W, H = 250, names = true, at, guides = [], sync, unit = '' }) {
+  const all = list.flatMap(s => s.pts.map(p => p[1])), { from, to, ticks } = steps(y.lo ?? Math.min(...all), y.hi ?? Math.max(...all), H < 170 ? 2 : 4);
+  const named = names && W >= 520, T = 20, B = x.two === false ? 24 : 40, L = Math.max(...ticks.map(t => y.axis(t).length)) * 7 + 12, R = named ? Math.max(...list.map(s => s.name.length)) * 6.6 + 18 : 14;
+  const X = v => +(L + (v - x.lo) / (x.hi - x.lo) * (W - L - R)).toFixed(1), Y = v => +(T + (to - v) / (to - from) * (H - T - B)).toFixed(1);
+  const order = [...list].sort((p, q) => p.on - q.on), ends = list.filter((s, i) => list.length <= 4 || s.on || !i || i === list.length - 1).map(s => ({ s, y: Y(s.pts.at(-1)[1]), x: X(s.pts.at(-1)[0]) }));
+  if (named) { // keep the names at the line ends from landing on each other
+    ends.sort((p, q) => p.y - q.y).forEach((e, i) => { if (i && ends[i - 1].x > e.x - 90) e.y = Math.max(e.y, ends[i - 1].y + 15); });
+    const spill = ends.length ? ends.at(-1).y - (H - B) : 0; if (spill > 0) for (let i = ends.length - 1, cap = H - B; i >= 0; i--) { ends[i].y = Math.min(ends[i].y, cap); cap = ends[i].y - 15; }
+  }
+  PLOTS.set(id, { X, Y, L, R, T, B, W, H, x, y, list, sync, at });
+  const here = at != null && Math.min(at, x.hi), mine = list.find(s => s.on);
+  return html`<figure class="plot" data-plot="${id}"><figcaption><b>${title}</b>${sub ? html`<span>${sub}</span>` : ''}</figcaption><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${title}. ${list.map(s => `${s.name}: ${[s.pts[0], s.pts[s.pts.length >> 1], s.pts.at(-1)].map(p => `${y.fmt(p[1])} at ${x.fmt(p[0])}`).join(', ')}`).join('. ')}">
+    ${ticks.map(t => html`<line class="grid" x1="${L}" x2="${W - R}" y1="${Y(t)}" y2="${Y(t)}"/><text x="${L - 8}" y="${Y(t) + 4}" text-anchor="end">${y.axis(t)}</text>`)}
+    ${x.ticks.map(([v, a, b], i) => html`<text x="${X(v)}" y="${H - B + 17}" text-anchor="${i ? i === x.ticks.length - 1 && !named ? 'end' : 'middle' : 'start'}">${a}</text>${b ? html`<text class="dim" x="${X(v)}" y="${H - B + 32}" text-anchor="${i ? i === x.ticks.length - 1 && !named ? 'end' : 'middle' : 'start'}">${b}</text>` : ''}`)}
+    ${guides.map(g => g.x != null ? html`<line class="guide" x1="${X(g.x)}" x2="${X(g.x)}" y1="${T}" y2="${H - B}"/><text class="dim" x="${X(g.x) + 5}" y="${T - 6}">${g.label}</text>` : g.y > from && g.y < to ? html`<line class="guide" x1="${L}" x2="${W - R}" y1="${Y(g.y)}" y2="${Y(g.y)}"/><text class="dim" x="${L + 6}" y="${Y(g.y) + 15}">${g.label}</text>` : '')}
+    <line class="cross" y1="${T}" y2="${H - B}" x1="0" x2="0" visibility="hidden"/>
+    ${at == null ? '' : html`<line class="at" y1="${T}" y2="${H - B}" x1="${X(here)}" x2="${X(here)}"/>`}
+    ${order.map(s => html`<path d="M${s.pts.map(p => `${X(p[0])} ${Y(p[1])}`).join('L')}" stroke="${s.color}" class="${s.on ? 'on' : ''}"/>${(s.dots ?? []).map(v => { const p = s.pts.find(p => p[0] === v); return p ? html`<circle cx="${X(v)}" cy="${Y(p[1])}" r="${s.on && v === s.pick ? 7 : 4}" fill="${s.color}" class="${s.on && v === s.pick ? 'mine' : ''}"/>` : ''; })}`)}
+    ${at == null || !mine ? '' : html`<circle class="at-dot" r="5" cx="${X(here)}" cy="${Y(between(mine.pts, here))}" fill="${mine.color}"/>`}
+    ${named ? ends.map(e => html`<text class="${e.s.on ? 'name on' : 'name'}" x="${e.x + 8}" y="${e.y + 4}">${e.s.name}</text>`) : ''}</svg><div class="tip" hidden></div></figure>`;
+}
+const between = (pts, x) => { const i = pts.findIndex(p => p[0] >= x); if (i <= 0) return pts[i < 0 ? pts.length - 1 : 0][1]; const [a, b] = [pts[i - 1], pts[i]]; return a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0]); };
+const overDistance = (max, W) => { const gap = max <= 400 ? 100 : max <= 800 ? 200 : W < 640 ? 400 : 200; return { lo: 0, hi: max, fmt: v => `${yards(v)}, ${feet(v)}`, ticks: Array.from({ length: Math.floor(max / gap) + 1 }, (_, i) => [i * gap, i ? yards(i * gap) : '0', i ? feet(i * gap) : '']) }; };
+const upTo = (rows, max, y) => rows.filter(r => r.yd <= max).map(r => [r.yd, y(r)]);
+const room = () => { const w = document.documentElement.clientWidth; return w - 2 * Math.min(56, Math.max(16, w * .04)); };
+
+function hideTips() { $$('.plot .tip').forEach(t => t.hidden = true); $$('.plot .cross').forEach(l => l.setAttribute('visibility', 'hidden')); }
+function pointAt(e, box) {
+  const p = PLOTS.get(box.dataset.plot), r = $('svg', box).getBoundingClientRect(), v = p.x.lo + ((e.clientX - r.left) / r.width * p.W - p.L) / (p.W - p.L - p.R) * (p.x.hi - p.x.lo);
+  const xs = p.list.reduce((a, s) => s.pts.length > a.length ? s.pts : a, []).map(q => q[0]); return { p, r, v: xs.reduce((a, q) => Math.abs(q - v) < Math.abs(a - v) ? q : a) };
+}
+$('#view').addEventListener('pointermove', e => {
+  const box = e.target.closest?.('.plot'); if (!box) return hideTips();
+  const { p, r, v } = pointAt(e, box), tip = $('.tip', box), px = p.X(v) / p.W * r.width;
+  for (const o of $$('.plot')) { const q = PLOTS.get(o.dataset.plot), l = $('.cross', o); if (o === box || (q.sync && q.sync === p.sync)) { l.setAttribute('x1', q.X(v)); l.setAttribute('x2', q.X(v)); l.setAttribute('visibility', 'visible'); } if (o !== box) $('.tip', o).hidden = true; }
+  const head = document.createElement('p'); head.textContent = p.x.fmt(v); tip.replaceChildren(head);
+  for (const s of p.list) { const hit = s.pts.find(q => q[0] === v); if (!hit) continue; const row = document.createElement('div'), key = document.createElement('i'), val = document.createElement('b'), name = document.createElement('span'); key.style.background = s.color; val.textContent = p.y.fmt(hit[1]); name.textContent = s.name; row.append(key, val, name); tip.append(row); }
+  tip.hidden = false; tip.style.left = `${Math.max(0, Math.min(px + 14 + tip.offsetWidth > r.width ? px - tip.offsetWidth - 14 : px + 14, r.width - tip.offsetWidth))}px`; tip.style.top = `${$('svg', box).offsetTop + 22}px`;
+});
+$('#view').addEventListener('pointerleave', hideTips);
+$('#view').addEventListener('click', e => { const box = e.target.closest?.('.plot'); if (!box || !$('#at')) return; const { p, v } = pointAt(e, box); if (p.sync === 'range') { $('#at').value = v * 3; $('#at').dispatchEvent(new Event('input', { bubbles: true })); $('#at').dispatchEvent(new Event('change', { bubbles: true })); } });
+let resizing; addEventListener('resize', () => { clearTimeout(resizing); resizing = setTimeout(() => { if ($('.plot') && !popFor && render.width !== innerWidth) { render.width = innerWidth; render(); } }, 160); });
+
+/* ---------- changing caliber, barrel length or ammunition ---------- */
+/** Apply a change, then swap only what no longer fits because of it. */
+function retune(b, set, text) {
+  const old = S.picks[b.id] ?? {}, before = picksFor(b), was = aim(b), next = { ...old, ...set };
+  for (const k in next) if (next[k] === undefined) delete next[k];
+  const { choices } = repair(b, next, new Set([...fits(before), ...fits(picksFor(b, {}))].map(i => i.text)), Object.keys(set));   // your original list keeps its own warnings
+  change(() => { S.picks[b.id] = choices; });
+  const after = picksFor(b), cost = sums(after, b).total - sums(before, b).total;
+  const moved = after.filter((p, i) => p.sku !== before[i].sku && !(p.role in set)).map(p => p.role.toLowerCase());
+  $('#subtitle').dataset.c = slug(b); say(`${text}${moved.length ? ` Changed to match: ${joined(moved)}.` : ''}${cost ? ` ${signed(cost)}.` : ''}${reachText(was, aim(b))}`, true);
+}
+function reachText(was, now) {
+  if (was.steady === now.steady) return was.dial !== now.dial && now.dial ? ` The scope now dials to ${yards(now.dial)}.` : '';
+  return now.steady ? ` The bullet now stays steady to ${yards(now.steady)}${was.steady ? ` (${now.steady > was.steady ? '+' : '−'}${whole(Math.abs(now.steady - was.steady))})` : ''}.` : ' This load is slower than sound from the start.';
+}
+const boxFor = (b, id) => b.slots.find(s => s.role === 'Ammunition').options.find(o => F.parts[o.sku].fit.load === id)?.sku;
+function tune(b, by, v) {
+  const a = aim(b), boxed = a.picks.find(p => p.role === 'Ammunition').sku;
+  if (by === 'caliber') { const c = b.calibers.find(c => c.id === v); if (c.id !== a.caliber.id) retune(b, { $caliber: v, $length: undefined, $load: undefined, ...(boxed ? { Ammunition: boxFor(b, c.loads[0].id) } : {}) }, `${b.codename} in {${c.name}}.`); return; }
+  if (by === 'load') { const l = a.caliber.loads.find(l => l.id === v); if (l !== a.load) retune(b, { $load: v, ...(boxed ? { Ammunition: boxFor(b, v) } : {}) }, `Ammunition: {${l.name}}.`); return; }
+  const n = Number(v), slot = b.slots.find(s => s.role === 'Barrel'); if (n === a.length) return;
+  if (a.madeIn(a.barrel).includes(n)) return retune(b, { $length: String(n) }, `Barrel length: {${inch(n)}}.`);
+  // The starting barrel first, then the same tier, then one that ships today, then the cheapest.
+  const { base, options } = a.picks.find(p => p.role === 'Barrel'), rank = k => (!b.fresh && k === base ? -1e7 : 0) + (tierOf(slot, k) === tierOf(slot, a.barrel) ? 0 : 1e6) + (priceOf(k).stock === 'in' ? 0 : 5e5) + (priceOf(k).value ?? 1e5);
+  const k = options.filter(k => a.madeIn(k).includes(n)).sort((x, y) => rank(x) - rank(y))[0];
+  retune(b, { Barrel: k === base ? undefined : k, $length: a.madeIn(k).length > 1 ? String(n) : undefined }, `Barrel: {${F.parts[k].name}}.`);
+}
+
+/* ---------- pieces of the build page ---------- */
+function setupBar(b, a, full) {
+  const chips = (label, by, list) => html`<div class="pickrow"><span id="set-${by}">${label}</span><div class="chips" role="group" aria-labelledby="set-${by}">${list.map(([v, t, on]) => html`<button data-act="tune" data-b="${b.id}" data-by="${by}" data-v="${v}" data-k="tune-${by}-${v}" aria-pressed="${on}">${t}</button>`)}</div></div>`;
+  if (!full && b.calibers.length < 2 && a.lengths.length < 2) return '';
+  return html`<div class="setup">${b.calibers.length > 1 ? chips('Caliber', 'caliber', b.calibers.map(c => [c.id, c.name, c === a.caliber])) : ''}${a.lengths.length > 1 ? chips('Barrel length', 'length', a.lengths.map(n => [n, inch(n), n === a.length])) : ''}${full ? chips('Ammunition', 'load', a.caliber.loads.map(l => [l.id, l.name, l === a.load])) : ''}
+    ${b.calibers.length > 1 ? html`<p class="soft">${a.caliber.blurb}</p>` : ''}</div>`;
+}
+const tabs = (b, tab) => html`<nav class="tabs" aria-label="${b.codename} pages">${[['', 'Parts'], ['range', 'Ballistics'], ['proof', 'Fit and tests']].map(([k, t]) => html`<a href="#/build/${slug(b)}${k ? `/${k}` : ''}" data-k="tab-${k}" ${tab === k ? new Safe('aria-current="page"') : ''}>${t}</a>`)}</nav>`;
+/** The small energy chart beside the parts list. */
+function downrange(b, a) {
+  const yd = b.range.at, r = rowAt(a.rows, yd), box = document.documentElement.clientWidth > 1120 ? 284 : 300;
+  return html`<div class="mini"><h3>Downrange with these parts</h3><dl><dt>Energy at ${feet(yd)}</dt><dd class="num">${whole(r.ftlb)} ft-lb</dd><dt>Muzzle speed</dt><dd class="num">${whole(a.fps)} fps</dd><dt>Stays steady to</dt><dd class="num">${a.steady ? yards(a.steady) : 'Subsonic'}</dd></dl>
+    ${plot('mini', { title: 'Energy by distance', list: [{ name: a.load.name, color: BUILD_COLOR[slug(b)], on: true, pts: upTo(a.rows, b.range.max, r => r.ftlb) }], x: { ...overDistance(b.range.max, box), ticks: [[0, '0'], [b.range.max, yards(b.range.max)]], two: false }, y: { lo: 0, fmt: v => `${whole(v)} ft-lb`, axis: whole }, W: box, H: 130, names: false, at: yd })}
+    <a href="#/build/${slug(b)}/range">All ballistic charts</a></div>`;
+}
+/** One line in a dropdown about what the option does to range, for the parts that change it. */
+const RANGE_ROLES = new Set(['Barrel', 'Ammunition', 'Scope', 'Scope mount', 'Scope rings']);
+function rangeHint(b, role, sku, now) {
+  if (!sku || !RANGE_ROLES.has(role)) return '';
+  const a = aim(b, { ...S.picks[b.id], [role]: sku }), by = (x, y) => x && y && x !== y ? ` (${x > y ? '+' : '−'}${whole(Math.abs(x - y))})` : '';
+  if (role.startsWith('Scope')) return a.dial ? `Dials to ${yards(a.dial)}${by(a.dial, now.dial)}` : '';
+  return `${role === 'Barrel' ? `${inch(a.length)}, ` : ''}${a.steady ? `${role === 'Barrel' ? 's' : 'S'}teady to ${yards(a.steady)}${by(a.steady, now.steady)}` : `${role === 'Barrel' ? 's' : 'S'}lower than sound`}`;
+}
+
+/* ---------- the ballistics tab ---------- */
+function readout(b, a, d) {
+  const yd = d.at / 3, r = rowAt(a.rows, yd), hit = odds(b, a, yd, d) * 5;
+  const tile = (t, v, u, s) => html`<div><dt>${t}</dt><dd><b class="num">${v}</b> ${u}</dd><dd class="muted">${s}</dd></div>`;
+  return html`${tile('Energy on target', whole(r.ftlb), 'ft-lb', `${Math.round(r.ftlb / a.rows[0].ftlb * 100)}% of muzzle energy`)}${tile('Speed', whole(r.fps), 'fps', r.mach >= 1.2 ? 'Steady' : r.mach >= 1 ? 'Close to the speed of sound' : 'Slower than sound')}
+    ${tile('Drop', ...long(r.path).split(' '), Math.abs(r.path) < .3 ? 'On your line of sight' : r.path > 0 ? 'Above your line of sight' : `Dial up ${r.mil.toFixed(1)} mil`)}${tile('Wind drift', ...long(r.wind).split(' '), 'In a 10 mph crosswind')}${tile('Expected hits', hit.toFixed(1), 'of 5', `On a ${inch(d.plate)} plate, ${r.t.toFixed(2)} s after the shot`)}`;
+}
+const PERFECT = b => b.range.max >= 1200 ? [1000 / 3, 600, 800, 1000] : b.range.max >= 800 ? [100, 1000 / 3, 500, 700] : [50, 100, 200, 300];
+const legend = (b, list, by) => html`<ul class="legend">${list.map(s => html`<li>${s.can && !s.on ? html`<button data-act="tune" data-b="${b.id}" data-by="${by}" data-v="${s.v}" title="Switch to this">${key(s)}</button>` : key(s)}</li>`)}</ul>`;
+const key = s => html`<i style="background:${s.color}"></i>${s.name}${s.on ? html` <span class="muted">Your pick</span>` : ''}`;
+
+function rangePage(b, a) {
+  const d = dials(b), by = modeOf(b), list = compared(b, a, by), max = b.range.max, yd = d.at / 3, W = room(), third = W > 1000 ? (W - 48) / 3 : W, x = w => overDistance(max, w), mark = 1000 / 3 < max * .97 ? [{ x: 1000 / 3, label: '1,000 ft' }] : [];
+  const line = y => list.map(s => ({ ...s, pts: upTo(s.rows, max, y) })), worst = Math.min(...list.map(s => rowAt(s.rows, max).path)), inFeet = worst < -150, scale = inFeet ? 12 : 1, common = { at: yd, sync: 'range', guides: mark };
+  const fresh = !!b.fresh, far = PERFECT(b), boxes = b.slots.find(s => s.role === 'Ammunition').options;
+  const round = load => { const sku = boxes.find(o => F.parts[o.sku].fit.load === load.id)?.sku, v = sku && priceOf(sku).value, n = sku && Number(F.parts[sku].name.match(/box of (\d+)/)?.[1]); return v && n ? money(v / n, 2) : 'Not listed'; };
+  const pounds = fresh ? 12 : 8, atFar = far.at(-1);
+  const pips = p => html`<span class="pips" aria-hidden="true">${[0, 1, 2, 3, 4].map(i => html`<i class="${p * 5 >= i + .5 ? 'hit' : ''}"></i>`)}</span><span class="num">${(p * 5).toFixed(1)}</span>`;
+  const sharedNote = { caliber: `Every caliber from the same ${inch(a.length)} barrel.`, load: `Each one from your ${inch(a.length)} barrel.`, length: `${a.load.name} from each length.` }[by];
+  return html`<div class="verdict"><p>${a.steady ? html`With these parts the bullet stays steady to about <b>${yards(a.steady)}</b> (${feet(a.steady)}).` : html`This load is slower than sound from the start. It's quiet, and it drops fast.`} ${a.dial ? a.dial > a.steady ? `Your scope can dial to about ${yards(a.dial)}, so the bullet runs out before the scope does.` : `Your scope runs out of adjustment sooner, at about ${yards(a.dial)}.` : ''} ${a.steady ? (n => html`Once you adjust for drop, expect at least 4 of 5 hits on a ${inch(d.plate)} plate out to about <b>${yards(n)}</b> (${feet(n)}).`)(fourOfFive(b, a, d)) : ''}</p>
+    <p class="muted">${a.steady ? 'Steady means still well above the speed of sound. Past that point, accuracy gets hard to predict.' : `At 200 yards it is already ${long(rowAt(a.rows, 200).path)} low, so a small mistake in distance is a miss.`}</p></div>
+  <div class="atbar"><label for="at">Distance <output id="at-out">${feet(yd)} (${yards(yd)})</output></label><input type="range" id="at" data-dial="at" data-b="${b.id}" data-k="dial-at" min="75" max="${max * 3}" step="25" value="${d.at}"></div>
+  <dl class="readout" id="readout">${readout(b, a, d)}</dl>
+  <div class="comparebar"><div class="seg" role="group" aria-label="Compare">${MODES(b).map(([k, t]) => html`<button data-act="by" data-by="${k}" data-k="by-${k}" aria-pressed="${by === k}">${t}</button>`)}</div>${legend(b, list, by)}<p class="muted">${sharedNote}</p></div>
+  ${plot('energy', { ...common, title: 'Energy on target', sub: 'Foot-pounds left when the bullet arrives', list: line(r => r.ftlb), x: x(W), y: { lo: 0, fmt: v => `${whole(v)} ft-lb`, axis: whole }, W, H: W < 600 ? 280 : 340 })}
+  <div class="trio">${plot('drop', { ...common, title: 'Drop', sub: `${inFeet ? 'Feet' : 'Inches'} from your line of sight, zeroed at ${b.range.zero} yards`, list: line(r => r.path / scale), x: x(third), y: { fmt: v => `${long(v * scale)} ${v < 0 ? 'low' : 'high'}`, axis: v => v < 0 ? `−${whole(-v)}` : whole(v) }, W: third, names: false })}
+    ${plot('speed', { ...common, title: 'Speed', sub: 'Feet per second', list: line(r => r.fps), x: x(third), y: { lo: Math.min(1000, ...list.map(s => rowAt(s.rows, max).fps)), fmt: v => `${whole(v)} fps`, axis: whole }, W: third, names: false, guides: [...mark, { y: 1340, label: 'Steady above this line' }] })}
+    ${plot('wind', { ...common, title: 'Wind drift', sub: 'Inches sideways in a 10 mph crosswind', list: line(r => r.wind), x: x(third), y: { lo: 0, fmt: v => `${long(v)} sideways`, axis: whole }, W: third, names: false })}</div>
+  <h3 class="sec">Side by side</h3>
+  <div class="scroll"><table><thead><tr><th>${{ caliber: 'Caliber', load: 'Ammunition', length: 'Barrel' }[by]}</th><th class="r">Muzzle speed</th><th class="r">Energy at ${feet(yd)}</th><th class="r">Energy at ${yards(atFar)}</th><th class="r">Drop at ${yards(atFar)}</th><th class="r">Drift at ${yards(atFar)}</th><th class="r">Steady to</th><th class="r">Kick, ${pounds} lb rifle</th><th class="r">Per round</th></tr></thead><tbody>${list.map(s => { const n = rowAt(s.rows, yd), f = rowAt(s.rows, atFar); return html`<tr class="${s.on ? 'mine' : ''}"><td style="white-space:nowrap">${key(s)}${by === 'caliber' ? html`<div class="muted">${s.load.name}</div>` : ''}</td><td class="r num">${whole(s.fps)} fps</td><td class="r num">${whole(n.ftlb)} ft-lb</td><td class="r num">${whole(f.ftlb)} ft-lb</td><td class="r num">${long(f.path)}</td><td class="r num">${long(f.wind)}</td><td class="r num">${s.steady ? yards(s.steady) : 'Subsonic'}</td><td class="r num">${recoil(s.load, s.fps, pounds).toFixed(0)} ft-lb</td><td class="r num">${round(s.load)}</td></tr>`; })}</tbody></table></div>
+  <section class="sec-block"><h3 class="sec">Rounds on target</h3><p class="soft">Hits to expect from five shots when you know the exact distance and have adjusted for drop. Set these to match your rifle and your wind reading.</p>
+    <div class="dials">${[['group', 'Five-shot group', d.group, .25, 3, .25, `${d.group} MOA, ${(d.group * 1.047 * yd / 100).toFixed(1)} in wide at ${feet(yd)}`], ['plate', 'Target size', d.plate, 4, 36, 2, `${inch(d.plate)} square plate`], ['wind', 'Wind misjudged by', d.wind, 0, 8, .5, `${d.wind} mph`]].map(([k, t, v, lo, hi, step, out]) => html`<label>${t}<output>${out}</output><input type="range" data-dial="${k}" data-b="${b.id}" data-k="dial-${k}" min="${lo}" max="${hi}" step="${step}" value="${v}"></label>`)}</div>
+    <div class="scroll"><table class="hits"><thead><tr><th>${{ caliber: 'Caliber', load: 'Ammunition', length: 'Barrel' }[by]}</th>${far.map(f => html`<th>${f === 1000 / 3 ? '1,000 ft' : yards(f)}</th>`)}<th class="r">4 of 5 out to</th></tr></thead><tbody>${list.map(s => html`<tr class="${s.on ? 'mine' : ''}" style="--mark:${s.color}"><td style="white-space:nowrap">${key(s)}</td>${far.map(f => html`<td style="white-space:nowrap">${pips(odds(b, s, f, d))}</td>`)}<td class="r num">${(n => n >= max ? `${yards(max)}+` : yards(n))(fourOfFive(b, s, d))}</td></tr>`)}</tbody></table></div></section>
+  ${partEffects(b, a, d)}
+  <section class="sec-block"><h3 class="sec">Barrel length</h3><p class="soft">A longer barrel gives the powder more time to push, so the bullet leaves faster. Every dot is a barrel you can pick.</p><div class="duo">${byLength(b, a, yd, W > 900 ? (W - 24) / 2 : W)}</div></section>
+  <details class="sec-block"><summary>Your build in numbers, every ${max > 400 ? 100 : 50} yards</summary><div class="scroll" style="margin-top:12px"><table><thead><tr><th>Distance</th><th class="r">Speed</th><th class="r">Energy</th><th class="r">Drop</th><th class="r">Dial up</th><th class="r">Drift, 10 mph</th><th class="r">Time</th></tr></thead><tbody>${a.rows.filter(r => r.yd <= max && r.yd % (max > 400 ? 100 : 50) === 0).map(r => html`<tr><td>${yards(r.yd)} <span class="muted">${feet(r.yd)}</span></td><td class="r num">${whole(r.fps)} fps</td><td class="r num">${whole(r.ftlb)} ft-lb</td><td class="r num">${r.path > .05 ? `${long(r.path)} high` : long(r.path)}</td><td class="r num">${r.mil > .05 ? `${r.mil.toFixed(1)} mil` : '0'}</td><td class="r num">${long(r.wind)}</td><td class="r num">${r.t.toFixed(2)} s</td></tr>`)}</tbody></table></div></details>
+  <section class="sec-block panel sources"><h3>Where these numbers come from</h3><p>${a.load.name}: ${whole(a.load.fps)} fps from a ${inch(a.load.testBarrel)} test barrel, from <a href="${link(a.load.source.url)}" target="_blank" rel="noopener noreferrer">${a.load.source.name}</a>. I adjusted that to your ${inch(a.length)} barrel at ${a.load.perInch} fps per inch, based on the <a href="${link(a.caliber.perInchSource.url)}" target="_blank" rel="noopener noreferrer">${a.caliber.perInchSource.name}</a>.</p>
+    ${a.caliber.rough ? html`<p class="rough">${icon('warn')}<span><b>Rougher estimate.</b> ${a.caliber.rough}</span></p>` : ''}
+    <p>The charts assume sea level, 59°F, a ${b.range.zero}-yard zero and a sight ${inch(b.range.sight)} above the barrel. Heat and altitude make a bullet carry farther. Two barrels of the same length can differ by 50 fps, so measure yours and confirm your drops before you rely on them.</p></section>`;
+}
+
+/** The parts that move the numbers, on one scale in yards, then the parts that help you use them. */
+function partEffects(b, a, d) {
+  const steady = by => compared(b, a, by).map(s => ({ name: s.name, v: s.steady, on: s.on })), scopes = a.picks.find(p => p.role === 'Scope'), rows = [];
+  const add = (part, what, list) => { const l = list.filter(s => s.v); if (l.length > 1 && new Set(l.map(s => s.v)).size > 1) rows.push({ part, what, l, slow: list.filter(s => !s.v) }); };
+  if (b.calibers.length > 1) add('Caliber', 'Heavier, sleeker bullets hold their speed longer.', steady('caliber'));
+  add('Barrel length', 'Longer is faster, and every bit of speed carries downrange.', steady('length'));
+  add('Ammunition', 'Same caliber, different bullet and speed.', steady('load'));
+  if (scopes?.sku && a.dial) add('Scope', 'How far it can dial before it runs out of adjustment.', scopes.options.map(k => ({ name: F.parts[k].name.split(' ').slice(0, 1) + ' ' + F.parts[k].name.match(/Strike Eagle|Mark 5HD|ATACR|Razor/)?.[0], v: aim(b, { ...S.picks[b.id], Scope: k }).dial, on: k === scopes.sku })));
+  const top = Math.max(...rows.flatMap(r => r.l.map(s => s.v)), 1), yd = d.at / 3, r = rowAt(a.rows, yd), has = role => b.slots.some(s => s.role === role), at = feet(yd);
+  const tilt = Math.abs(r.path - 0) * Math.sin(3 * Math.PI / 180), soft = [
+    ...(has('Trigger') ? [['Trigger', 'A clean, light break helps you shoot smaller groups.']] : []),
+    ...['Chassis', 'Stock', 'Stock or brace'].filter(has).map(r => [r, 'A steadier hold, not a faster bullet.']),
+    ...(b.fresh ? [] : [['Optic', 'Lets you see and place the shot. It doesn\'t change the bullet.']]),
+    ...(b.fresh ? [['Bipod and rear bag', `They hold the rifle still. At ${at}, each 1 MOA of wobble is ${(1.047 * yd / 100).toFixed(1)} inches.`], ['Wind meter', `Misjudging the wind by 2 mph moves your hit ${long(r.wind / 5)} at ${at}.`], ['Scope level', `Tipping the rifle 3 degrees moves your hit ${long(tilt)} at ${at}.`]] : []),
+    [b.fresh ? 'Muzzle brake' : 'Muzzle device', b.fresh ? 'Cuts recoil so you can see your own hits. No real change in speed.' : 'Affects flash, recoil and suppressor fit. No real change in speed.'],
+    ['Suppressor', html`Tests show <a href="https://rifleshooter.com/2025/01/how-do-rifle-suppressors-affect-muzzle-velocity/" target="_blank" rel="noopener noreferrer">almost no change in speed</a>. It cuts noise and recoil.`]];
+  return html`<section class="sec-block"><h3 class="sec">What each part does to your range</h3>${rows.length ? html`<p class="soft">The big dot is your pick. The small ones are your other choices.</p><div class="effects">${rows.map(r => { const lo = Math.min(...r.l.map(s => s.v)), hi = Math.max(...r.l.map(s => s.v)), on = r.l.find(s => s.on); return html`<div class="effect"><div><b>${r.part}</b><p class="muted">${r.what}</p></div><div><div class="track"><i class="span" style="left:${lo / top * 100}%;width:${(hi - lo) / top * 100}%"></i>${r.l.map(s => html`<i class="${s.on ? 'dot-on' : 'dot-off'}" style="left:${s.v / top * 100}%"></i>`)}</div><p>${[...r.l].sort((p, q) => q.v - p.v).map(s => html`<span class="${s.on ? 'cur' : ''}">${s.name} <b class="num">${yards(s.v)}</b></span>`)}${r.slow.map(s => html`<span class="${s.on ? 'cur' : ''}">${s.name.replace(', subsonic', '')} <b>Subsonic</b></span>`)}</p></div></div>`; })}</div>` : ''}
+    <h4>These don't make the bullet go farther. They help you hit.</h4><dl class="soft-list">${soft.map(([t, s]) => html`<div><dt>${t}</dt><dd>${s}</dd></div>`)}</dl></section>`;
+}
+function byLength(b, a, yd, W) {
+  const all = a.lengths, lo = Math.floor(all[0]), hi = Math.ceil(all.at(-1)), xs = [...new Set([...Array.from({ length: hi - lo + 1 }, (_, i) => lo + i), ...all])].sort((p, q) => p - q);
+  const slot = b.slots.find(s => s.role === 'Barrel'), who = b.calibers.map(c => { const on = c === a.caliber, load = on ? a.load : c.loads[0], made = setupOf(b, F.parts, { $caliber: c.id }).lengths; return { name: b.calibers.length > 1 ? c.name : load.name, color: b.calibers.length > 1 ? CALIBER_COLOR[c.id] : BUILD_COLOR[slug(b)], on, load, dots: made, pick: a.length }; });
+  const list = y => who.map(s => ({ ...s, pts: xs.map(n => [n, y(flown(b, s.load, s.load.fps + (n - s.load.testBarrel) * s.load.perInch))]) })), x = { lo, hi, two: false, fmt: v => `${inch(v)} barrel`, ticks: all.map(n => [n, inch(n)]) };
+  return [a.steady ? plot('len-steady', { title: 'How far the bullet stays steady', sub: 'Yards, by barrel length', list: list(steadyTo), x, y: { fmt: v => yards(ten(v)), axis: whole }, W, H: 270 }) : '',
+    plot('len-energy', { title: `Energy at ${feet(yd)}`, sub: 'Foot-pounds, by barrel length', list: list(r => rowAt(r, yd).ftlb), x, y: { fmt: v => `${whole(v)} ft-lb`, axis: whole }, W, H: 270 })];
+}
+/** All five builds on one chart, on the front page. */
+function allBuilds() {
+  const W = room(), max = Math.max(...F.builds.map(b => b.range.max)), list = F.builds.map(b => { const a = aim(b); return { b, name: b.codename, color: BUILD_COLOR[slug(b)], on: false, pts: upTo(a.rows, b.range.max, r => r.ftlb), a }; });
+  return html`<section class="wrap" id="downrange"><div class="head"><div><h2>Energy on target</h2><p>Each build as you have it set up now. Change its caliber, barrel or ammunition and its line moves.</p></div></div>
+    <ul class="legend">${list.map(s => html`<li><a href="#/build/${slug(s.b)}/range"><i style="background:${s.color}"></i>${s.name} <span class="muted">${s.a.caliber.name}, ${inch(s.a.length)}</span></a></li>`)}</ul>
+    ${plot('all', { title: 'Foot-pounds left when the bullet arrives', list, x: overDistance(max, W), y: { lo: 0, fmt: v => `${whole(v)} ft-lb`, axis: whole }, W, H: W < 600 ? 300 : 380, guides: [{ x: 1000 / 3, label: '1,000 ft' }] })}</section>`;
+}
+
+Object.assign(act, {
+  tune: el => tune(F.builds.find(b => b.id === el.dataset.b), el.dataset.by, el.dataset.v),
+  by: el => { UI.by = el.dataset.by; render(); }
+});
+document.addEventListener('input', e => {
+  const k = e.target.dataset?.dial; if (!k) return;
+  const b = F.builds.find(x => x.id === e.target.dataset.b), v = Number(e.target.value); (S.range[b.id] ??= {})[k] = v; save();
+  const d = dials(b), a = aim(b); if (k !== 'at') return;
+  $('#at-out').textContent = `${feet(d.at / 3)} (${yards(d.at / 3)})`; $('#readout').innerHTML = readout(b, a, d).s;
+  for (const box of $$('.plot')) { const p = PLOTS.get(box.dataset.plot); if (p.sync !== 'range') continue; const x = p.X(d.at / 3), l = $('.at', box), dot = $('.at-dot', box), mine = p.list.find(s => s.on); l.setAttribute('x1', x); l.setAttribute('x2', x); dot.setAttribute('cx', x); dot.setAttribute('cy', p.Y(between(mine.pts, d.at / 3))); }
+});
+document.addEventListener('change', e => { if (e.target.dataset?.dial) render(); });
+</script>
+<script>
+/* ---------- the finished build, pieced together from its parts ---------- */
+const canDraw = typeof assemble === 'function' && typeof shapeDefs === 'function';   // draw.js and shapes.js sit next to the feed
+if (canDraw) document.body.insertAdjacentHTML('afterbegin', shapeDefs());
+const HOME_WIDE = 5700, drawn = {};                                                  // home shows every build at the same scale: 57" across
+const low = s => /^(IR|ARCA)\b/.test(s) ? s : s[0].toLowerCase() + s.slice(1);
+const view4 = v => v.map(Math.round).join(' ');
+/** The drawing's window: whole, taken apart, or for the small copies. Leaves room for the build's longest barrel, so a longer one looks longer. */
+function windowOn(a, g, how) {
+  const [x0, y0, x1, y1] = how === 'apart' ? g.apart : g.frame, pad = how === 'small' ? 40 : 130;
+  if (how === 'home') return [g.frame[0] - 30, y0 - 30, HOME_WIDE, y1 - y0 + 60];
+  const wide = how === 'stage' ? Math.max(x1 - x0, g.long[1] - g.long[0] + (Math.max(...a.lengths) - a.length) * 100) : x1 - x0, mid = (x0 + x1) / 2;
+  return [mid - wide / 2 - pad, y0 - pad * .7, wide + pad * 2, y1 - y0 + pad * .7 + (how === 'stage' ? 420 : pad * .7)];
+}
+function gun(b, a, how) {
+  const g = assemble(b, a.picks, a.length), apart = how === 'stage' && UI.apart, live = how === 'stage', was = live && drawn[b.id], tag = how === 'stage' ? '' : `-${how}`;
+  const piece = i => `<g class="p${i.sku && S.owned[keyOf(b, i.sku)] ? ' got' : ''}${i.inside ? ' inside' : ''}${was && !i.again && i.sku && was[i.role] !== i.sku ? ' in' : ''}"${i.sku && live ? ` data-act="open" data-sku="${esc(i.sku)}"` : i.sku ? ` data-sku="${esc(i.sku)}"` : ''} data-part="${esc(i.role)}" style="--dx:${Math.round(i.move[0])}px;--dy:${Math.round(i.move[1])}px">${i.svg}</g>`;
+  const body = (live ? g.items : g.items.filter(i => !i.inside)).map(i => piece(i)).join('').replaceAll(`handle-${b.id}`, `handle-${b.id}${tag}`);
+  if (live) drawn[b.id] = Object.fromEntries(g.items.map(i => [i.role, i.sku]));
+  const [x0, x1] = g.long, floor = g.frame[3] + 70, ticks = Array.from({ length: Math.floor((x1 - x0) / 100) + 1 }, (_, i) => `M${Math.round(x0 + i * 100)} ${floor}v${i % 12 ? i % 6 ? -18 : -30 : -48}`).join('');
+  const ground = !live ? '' : `<g class="ground"><path class="floor" d="M${Math.round(x0)} ${Math.round(floor)}H${Math.round(x1)}"/><path class="tick" d="${ticks}"/>${Array.from({ length: Math.floor((x1 - x0) / 1200) }, (_, i) => `<text x="${Math.round(x0 + (i + 1) * 1200)}" y="${Math.round(floor + 74)}">${(i + 1) * 12}"</text>`).join('')}
+    <linearGradient id="wet" gradientUnits="userSpaceOnUse" x1="0" y1="${floor}" x2="0" y2="${floor + 400}"><stop offset="0" stop-color="#fff" stop-opacity=".34"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient><mask id="wetmask" maskUnits="userSpaceOnUse" x="${Math.round(g.frame[0] - 200)}" y="${Math.round(floor)}" width="${Math.round(g.frame[2] - g.frame[0] + 400)}" height="400"><rect x="${Math.round(g.frame[0] - 200)}" y="${Math.round(floor)}" width="${Math.round(g.frame[2] - g.frame[0] + 400)}" height="400" fill="url(#wet)"/></mask>
+    <g mask="url(#wetmask)"><use href="#whole" transform="matrix(1 0 0 -.4 0 ${Math.round(floor * 1.4)})"/></g></g>`;
+  const names = g.items.filter(i => !i.again && !i.inside).map(i => i.name), box = v => view4(windowOn(a, g, v));
+  return { ...g, svg: new Safe(`<svg class="gun ${how}${apart ? ' apart' : ''}" viewBox="${box(apart ? 'apart' : how)}"${live ? ` data-whole="${box('stage')}" data-apart="${box('apart')}"` : ''} role="img" aria-label="${esc(`Side view of ${b.codename}, drawn to scale from ${[...new Set(names)].join(', ')}`)}">${ground}<g class="shape"${live ? ' id="whole"' : ''}>${body}</g></svg>`) };
+}
+/** The big picture on a build's page. */
+function stage(b, a) {
+  if (!canDraw) return '';
+  const g = gun(b, a, 'stage'), inside = g.items.filter(i => i.inside).map(i => low(i.role));
+  return html`<figure class="stage">${g.svg}<div class="stage-bar"><p id="named" class="soft" aria-hidden="true">${POINT}</p><button class="btn" data-act="apart" data-k="apart" aria-pressed="${!!UI.apart}">${UI.apart ? 'Put it together' : 'Take it apart'}</button></div>
+    <figcaption class="muted">${g.clash.map(c => html`<span class="clash">${icon('warn')}${c.text}</span>`)}An approximation, drawn to scale: about ${Math.round(g.inches)}" long as shown. Shapes come from product photos and sizes from the makers, or from the photo where a maker doesn't list one.${inside.length ? ` Take it apart to see the ${joined(inside)}.` : ''}${g.unseen.length ? ` Not drawn: ${joined(g.unseen.map(u => `${low(u.role)} (${low(u.why)})`))}.` : ''}</figcaption></figure>`;
+}
+const POINT = matchMedia('(hover:none)').matches ? 'Tap a part for details.' : 'Point at a part to name it. Click for details.';
+act.apart = el => {
+  UI.apart = !UI.apart; const svg = $('.gun.stage'), to = svg.dataset[UI.apart ? 'apart' : 'whole'].split(' ').map(Number), from = svg.getAttribute('viewBox').split(' ').map(Number), t0 = performance.now();
+  svg.classList.toggle('apart', UI.apart); el.textContent = UI.apart ? 'Put it together' : 'Take it apart'; el.setAttribute('aria-pressed', UI.apart);
+  const step = t => { const k = calm.matches ? 1 : Math.min(1, Math.max(0, t - t0) / 700), e = 1 - (1 - k) ** 3; svg.setAttribute('viewBox', view4(from.map((v, i) => v + (to[i] - v) * e))); if (k < 1 && svg.isConnected) requestAnimationFrame(step); };
+  step(t0 + (calm.matches ? 700 : 0));
+};
+// Pointing at a part names it. Pointing at a row in the list lights the same part in the small picture beside it.
+document.addEventListener('pointerover', e => {
+  const part = e.target.closest?.('.gun.stage .p'), row = part ? null : e.target.closest?.('.slot,.add.on'), sku = part?.dataset.sku ?? $('[data-sku]', row ?? undefined)?.dataset.sku, role = part?.dataset.part;
+  for (const p of $$('.gun .p.hot')) p.classList.remove('hot');
+  if (part || row) for (const p of $$('.gun .p')) if (role ? p.dataset.part === role : sku && p.dataset.sku === sku) p.classList.add('hot');
+  const named = $('#named'); if (!named) return;
+  if (part) named.innerHTML = html`<b>${role}</b> ${part.dataset.sku ? html`${F.parts[part.dataset.sku].name} <span class="num">${money(priceOf(part.dataset.sku).value)}</span>` : 'Not on this list'}`.s; else if (named.firstElementChild) named.textContent = POINT;
+});
+</script>
+<script>
+/* ---------- what makers and testers say ---------- */
+const PROOF = { fit: ['Maker says', 'check'], shop: ['Store says', 'info'], test: ['Tested', 'pulse'], use: ['In use', 'pulse'], law: ['The law', 'info'], ask: ['Ask first', 'warn'] };
+const cite = s => s?.url ? html` <a class="cite" href="${link(s.url)}" target="_blank" rel="noopener noreferrer">${s.name}</a>` : '';
+const month = d => d ? new Date(`${d.length === 4 ? `${d}-06` : d.slice(0, 7)}-15T12:00`).toLocaleDateString('en-US', d.length === 4 ? { year: 'numeric' } : { month: 'short', year: 'numeric' }) : '';
+const findings = list => html`<ul class="says">${['test', 'use', 'fit', 'shop', 'law', 'ask'].flatMap(k => list.filter(f => f.kind === k)).map(f => html`<li class="${f.kind}"><span class="kind">${PROOF[f.kind][0]}</span><span>${f.text}${f.note ? html` <span class="muted">${f.note}</span>` : ''}${cite(f.source)}${f.date ? html` <span class="muted">${month(f.date)}</span>` : ''}</span></li>`)}</ul>`;
+
+/** What is known about a part on this build. Some findings only apply to one caliber. */
+const about = (b, sku) => findingsFor(F.parts[sku].findings, aim(b).caliber.id);
+/** What to settle with a maker or store before buying the parts picked: pairs nobody vouches for, then questions about single parts. */
+const asks = (b, picks) => [...pairsFor(picks, F.pairs).filter(p => p.level === 'ask'), ...picks.filter(p => p.sku).flatMap(p => about(b, p.sku).filter(f => f.kind === 'ask').map(f => ({ ...f, roles: [p.role] })))];
+
+/** One build's evidence: what is confirmed to fit, what has been tested, and what to ask before buying. Follows the parts picked. */
+function proofPage(b, a) {
+  const on = a.picks.filter(p => p.sku), told = p => about(b, p.sku), has = (...k) => { const n = on.filter(p => told(p).some(f => k.includes(f.kind))).length; return html`<b>${n}</b> ${n === 1 ? 'has' : 'have'}`; };
+  const pairs = pairsFor(a.picks, F.pairs), good = pairs.filter(p => p.level === 'good'), bad = fits(a.picks), ask = asks(b, a.picks);
+  const others = p => p.options.filter(k => k !== p.sku && about(b, k).some(f => ['test', 'use'].includes(f.kind)));
+  return html`<p class="verdict">Of the ${on.length} parts picked, ${has('fit')} facts from the maker and ${has('test', 'use')} an independent test or review.</p>
+  <p class="muted">${F.researchedOn ? `Researched ${day(F.researchedOn)}. ` : ''}Every line links to where it came from. Change a part and this page follows.</p>
+  <div class="proof-top"><section><h3 class="sec">Problems with this set</h3><ul class="fits">${bad.some(i => !i.advice) ? '' : html`<li class="good">${icon('check')}None found.</li>`}${bad.map(i => html`<li class="${i.level}">${icon({ danger: 'stop', conflict: 'warn', extra: 'info' }[i.level])}${i.text}${cite(i.source)}<br>${fixes(b, S.picks[b.id] ?? {}, i)}</li>`)}</ul></section>
+  <section><h3 class="sec">Confirmed to work together</h3><ul class="fits">${good.length ? good.map(p => html`<li class="good">${icon('check')}<b>${joined(p.roles)}.</b> ${p.text}${cite(p.source)}</li>`) : html`<li class="extra">${icon('info')}No maker names two of these exact parts together.</li>`}</ul></section></div>
+  ${ask.length ? html`<section class="sec-block"><h3 class="sec">Check before you buy</h3><p class="soft">Makers leave these open, or they depend on your exact parts. Settle them before you order.</p><ul class="fits asks">${ask.map(p => html`<li class="conflict">${icon('info')}<b>${joined(p.roles)}.</b> ${p.text}${cite(p.source)}</li>`)}</ul></section>` : ''}
+  <section class="sec-block"><h3 class="sec">Part by part</h3><div class="proofs">${on.map(p => { const rest = others(p); return html`<article><div>${pic(p.sku, { lit: true, tag: 'button', attrs: `data-act="open" data-sku="${esc(p.sku)}" aria-label="Details: ${esc(p.part.name)}"` })}<div><p class="muted">${p.role}</p><h4>${p.part.name}</h4></div></div>
+    <div>${told(p).some(f => f.kind !== 'ask') ? findings(told(p).filter(f => f.kind !== 'ask')) : html`<p class="muted">No maker fit note or test found for this part.</p>`}${rest.length ? html`<details data-k="rest-${slug(b)}-${p.role}"><summary>How the other choices tested (${rest.length})</summary>${rest.map(k => html`<h5>${F.parts[k].name}</h5>${findings(about(b, k).filter(f => ['test', 'use'].includes(f.kind)))}`)}</details>` : ''}</div></article>`; })}</div></section>`;
+}
+</script>
+<script>
+'use strict';
+/* The hero: a neon corridor over a wet floor with a coin turning in it. All math, no images. */
+(() => {
+  const cv = document.getElementById('gl'), gl = cv.getContext('webgl', { antialias: false, alpha: false, powerPreference: 'low-power' });
+  if (!gl) { cv.remove(); return; }
+  const FS = `precision highp float;
+uniform vec2 R,M;uniform float T,Z,NARROW;uniform float G[5];uniform sampler2D K;
+const float D=2.4;
+float hash(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
+vec3 hue(float k){k=mod(k,5.);return k<.5?vec3(1.,.09,.22)*G[0]:k<1.5?vec3(.07,.62,1.)*G[1]:k<2.5?vec3(.52,.25,1.)*G[2]:k<3.5?vec3(.05,.95,.55)*G[3]:vec3(1.,.46,.06)*G[4];}
+vec3 neon(vec3 ro,vec3 rd,float tm){
+  vec3 c=vec3(0.);float s=rd.z>0.?1.:-1.;float k0=s>0.?ceil(ro.z/D):floor(ro.z/D);
+  for(int i=0;i<8;i++){
+    float k=k0+s*float(i);float t=(k*D-ro.z)/(abs(rd.z)<1e-4?s*1e-4:rd.z);
+    if(t<.0004)continue;vec2 p=ro.xy+rd.xy*t;
+    float v=length(vec2(abs(p.x)-1.9,max(0.,max(p.y-1.25,-1.-p.y))));
+    float h=length(vec2(max(0.,abs(p.x)-1.9),p.y-1.25));float d=min(v,h);
+    float fl=mod(k,7.)==3.?.72+.28*step(.12,fract(sin(floor(T*9.)*12.9)*437.)):1.;
+    c+=(hue(k)*(.0032/(d*d+.0011)+.024/(d+.13))+vec3(1.)*.00042/(d*d+.00032))*exp(-t*.13)*fl*smoothstep(0.,.1,tm-t);
+  }return c;}
+float relief(vec2 p){return texture2D(K,p*.5+.5).r;}
+/* Coin: returns color, w = distance (or -1). */
+vec4 coin(vec3 ro,vec3 rd,vec3 cp){
+  float a=T*.55,ca=cos(a),sa=sin(a);const float r=.6,h=.045;
+  vec3 o=ro-cp;o=vec3(ca*o.x-sa*o.z,o.y,sa*o.x+ca*o.z);vec3 d=vec3(ca*rd.x-sa*rd.z,rd.y,sa*rd.x+ca*rd.z);
+  float b=dot(o,d),q=dot(o,o)-r*r-h*h;if(b*b-q<0.)return vec4(0,0,0,-1);
+  float t=1e5;vec3 n=vec3(0);float sd=d.z>0.?-1.:1.;float tc=(sd*h-o.z)/d.z;vec2 p=o.xy+d.xy*tc;
+  if(tc>0.&&dot(p,p)<r*r){t=tc;vec2 u=p/r;u.x*=-sd;float e=.006;
+    float gx=relief(u+vec2(e,0))-relief(u-vec2(e,0)),gy=relief(u+vec2(0,e))-relief(u-vec2(0,e));n=normalize(vec3(gx*sd*1.15,-gy*1.15,sd));}
+  float A=dot(d.xy,d.xy),B=dot(o.xy,d.xy),C=dot(o.xy,o.xy)-r*r,S=B*B-A*C;
+  if(S>0.){float ts=(-B-sqrt(S))/A;vec3 w=o+d*ts;if(ts>0.&&abs(w.z)<h&&ts<t){t=ts;float g=atan(w.y,w.x);n=normalize(vec3(w.xy/r,0.)+vec3(-sin(g),cos(g),0.)*sin(g*110.)*.45);}}
+  if(t>1e4)return vec4(0,0,0,-1);
+  vec3 N=vec3(ca*n.x+sa*n.z,n.y,-sa*n.x+ca*n.z),P=ro+rd*t,rr=reflect(rd,N);
+  vec3 env=neon(P,rr,99.);float soft=smoothstep(.0,.9,rr.y)*1.1+1.5*smoothstep(.45,1.,dot(rr,normalize(vec3(-.55,.3,-.75))))+.55*smoothstep(.6,1.,dot(rr,normalize(vec3(.7,.1,-.65))));
+  vec3 gold=vec3(1.,.66,.24);vec3 c=gold*(.1+soft*.72)+gold*min(env,vec3(2.2))*.95+env*.1;
+  c+=gold*pow(1.-abs(dot(rd,N)),4.)*.35;return vec4(c,t);}
+vec3 floorN(vec2 p){
+  float w=noise(p*vec2(5.,2.)+T*.12)-.5+.5*(noise(p*vec2(13.,6.)-T*.2)-.5);vec2 g=vec2(w*.05,w*.03);
+  for(int i=0;i<2;i++){vec2 q=p*(1.7+float(i)*1.1)+float(i)*7.3,c=floor(q);float s=hash(c),l=fract(T*(.55+s*.4)+s*9.);vec2 o=fract(q)-.5-(vec2(hash(c+3.1),hash(c+8.7))-.5)*.5;float r=length(o);g+=normalize(o+1e-4)*sin((r-l*.5)*62.)*exp(-abs(r-l*.5)*26.)*(1.-l)*.05;}
+  return normalize(vec3(g.x,1.,g.y));}
+void main(){
+  vec2 uv=(gl_FragCoord.xy*2.-R)/R.y;uv.x-=(1.-NARROW)*R.x/R.y*.36;uv.y-=NARROW*.42;
+  vec3 ro=vec3(M.x*.16,-.12+M.y*.06,Z);vec3 rd=normalize(vec3(uv+vec2(-M.x*.05,0.),1.75));
+  vec3 cp=vec3(0.,.02+sin(T*.7)*.035,Z+mix(2.5,3.3,NARROW));
+  float t=rd.y<-1e-3?(-1.-ro.y)/rd.y:99.;vec3 col=neon(ro,rd,min(t,99.));
+  if(rd.y<-1e-3){vec3 p=ro+rd*t;vec3 n=floorN(p.xz);vec3 rr=reflect(rd,n);
+    float wet=smoothstep(.3,.62,noise(p.xz*.9+3.));float f=mix(.16,.95,pow(1.-max(0.,-rd.y),4.))*mix(.45,1.,wet);
+    vec3 e=neon(p,rr,99.);vec4 k=coin(p,rr,cp);if(k.w>0.)e=k.rgb*1.2;
+    vec3 near=vec3(0.);float k1=floor(p.z/D);for(int i=0;i<4;i++){float kk=k1-1.+float(i),dz=p.z-kk*D,dx=abs(p.x)-1.9;near+=hue(kk)*exp(-dz*dz*1.1)/(dx*dx*1.4+.55);}
+    col+=e*f+near*.05*(.6+.4*hash(floor(p.xz*90.)))*exp(-t*.12);}
+  vec4 k=coin(ro,rd,cp);if(k.w>0.)col=k.rgb;
+  float rain=0.;for(int i=0;i<3;i++){float s=float(i);vec2 q=uv*vec2(26.+s*17.,1.1+s*.35);q.x+=uv.y*1.6;float c=floor(q.x),h=hash(vec2(c,s));float y=fract(q.y+T*(1.5+h*.9)+h*13.);rain+=smoothstep(.93,1.,y)*(1.-smoothstep(.0,.42,abs(fract(q.x)-.5)))*step(.62,h)*(.34-s*.08);}
+  col+=rain*(col*.7+vec3(.045,.055,.075));
+  col=1.-exp(-col*1.25);col=pow(col,vec3(.92));col+=(hash(gl_FragCoord.xy+fract(T))-.5)*.018;
+  gl_FragColor=vec4(col+vec3(.012,.013,.02),1.);}`;
+  const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); return o; };
+  const pr = gl.createProgram();
+  try { gl.attachShader(pr, sh(gl.VERTEX_SHADER, 'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}')); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(pr); if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(pr)); }
+  catch (e) { console.warn('Hero scene is off:', e.message); cv.remove(); return; }
+  gl.useProgram(pr); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.bindAttribLocation(pr, 0, 'p'); gl.vertexAttribPointer(gl.getAttribLocation(pr, 'p'), 2, gl.FLOAT, false, 0, 0);
+  const U = Object.fromEntries(['R', 'M', 'T', 'Z', 'NARROW', 'G', 'K'].map(k => [k, gl.getUniformLocation(pr, k)]));
+
+  // The coin's face, drawn as a height map: white is raised.
+  const face = document.createElement('canvas'); face.width = face.height = 1024; const x = face.getContext('2d');
+  function mint() {
+    x.fillStyle = '#000'; x.fillRect(0, 0, 1024, 1024); x.save(); x.translate(512, 512); x.strokeStyle = x.fillStyle = '#fff'; x.lineCap = 'round';
+    const ring = (r, w) => { x.lineWidth = w; x.beginPath(); x.arc(0, 0, r, 0, 7); x.stroke(); }; ring(492, 34); ring(356, 7);
+    x.font = '600 62px Marcellus, Optima, Georgia, serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    const words = 'PRETIUM SEMPER VIGILAT ✦ '.repeat(1), n = words.length; for (let i = 0; i < n; i++) { x.save(); x.rotate(i / n * Math.PI * 2 - 1.3); x.translate(0, -416); x.fillText(words[i], 0, 0); x.restore(); }
+    for (const s of [-1, 1]) { x.save(); x.scale(s, 1); x.rotate(-.78); x.lineWidth = 26; x.beginPath(); x.moveTo(0, -120); x.lineTo(0, 262); x.stroke();
+      for (const [a, b] of [[0, -204], [-50, -152], [50, -152]]) { x.lineWidth = 20; x.beginPath(); x.arc(a, b, 38, 0, 7); x.stroke(); }
+      x.fillRect(0, 176, 84, 24); x.fillRect(0, 226, 64, 24); x.fillRect(66, 176, 18, 50); x.lineWidth = 9; for (const y of [-92, -66]) { x.beginPath(); x.moveTo(-24, y); x.lineTo(24, y); x.stroke(); } x.restore(); }
+    x.restore(); const soft = document.createElement('canvas'); soft.width = soft.height = 1024; const y = soft.getContext('2d'); y.filter = 'blur(3px)'; y.drawImage(face, 0, 0);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true); gl.bindTexture(gl.TEXTURE_2D, gl.createTexture()); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, soft); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  }
+  mint(); document.fonts?.load('600 62px Marcellus').then(() => { mint(); still(); }).catch(() => {});
+
+  let seen = false, id = 0, t = 4.9, last = 0, mx = 0, my = 0, sx = 0, sy = 0, g = [.6, .6, .6, .6, .6], scale = Math.min(devicePixelRatio || 1, 1.5), slow = 0;
+  function size() { const w = Math.round(cv.clientWidth * scale), h = Math.round(cv.clientHeight * scale); if (w && (cv.width !== w || cv.height !== h)) { cv.width = w; cv.height = h; gl.viewport(0, 0, w, h); } }
+  function draw() {
+    size(); if (!cv.width) return; gl.uniform2f(U.R, cv.width, cv.height); gl.uniform2f(U.M, sx, sy); gl.uniform1f(U.T, t); gl.uniform1f(U.Z, (t * .16) % 12); gl.uniform1f(U.NARROW, innerWidth < 760 ? 1 : 0); gl.uniform1fv(U.G, g); gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+  function frame(now) {
+    const dt = Math.min((now - last) / 1000 || .016, .1); last = now; t += dt; sx += (mx - sx) * .05; sy += (my - sy) * .05; g = g.map((v, i) => v + (glow[i] - v) * .04);
+    if (dt > .034 && ++slow > 45 && scale > .6) { scale *= .8; slow = 0; } // a slow graphics chip gets fewer pixels
+    draw(); id = requestAnimationFrame(frame);
+  }
+  function still() { if (calm.matches && seen) { g = glow; draw(); } }
+  function go() { cancelAnimationFrame(id); if (!seen || document.hidden) return; if (calm.matches) return still(); last = performance.now(); id = requestAnimationFrame(frame); }
+  new IntersectionObserver(([e]) => { seen = e.isIntersecting; go(); }).observe(cv); document.addEventListener('visibilitychange', go); calm.addEventListener('change', go); new ResizeObserver(still).observe(cv);
+  document.getElementById('hero').addEventListener('pointermove', e => { mx = e.clientX / innerWidth * 2 - 1; my = 1 - e.clientY / innerHeight * 2; });
+})();
+render();
+</script>
+</body>
+</html>
