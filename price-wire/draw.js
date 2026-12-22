@@ -6,6 +6,7 @@
 // to the right. y = 0 is the centre of the bore, and down is positive.
 (function (root) {
   const SHAPES = root.PART_SHAPES;
+  const shapeOf = key => SHAPES[key] ?? root.ARM_SHAPES?.[key];   // parts, then complete guns and knives
   const n = v => Math.round(v);
   const has = (p, re) => re.test(p.name);
 
@@ -13,7 +14,7 @@
   const boxes = {};
   function boxOf(key) {
     if (boxes[key]) return boxes[key];
-    const v = SHAPES[key][0].split('z')[0].match(/-?\d+/g).map(Number); let [x, y] = v, b = [x, y, x, y];
+    const v = shapeOf(key)[0].split('z')[0].match(/-?\d+/g).map(Number); let [x, y] = v, b = [x, y, x, y];
     for (let i = 2; i < v.length; i += 2) { x += v[i]; y += v[i + 1]; b = [Math.min(b[0], x), Math.min(b[1], y), Math.max(b[2], x), Math.max(b[3], y)]; }
     return boxes[key] = b;
   }
@@ -27,7 +28,7 @@
   }
   /** A traced part, moved so its joint sits at x, y. */
   function trace(key, x, y, { sx = 1, sy = 1, clip } = {}) {
-    if (!SHAPES[key]) return null;   // nobody has traced this part yet
+    if (!shapeOf(key)) return null;   // nobody has traced this part yet
     const b = boxOf(key);
     return { svg: `<use href="#s-${key}" transform="translate(${n(x)} ${n(y)})${sx !== 1 || sy !== 1 ? ` scale(${sx.toFixed(3)} ${sy.toFixed(3)})` : ''}"${clip ? ` clip-path="url(#${clip})"` : ''}/>`,
       box: [x + Math.min(b[0] * sx, b[2] * sx), y + b[1] * sy, x + Math.max(b[0] * sx, b[2] * sx), y + b[3] * sy] };
@@ -323,5 +324,80 @@
     const frame = wrap(shown), apart = wrap(items.map(moved)), front2 = Math.max(muz, ...shown.filter(i => /Muzzle|Suppressor/.test(i.role)).map(i => i.box[2]), nose);
     return { items, unseen, clash, frame, apart, inches: (front2 - end) / 100, long: [end, front2] };
   };
-  root.shapeDefs = () => `<svg class="gun" style="position:absolute;width:0;height:0" aria-hidden="true"><defs>${Object.entries(SHAPES).map(([k, [b, m, h]]) => `<g id="s-${k}" class="shape"><path class="b" fill-rule="evenodd" d="${b}"/><path class="m" fill-rule="evenodd" d="${m}"/><path class="h" fill-rule="evenodd" d="${h}"/></g>`).join('')}</defs></svg>`;
+  /* ---------- complete guns and knives ---------- */
+  // Published sizes in hundredths of an inch: length and height for lights and sights, length and radius for suppressors.
+  const LAMPS = { 69424: [215, 127], 69260: [339, 147], 69458: [290, 130], 'X300U-B': [360, 113], 'X300T-A': [376, 113], 69400: [235, 120], 69401: [235, 120] };
+  const DOTS = { 'HS507C-X2': [178, 115], 'HS507C-X3': [178, 115], 'HE507C-GR-X2': [178, 115], 'RMR-HD': [215, 119], 'SRO2-C-2200001': [220, 140], 'HS507K-X2': [160, 95], 'HE507K-GR-X2': [160, 95], 'EPS-CARRY-RD-2': [162, 95, 'closed'], 'HE507COMP-RD': [200, 130] };
+  const CANS = { SU5185: [806, 88, 'osprey'], SU1544: [470, 74], GH4501: [875, 69], 'BDE-45': [690, 75] };
+  const PER = { p9: 20, p45: 37, n556: 19, w308: 27, cm65: 27, g12: 42 };   // how much longer a magazine gets with each extra round
+  const WIDE = { p9: 118, w308: 290, cm65: 290, g12: 300 };
+  const CLOSER = { 'Magazine tube': 'No published length to draw it from', Sights: 'Too small to show at this size', Trigger: 'The factory trigger is shown', 'Charging handle': 'Too small to show at this size', Safety: 'Too small to show at this size', Follower: 'Inside the magazine tube', 'Shell lifter': 'Inside the receiver', 'Optic plate': 'A thin plate under the red dot', Sharpener: 'A separate tool', Trainer: 'A separate blunt copy',
+    Stock: 'The factory stock is shown', Brace: 'The factory brace is shown', Handguard: 'The factory handguard is shown', Grips: 'The factory grips are shown', 'Grip module': 'The factory grip is shown', 'Sling loops': 'Too small to show at this size', 'Sling mount': 'Too small to show at this size', 'Threaded barrel': 'Inside the slide, apart from its threads', Ammunition: UNSEEN.Ammunition };
+
+  const pistolDot = (x, deck, [len, h, closed]) => { const a = x - len / 2, z = x + len / 2; return closed
+    ? join([poly([[a, deck], [a, deck - h + 12], [a + 10, deck - h], [z - 10, deck - h], [z, deck - h + 12], [z, deck]]), rect(a + 14, deck - h + 14, len - 28, h - 44, 'm', 5), rect(z - 14, deck - h + 14, 7, h - 34, 'h', 3), rect(a, deck - 16, len, 4, 'd')])
+    : join([poly([[a, deck], [a, deck - 34], [z - 76, deck - 38], [z - 50, deck - h], [z - 6, deck - h], [z, deck - h + 8], [z, deck]]), rect(a + 10, deck - 28, len - 92, 12, 'm', 4), poly([[z - 60, deck - 40], [z - 42, deck - h + 12], [z - 16, deck - h + 12], [z - 16, deck - 40]], 'h'), rect(a + 24, deck - 22, 22, 9, 'd', 3)]); };
+  const pistolLamp = (x, y, [len, h], far) => { const z = Math.max(x + len, Math.min(far - 6, x + len + 40)), a = z - len, c = y + h / 2 + 6, r = h / 2; return join([rect(a + 34, y - 6, len * .5, 34, 'b', 6), poly([[a, c - r * .55], [a + 20, c - r * .8], [z - len * .34, c - r * .8], [z - len * .26, c - r], [z - 5, c - r], [z, c - r + 6], [z, c + r - 6], [z - 5, c + r], [z - len * .26, c + r], [z - len * .34, c + r * .8], [a + 20, c + r * .8], [a, c + r * .55]]), rect(a + 26, c - r * .55, len * .5, r * .5, 'm', 6), rect(z - len * .24, c - r * .72, len * .19, r * .5, 'h', 5), rect(a + 6, c - r * .3, 12, r * .6, 'd', 3), rect(z - 12, c - r + 5, 4, h - 10, 'd')]); };
+  const roundCan = (x, [len, r, kind]) => kind === 'osprey'
+    ? join([poly([[x, -54], [x + 14, -62], [x + len - 8, -62], [x + len, -54], [x + len, 104], [x + len - 8, 112], [x + 14, 112], [x, 104]]), rect(x + 12, -48, len - 24, 26, 'm', 6), rect(x + 12, -40, len - 24, 9, 'h', 4), rect(x + 60, -62, 5, 174, 'd'), rect(x + len - 60, -62, 5, 174, 'd')])
+    : turned([[x, r * .72], [x + 26, r * .72], [x + 34, r - 3], [x + 44, r], [x + len - 12, r], [x + len, r - 8]], { rings: [x + 34, x + 90, x + len - 40] });
+  /** The part of a longer magazine that hangs below the one in the photo. */
+  const longer = ([x, y, lean], wide, by) => { const k = Math.tan(lean * Math.PI / 180), w = wide / 2 * .86, at = d => x + k * d, slab = (a, b, r, cls) => poly([[at(a) - r, y + a], [at(a) + r, y + a], [at(b) + r, y + b], [at(b) - r, y + b]], cls); return join([slab(-34, by, w), slab(-20, by - 26, w * .5, 'm'), slab(by - 20, by + 4, w + 6), slab(by - 14, by - 8, w, 'h')]); };
+  const drum = ([x, y], r) => ({ svg: [['b', r], ['m', r * .8], ['b', r * .62], ['h', r * .2]].map(([c, q]) => `<circle class="${c}" cx="${n(x)}" cy="${n(y + r * .55)}" r="${n(q)}"/>`).join(''), box: [x - r, y - r * .45, x + r, y + r * 1.55] });
+  const shells = ([x, y]) => join([rect(x - 290, y - 60, 580, 150, 'b', 8), ...Array.from({ length: 6 }, (_, i) => join([rect(x - 270 + i * 92, y - 130, 80, 200, 'm', 8), rect(x - 270 + i * 92, y + 62, 80, 50, 'h', 4), rect(x - 256 + i * 92, y - 120, 12, 176, 'h', 5)])), rect(x - 290, y - 30, 580, 36, 'd', 4)]);
+
+  /** Like assemble, for a gun or knife sold whole: its own picture, with the add-ons you pick placed on it. */
+  root.assembleArm = function assembleArm(arm, picks) {
+    const S = root.ARM_SPOTS[arm.id], items = [], unseen = [], seen = new Set(), on = new Map(picks.filter(p => p.part && p.sku).map(p => [p.role, p]));
+    const get = r => on.get(r), sku = r => on.get(r)?.sku, main = picks[0], [wide, high, low] = S.size, muz = S.muzzle, knife = !muz, pistol = !!S.rail;
+    const add = (role, piece, move, extra) => { if (!piece || !on.has(role)) return; seen.add(role); items.push({ role, sku: sku(role), name: get(role).part.name, move, ...piece, ...extra }); };
+    const k = pistol ? .5 : 1, threaded = main.fit?.threaded || get('Threaded barrel'), can = sku('Suppressor'), rail = S.opt?.[1];
+    if (get('Sling') && S.butt) add('Sling', webbing([S.butt[0], S.butt[1]], [S.front[0], S.front[1]], 620, /PADDED|PB/.test(sku('Sling'))), [0, 420]);
+    if (pistol && get('Threaded barrel')) add('Threaded barrel', turned([[muz - 20, 26], [muz + 50, 26], [muz + 56, 22]], { rings: [muz + 8, muz + 18, muz + 28, muz + 38] }), [300 * k, 0]);
+    const tube = sku('Magazine tube'); if (tube === '08200' && S.tube) add('Magazine tube', turned([[S.tube[0] - 30, 52], [S.tube[0] + 40, 52], [S.tube[0] + 48, 47], [S.tube[0] + 540, 47], [S.tube[0] + 556, 38]], { y: S.tube[1], rings: [S.tube[0] + 40, S.tube[0] + 500] }), [420, 60]);
+    const dev = sku('Muzzle device'); if (dev) add('Muzzle device', trace(DEVICES[dev] ?? dev, muz - 175, 0), [260, 0]);
+    if (get('Suppressor adapter')) add('Suppressor adapter', trace('READ-ATLAS-XL-HUB', muz - 40, 0), [420, 0]);
+    if (can) { const at = muz + (pistol ? threaded ? 6 : 0 : dev ? -140 : 0) + (get('Suppressor adapter') ? 60 : 0); add('Suppressor', can === 'OCL-POLONIUM-30' ? polonium(at) : CANS[can] ? roundCan(at, CANS[can]) : trace(can, at, 0), [600 * k, 0]); }
+    items.push({ role: main.role, sku: main.sku, name: main.part.name, move: [0, 0], ...trace(S.shape, 0, 0) }); seen.add(main.role);
+    if (get('Compensator')) add('Compensator', join([poly([[muz - 4, rail + 2], [muz + 96, rail + 2], [muz + 108, rail + 16], [muz + 108, rail + 92], [muz - 4, rail + 92]]), rect(muz + 24, rail - 1, 22, 26, 'd', 3), rect(muz + 60, rail - 1, 22, 26, 'd', 3), rect(muz + 6, rail + 40, 90, 14, 'm', 4)]), [240, 0]);
+
+    /* magazines, magwells */
+    const mag = get('Magazine')?.part; let foot = S.mag;
+    if (mag && S.mag) {
+      const have = main.part.specs?.rounds ?? 0, extra = (mag.specs?.rounds ?? 0) - have, by = Math.min(520, extra * (PER[main.fit?.chamber] ?? 20));
+      if (/drum/i.test(mag.name)) add('Magazine', drum(S.mag, 210), [0, 300 * k]);
+      else if (by > 24) add('Magazine', longer(pistol ? [S.mag[0], S.mag[1], -S.mag[2]] : S.mag, pistol ? S.mag[3] : WIDE[main.fit?.chamber] ?? 235, by), [0, 300 * k]);
+      else { seen.add('Magazine'); unseen.push({ role: 'Magazine', sku: sku('Magazine'), name: mag.name, why: by < -24 ? 'It sits higher than the one shown' : 'Looks like the one shown' }); }
+    }
+    if (get('Magwell') && foot) { const w = (foot[3] ?? 118) / 2, [x, y] = foot; add('Magwell', poly([[x - w - 6, y - 62], [x + w + 8, y - 62], [x + w + 18, y - 22], [x - w - 18, y - 22]]), [0, 180 * k]); }
+
+    /* on top */
+    let deck = rail, base = get('Optic mount');
+    if (base && S.opt) { const len = /1301|1437|2814|2815/.test(sku('Optic mount')) ? 260 : 520; add('Optic mount', { svg: `<path class="b" d="${pathOf([...teeth(S.opt[0] - len / 2, S.opt[0] + len / 2, rail - 24), [S.opt[0] + len / 2, rail + 8], [S.opt[0] - len / 2, rail + 8]])}"/>`, box: [S.opt[0] - len / 2, rail - 24, S.opt[0] + len / 2, rail + 8] }, [0, -200]); deck = rail - 24; }
+    const holo = sku('Holographic sight'), dot = sku('Red dot'), up = [0, -420 * (pistol ? .6 : 1)];
+    if (dot && S.opt) { const x = S.opt[0] - (holo ? 170 : 0); add('Red dot', DOTS[dot] ? pistolDot(x, deck + (pistol ? 8 : 0), DOTS[dot]) : trace(dot, x - 130, deck), up); }
+    if (holo && S.opt) { const [key, lift] = HOLO[holo] ?? ['EOTECH-XPS2-300', 0], x = S.opt[0] + (dot ? 40 : -190); add('Holographic sight', join([lift ? rect(x + 12, deck - lift - 22, 238, lift + 44, 'b', 6) : null, trace(key, x, deck - lift)]), up); }
+    if (get('IR laser') && S.laser) { const l = sku('IR laser'), [x, y] = S.laser; add('IR laser', l === 'HOLO-IRIS-GR3' ? trace(l, x, y) : laserBox(x, y, l === 'HOLO-IRIS-GR4' ? { len: 450, h: 150, lamp: 44 } : l === 'EOTECH-OGL-C' ? { len: 430, h: 138, lamp: 36 } : { len: 460, h: 132, lamp: 32 }), [260, -420]); }
+
+    /* on the front end */
+    const lamp = sku('Weapon light');
+    if (lamp && pistol && LAMPS[lamp]) add('Weapon light', pistolLamp(...S.rail, LAMPS[lamp], muz), [160, 200]);
+    else if (lamp && /^6960[01]$/.test(lamp) && S.forend) { const [a, b, c, d] = S.forend; add('Weapon light', join([poly([[a - 20, b + 16], [c, b + 8], [c + 60, b + 30], [c + 60, d + 40], [c, d + 62], [a - 20, d + 24]]), ...Array.from({ length: 9 }, (_, i) => rect(a + 40 + i * (c - a - 90) / 9, b + 40, 18, d - b - 20, 'm', 6)), rect(c + 34, d - 34, 24, 62, 'h', 5)]), [0, 360]); }
+    else if (lamp && S.lamp) add('Weapon light', LAMPS[lamp] ? pistolLamp(S.lamp[0] - LAMPS[lamp][0], S.lamp[1] - 20, LAMPS[lamp], S.lamp[0]) : lamp === 'SF-M340C' ? lightRound(...S.lamp) : trace(lamp, ...S.lamp), [260, 340]);
+    if (get('Light mount') && S.lamp) add('Light mount', join([rect(S.lamp[0] - 330, S.lamp[1] - 20, 150, 44, 'b', 8), rect(S.lamp[0] - 318, S.lamp[1] - 12, 126, 10, 'm')]), [140, 300]);
+    if (get('IR light') && S.lamp) add('IR light', trace(sku('IR light'), S.lamp[0] - 60, S.lamp[1] + 96), [260, 520]);
+    if (get('Foregrip') && S.under) add('Foregrip', trace(sku('Foregrip'), S.under[0] - 210, S.under[1]), [0, 420]);
+    if (get('Bipod') && S.under) add('Bipod', bipod(sku('Bipod'), S.under[0] - 70, S.under[1]), [60, 560]);
+    if (get('Shell carrier') && S.side) add('Shell carrier', shells(S.side), [0, 520]);
+    if (get('Forend') && S.forend) { const [a, b, c, d] = S.forend; add('Forend', join([poly([[a - 10, b + 14], [c + 10, b + 14], [c + 24, b + 40], [c + 24, d], [c, d + 16], [a, d + 16], [a - 24, d - 10]]), ...Array.from({ length: 5 }, (_, i) => rect(a + 50 + i * (c - a - 100) / 5, (b + d) / 2, 96, 22, 'd', 11)), rect(a, b + 24, c - a, 12, 'm', 5)]), [0, 360]); }
+
+    for (const p of on.values()) if (!seen.has(p.role)) unseen.push({ role: p.role, sku: p.sku, name: p.part.name, why: CLOSER[p.role] ?? 'No side view of it yet' });
+    const wrap = l => join(l.map(i => ({ svg: '', box: i.box }))).box, frame = wrap(items), apart = wrap(items.map(i => ({ box: [i.box[0] + i.move[0], i.box[1] + i.move[1], i.box[2] + i.move[0], i.box[3] + i.move[1]] })));
+    const front = Math.max(wide, ...items.filter(i => /Suppressor|Compensator|Muzzle|Threaded/.test(i.role)).map(i => i.box[2]));
+    return { items, unseen, clash: [], frame, apart, inches: front / 100, long: [0, front], shown: S.sku, scale: Math.min(1, Math.max(.2, wide / 3400)) };
+  };
+  /** One complete gun's or knife's outline, added to the page the first time it is needed. */
+  root.armDef = key => root.ARM_SHAPES?.[key] ? defsOf([[key, root.ARM_SHAPES[key]]]) : '';
+  root.shapeDefs = () => defsOf(Object.entries(SHAPES));
+  const defsOf = list => `<svg class="gun" style="position:absolute;width:0;height:0" aria-hidden="true"><defs>${list.map(([k, [b, m, h]]) => `<g id="s-${k}" class="shape"><path class="b" fill-rule="evenodd" d="${b}"/><path class="m" fill-rule="evenodd" d="${m}"/><path class="h" fill-rule="evenodd" d="${h}"/></g>`).join('')}</defs></svg>`;
 })(globalThis);

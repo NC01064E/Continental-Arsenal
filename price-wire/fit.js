@@ -7,6 +7,7 @@
 
   // Parts that come bundled with another part.
   const COVERED = {
+    'Threaded barrel': f => f('Barrel').threaded,
     'Upper receiver': f => f('Lower receiver').upperIncluded,
     'ARCA rail': f => f('Handguard').arca || f('Chassis').arca,
     'Light mount': f => f('Weapon light').mountIncluded,
@@ -38,14 +39,27 @@
     return ok.length ? ok.reduce((a, b) => (long(b) > long(a) ? b : a)) : options.reduce((a, b) => (parts[b].fit.length < parts[a].fit.length ? b : a));
   };
 
-  /** Everything a slot can hold in this caliber, the starting part first. */
-  root.optionsFor = (slot, parts, caliber) => [...new Set([slot.sku, ...slot.options.map(o => o.sku)])].filter(k => k && suits(parts[k], caliber));
+  /** Everything a slot can hold in this caliber, the starting part first. An option can name the calibers it is for, when the part itself doesn't say. */
+  root.optionsFor = (slot, parts, caliber) => [...new Set([slot.sku, ...slot.options.map(o => o.sku)])].filter(k => {
+    const own = slot.options.find(o => o.sku === k)?.calibers;
+    return k && suits(parts[k], caliber) && (!own || !caliber || own.includes(caliber.id));
+  });
+
+  /** A complete gun or knife, as opposed to a rifle built from parts, has no barrel slot. Its first slot is the thing itself. */
+  root.isWhole = build => !build.slots.some(s => s.role === 'Barrel');
 
   /**
    * The caliber, barrel length and ammunition a build is set to.
    * Saved beside the part choices as $caliber, $length and $load. Anything out of date falls back to a sensible start.
    */
   root.setupOf = function setupOf(build, parts, choices = {}) {
+    if (isWhole(build)) {                                                       // the version you pick decides the caliber and the barrel
+      const [slot] = build.slots, can = optionsFor(slot, parts), sku = can.includes(choices[slot.role]) ? choices[slot.role] : can[0], f = parts[sku].fit ?? {};
+      const caliber = build.calibers?.find(c => c.id === f.chamber) ?? build.calibers?.[0] ?? null, box = parts[choices.Ammunition]?.fit?.load;
+      const load = caliber?.loads.find(l => l.id === box) ?? caliber?.loads.find(l => l.id === choices.$load) ?? caliber?.loads[0] ?? null;
+      const same = can.filter(k => parts[k].fit?.length && parts[k].fit.chamber === caliber?.id);
+      return { caliber, barrel: sku, length: f.length ?? null, load, lengths: [...new Set(same.map(k => parts[k].fit.length))].sort((a, b) => a - b), madeIn: k => parts[k].fit?.length ? [parts[k].fit.length] : [] };
+    }
     const caliber = build.calibers?.find(c => c.id === choices.$caliber) ?? build.calibers?.[0] ?? null;
     const slot = build.slots.find(s => s.role === 'Barrel'), can = optionsFor(slot, parts, caliber);
     const barrel = can.includes(choices.Barrel) ? choices.Barrel : can[0], made = lengthsOf(parts[barrel], caliber);
@@ -64,10 +78,10 @@
    * or when the part it goes with already covers it (off: 'covered'), such as a light sold with its own mount.
    */
   root.resolvePicks = function resolvePicks(build, parts, choices = {}) {
-    const { caliber, length } = setupOf(build, parts, choices), found = new Map();
+    const { caliber, length } = setupOf(build, parts, choices), found = new Map(), whole = isWhole(build) ? build.slots[0].role : null;
     const find = role => {
       if (found.has(role)) return found.get(role);
-      const s = build.slots.find(x => x.role === role), options = optionsFor(s, parts, caliber), c = choices[role];
+      const s = build.slots.find(x => x.role === role), options = optionsFor(s, parts, role === whole ? null : caliber), c = choices[role];
       let base = s.sku == null ? null : options[0] ?? null;
       if (base && s.follow) {
         const lead = fitOf(s.follow);
@@ -77,17 +91,19 @@
       const chosen = c === null && s.group !== 'core' ? null : c && options.includes(c) ? c : base;
       const r = { base, options, chosen }; found.set(role, r); return r;
     };
-    const fitOf = role => {
+    const fitOf = asked => {
+      const role = asked === 'Barrel' && whole ? whole : asked;                  // a complete gun brings its own barrel
       const sku = build.slots.some(s => s.role === role) ? find(role).chosen : null, f = parts[sku]?.fit ?? {};
-      return role === 'Barrel' ? { ...f, bullet: f.bullet ?? caliber?.bullet, length, magnum: caliber?.magnum, caliber: caliber?.name, caliberId: caliber?.id } : f;
+      return role === (whole ?? 'Barrel') ? { ...f, bullet: f.bullet ?? caliber?.bullet, length, magnum: caliber?.magnum, caliber: caliber?.name, caliberId: caliber?.id } : f;
     };
     const live = role => {
       const s = build.slots.find(x => x.role === role);
-      return !!s && !!find(role).chosen && (!s.needs || s.needs.some(live));
+      return !!s && !!find(role).chosen && (!s.needs || s.needs.some(met));
     };
+    const met = role => live(role) || (role === 'Threaded barrel' && !!whole && !!fitOf(whole).threaded);   // some versions come threaded
     return build.slots.map(s => {
       const { base, options, chosen } = find(s.role);
-      const off = s.needs && !s.needs.some(live) ? 'alone' : COVERED[s.role]?.(fitOf) ? 'covered' : null;
+      const off = (s.needs && !s.needs.some(met)) || (s.options.length && !options.length) ? 'alone' : COVERED[s.role]?.(fitOf) ? 'covered' : null;
       const sku = off ? null : chosen;
       return { role: s.role, slot: s, sku, chosen, base, options, off, part: sku ? parts[sku] : null, fit: sku ? fitOf(s.role) : {}, qty: s.qty ?? 1 };
     });
@@ -100,7 +116,7 @@
    * Levels: danger, conflict and extra show up in the fit check. good and ask (a question for the maker) only show on the Fit and tests tab.
    */
   root.pairsFor = function pairsFor(picks, pairs = []) {
-    const barrel = picks.find(p => p.role === 'Barrel')?.fit ?? {};
+    const barrel = (picks.find(p => p.role === 'Barrel') ?? picks[0])?.fit ?? {};
     return pairs.flatMap(p => {
       const w = p.when ?? {};
       if ((w.calibers && !w.calibers.includes(barrel.caliberId)) || (w.under && !(barrel.length < w.under)) || (w.over && !(barrel.length > w.over))) return [];
@@ -118,11 +134,12 @@
    */
   root.checkFit = function checkFit(picks, pairs) {
     const by = role => picks.find(p => p.role === role && p.part);
+    const gun = picks.some(p => p.role === 'Barrel') ? null : picks[0];          // a complete gun or knife, which stands in for the barrel below
     const fit = role => by(role)?.fit ?? {};
     const issues = [];
     // add: a slot that would clear the issue if it were filled. advice: something to know, not a mismatch to repair.
-    const say = (level, roles, text, add, advice, source) => issues.push({ level, roles: roles.filter(r => by(r)), text, add, ...(advice ? { advice } : {}), ...(source ? { source } : {}) });
-    const barrel = fit('Barrel'), block = fit('Gas block'), rail = fit('Handguard'), muzzle = fit('Muzzle device');
+    const say = (level, roles, text, add, advice, source) => issues.push({ level, roles: roles.map(r => (r === 'Barrel' && gun ? gun.role : r)).filter(r => by(r)), text, add, ...(advice ? { advice } : {}), ...(source ? { source } : {}) });
+    const barrel = gun ? gun.fit : fit('Barrel'), block = fit('Gas block'), rail = fit('Handguard'), muzzle = fit('Muzzle device');
     const can = fit('Suppressor'), adapter = fit('Suppressor adapter'), scope = fit('Scope'), mounted = by('Scope rings') ? 'Scope rings' : 'Scope mount', mount = fit(mounted), tube = fit('Gas tube');
 
     for (const [role, f] of [['Muzzle device', muzzle], ['Suppressor', can]]) {
@@ -145,7 +162,7 @@
     }
     // The Whisper's slot takes a stock or a brace, so go by what the part is.
     const shoulder = ['Stock', 'Stock or brace'].find(r => by(r)?.part.category === 'Stock');
-    if (shoulder && (barrel.ownBrake ?? barrel.length) < 16) {   // a permanently attached brake counts toward the length
+    if (!gun && shoulder && (barrel.ownBrake ?? barrel.length) < 16) {   // a permanently attached brake counts toward the length
       say('extra', ['Barrel', shoulder], `With a stock, ${an(barrel.length)} barrel makes this a short-barreled rifle. ATF stopped enforcing its approval and registration rules on October 9, 2026, but they're still law. Most states tie owning one to that registration, and some ban them, so check yours first. You can still register with ATF's Form 1 before you build. ATF warns there may be no chance to later.`, null, true, ATF);
       issues.at(-1).brief = 'Makes this a short-barreled rifle, which has its own rules.';   // brief: what a dropdown shows, where the full note would repeat on every line
       say('extra', ['Barrel', shoulder], 'Taking a short-barreled rifle to another state still needs ATF\'s approval first, on Form 5320.20.', null, true, ATF);
@@ -202,6 +219,24 @@
     if (laser.hasWhiteLight && by('Weapon light')) say('extra', ['IR laser', 'Weapon light'], 'This laser unit already has a white light built in.');
     if (fit('Bipod').needsPicatinny && !by('Rail section')) say('extra', ['Bipod'], 'This bipod clamps to a Picatinny rail. Add the rail section.', 'Rail section');
     if (fit('Bipod').needsArca && !by('ARCA rail') && !rail.arca && !fit('Chassis').arca) say('conflict', ['Bipod'], 'This bipod clamps to an ARCA rail. Add one under the forend.', 'ARCA rail');
+
+    // Complete guns: which version each part is made for, and what the slide or receiver accepts
+    if (gun) {
+      for (const p of picks) if (p.part && p.fit.fits && !p.fit.fits.includes(gun.sku)) say('conflict', [p.role, gun.role], `${p.fit.why} You picked the ${gun.part.name}.`);
+      const dot = by('Red dot');
+      if (dot && gun.fit.noDot) say('conflict', ['Red dot', gun.role], gun.fit.noDot);
+      else if (dot && gun.fit.sight) say('extra', ['Red dot', gun.role], gun.fit.sight, null, true);
+      if (by('Weapon light') && gun.fit.noRail) say('conflict', ['Weapon light', gun.role], gun.fit.noRail);
+      const base = fit('Optic mount');
+      if (dot && base.holds && !base.holds.includes(dot.fit.print ?? dot.fit.footprint)) say('conflict', ['Optic mount', 'Red dot'], 'This mount is cut for a different sight pattern. Pick one that matches your red dot.');
+      if (dot?.fit.print && by('Optic mount') && !base.holds) say('extra', ['Red dot', 'Optic mount'], 'This sight bolts to a cut or a plate, not a rail. It needs a rail adapter plate to go on this mount.');
+      if (dot && gun.fit.needsBase && !by('Optic mount')) say('conflict', ['Red dot'], gun.fit.needsBase, 'Optic mount');
+      const thread = fit('Threaded barrel').thread ?? gun.fit.thread;
+      if (thread && by('Suppressor')) say('extra', ['Suppressor'], `This barrel is threaded ${thread}. Order the suppressor's mount to match, because most come set up for something else.`, null, true);
+      if (fit('Compensator').ownBarrel && by('Threaded barrel')) say('conflict', ['Compensator', 'Threaded barrel'], 'This compensator comes with its own barrel, so you only need one of the two.');
+      if (by('Compensator') && by('Suppressor')) say('conflict', ['Compensator', 'Suppressor'], 'Both go on the end of the barrel. Pick one.');
+      if (fit('Weapon light').ownForend && by('Forend')) say('conflict', ['Weapon light', 'Forend'], 'This light is built into its own forend, so it takes the place of the one you picked.');
+    }
 
     // What the makers and testers say about these exact parts
     for (const p of pairsFor(picks, pairs)) if (p.level !== 'good' && p.level !== 'ask') issues.push({ level: p.level, roles: p.roles, text: p.text, source: p.source, ...(p.advice ? { advice: true } : {}), ...(p.unsettled ? { unsettled: true } : {}) });

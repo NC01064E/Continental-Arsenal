@@ -54,8 +54,13 @@
     });
   };
 
-  /** Muzzle speed from a given barrel, shifted from the factory's test barrel by the measured change per inch. */
-  root.muzzleSpeed = (load, inches) => Math.round((load.fps + (inches - load.testBarrel) * load.perInch) / 5) * 5;
+  /**
+   * Muzzle speed from a given barrel, shifted from the factory's test barrel by the measured change per inch.
+   * Pistol cartridges gain a lot over the first few inches and then almost nothing, so theirs is a curve:
+   * [[inches, share of top speed], ...] from tests that cut one barrel shorter an inch at a time.
+   */
+  root.speedAt = (load, inches) => load.curve ? load.fps * between(load.curve, inches) / between(load.curve, load.testBarrel) : load.fps + (inches - load.testBarrel) * load.perInch;
+  root.muzzleSpeed = (load, inches) => Math.round(speedAt(load, inches) / 5) * 5;
 
   /** The farthest distance, to the yard, where test(row) still holds. */
   root.farthest = function farthest(rows, test) {
