@@ -374,22 +374,26 @@
     if (hit) clash.push({ roles: [hit, 'IR laser'], text: `The IR laser and the ${hit === 'Red dot' ? hit.toLowerCase() : hit[0].toLowerCase() + hit.slice(1)} need the same stretch of rail.` });
     const past = !bolt && optics.filter(r => r !== 'Scope').findLast(r => span(r)[2] > hg.x1 + 10);
     if (past) clash.push({ roles: [past], text: `The ${past.toLowerCase()} runs past the front of the rail.` });
-    const shown = items.filter(i => !i.inside), wrap = l => join(l.map(i => ({ svg: '', box: i.box }))).box, moved = i => ({ ...i, box: [i.box[0] + i.move[0], i.box[1] + i.move[1], i.box[2] + i.move[0], i.box[3] + i.move[1]] });
-    spaceApart(items, moved);
+    const shown = items.filter(i => !i.inside), wrap = l => join(l.map(i => ({ svg: '', box: i.box }))).box;
+    spaceApart(items);
     const end = butt - (get('Recoil pad') ? PAD : 0);
     const frame = wrap(shown), apart = wrap(items.map(moved)), front2 = Math.max(muz, ...shown.filter(i => /Muzzle|Suppressor/.test(i.role)).map(i => i.box[2]), nose);
     return { items, unseen, clash, frame, apart, inches: (front2 - end) / 100, long: [end, front2] };
   };
   // Leave room for wide alternate outlines in the separated picture. Start with
   // the main silhouettes, then slide accessories past any occupied edges.
-  function spaceApart(items, moved) {
-    const left = ['Stock', 'Stock or brace', 'Recoil pad'];
-    const right = ['Suppressor adapter', 'Suppressor', 'Suppressor cover'];
-    const up = ['Scope', 'Scope level', 'Red dot', 'Holographic sight', 'Weapon light', 'Light mount', 'Backup sights', 'IR laser', 'Remote switch'];
-    const down = ['ARCA rail', 'Rail section', 'Sling mount', 'Foregrip', 'Bipod', 'IR light'];
+  const moved = i => ({ box: i.box.map((v, j) => v + i.move[j % 2]) });
+  function spaceApart(items, whole = false) {
+    const left = whole ? [] : ['Stock', 'Stock or brace', 'Recoil pad'];
+    const right = whole ? ['Threaded barrel', 'Muzzle device', 'Compensator', 'Suppressor adapter', 'Suppressor']
+      : ['Suppressor adapter', 'Suppressor', 'Suppressor cover'];
+    const up = whole ? ['Optic mount', 'Scope rings', 'Scope', 'Scope level', 'Red dot', 'Holographic sight', 'IR laser']
+      : ['Scope', 'Scope level', 'Red dot', 'Holographic sight', 'Weapon light', 'Light mount', 'Backup sights', 'IR laser', 'Remote switch'];
+    const down = whole ? ['Magazine tube', 'Magwell', 'Magazine', 'Magazine extension', 'Shell carrier', 'Forend', 'Foregrip', 'Bipod', 'IR light', 'Weapon light', 'Light mount']
+      : ['ARCA rail', 'Rail section', 'Sling mount', 'Foregrip', 'Bipod', 'IR light'];
     const order = [...left, ...right, ...up, ...down, 'Sling swivels', 'Sling'];
     const placed = items.filter(i => !order.includes(i.role)).map(i => moved(i).box);
-    const gap = 42;
+    const gap = whole && items.some(i => i.role === 'Pistol') ? 22 : 42;
     for (const role of order) for (const item of items.filter(i => i.role === role)) {
       const axis = left.includes(role) || right.includes(role) ? 0 : 1;
       const dir = left.includes(role) || up.includes(role) ? -1 : 1;
@@ -426,7 +430,7 @@
     ? join([poly([[x, -54], [x + 14, -62], [x + len - 8, -62], [x + len, -54], [x + len, 104], [x + len - 8, 112], [x + 14, 112], [x, 104]]), rect(x + 12, -48, len - 24, 26, 'm', 6), rect(x + 12, -40, len - 24, 9, 'h', 4), rect(x + 60, -62, 5, 174, 'd'), rect(x + len - 60, -62, 5, 174, 'd')])
     : turned([[x, r * .72], [x + 26, r * .72], [x + 34, r - 3], [x + 44, r], [x + len - 12, r], [x + len, r - 8]], { rings: [x + 34, x + 90, x + len - 40] });
   /** The part of a longer magazine that hangs below the one in the photo. */
-  const longer = ([x, y, lean], wide, by) => { const k = Math.tan(lean * Math.PI / 180), w = wide / 2 * .86, at = d => x + k * d, slab = (a, b, r, cls) => poly([[at(a) - r, y + a], [at(a) + r, y + a], [at(b) + r, y + b], [at(b) - r, y + b]], cls); return join([slab(-34, by, w), slab(-20, by - 26, w * .5, 'm'), slab(by - 20, by + 4, w + 6), slab(by - 14, by - 8, w, 'h')]); };
+  const longer = ([x, y, lean], wide, by) => { const k = Math.tan(lean * Math.PI / 180), w = wide / 2 * .86, at = d => x + k * d, slab = (a, b, r, cls) => poly([[at(a) - r, y + a], [at(a) + r, y + a], [at(b) + r, y + b], [at(b) - r, y + b]], cls); return join([slab(-64, by, w), slab(-52, by - 26, w * .5, 'm'), slab(by - 20, by + 4, w + 6), slab(by - 14, by - 8, w, 'h')]); };
   const drum = ([x, y], r) => ({ svg: [['b', r], ['m', r * .8], ['b', r * .62], ['h', r * .2]].map(([c, q]) => `<circle class="${c}" cx="${n(x)}" cy="${n(y + r * .55)}" r="${n(q)}"/>`).join(''), box: [x - r, y - r * .45, x + r, y + r * 1.55] });
   const shells = ([x, y]) => join([rect(x - 290, y - 60, 580, 150, 'b', 8), ...Array.from({ length: 6 }, (_, i) => join([rect(x - 270 + i * 92, y - 130, 80, 200, 'm', 8), rect(x - 270 + i * 92, y + 62, 80, 50, 'h', 4), rect(x - 256 + i * 92, y - 120, 12, 176, 'h', 5)])), rect(x - 290, y - 30, 580, 36, 'd', 4)]);
 
@@ -441,27 +445,37 @@
     if (get('Sling') && S.butt) add('Sling', webbing([S.butt[0], S.butt[1]], [S.front[0], S.front[1]], 620, /PADDED|PB/.test(sku('Sling'))), [0, 420]);
     if (pistol && get('Threaded barrel')) add('Threaded barrel', turned([[muz - 20, 26], [muz + 50, 26], [muz + 56, 22]], { rings: [muz + 8, muz + 18, muz + 28, muz + 38] }), [300 * k, 0]);
     const tube = sku('Magazine tube'); if (tube === '08200' && S.tube) add('Magazine tube', turned([[S.tube[0] - 30, 52], [S.tube[0] + 40, 52], [S.tube[0] + 48, 47], [S.tube[0] + 540, 47], [S.tube[0] + 556, 38]], { y: S.tube[1], rings: [S.tube[0] + 40, S.tube[0] + 500] }), [420, 60]);
-    const dev = sku('Muzzle device'), side = BRAKES[dev];
-    if (dev) add('Muzzle device', side ? join([turned([[muz - 34, side[1] + 5], [muz + 16, side[1] + 5], [muz + 20, side[1]], [muz + side[0], side[1]]], { rings: [muz + 18] }), ...[.3, .52, .74].map(t => rect(muz + side[0] * t, -side[1] * .55, 22, side[1] * 1.1, 'd', 8))]) : trace(DEVICES[dev] ?? dev, muz - 175, 0), [260, 0]);
-    if (get('Suppressor adapter')) add('Suppressor adapter', trace('READ-ATLAS-XL-HUB', muz - 40, 0), [420, 0]);
-    if (can) { const at = muz + (pistol ? threaded ? 6 : 0 : dev ? -140 : 0) + (get('Suppressor adapter') ? 60 : 0); add('Suppressor', can === 'OCL-POLONIUM-30' ? polonium(at) : CANS[can] ? roundCan(at, CANS[can]) : trace(can, at, 0), [600 * k, 0]); }
-    items.push({ role: main.role, sku: main.sku, name: main.part.name, move: [0, 0], ...trace(S.shape, 0, 0) }); seen.add(main.role);
-    if (get('Compensator')) add('Compensator', join([poly([[muz - 4, rail + 2], [muz + 96, rail + 2], [muz + 108, rail + 16], [muz + 108, rail + 92], [muz - 4, rail + 92]]), rect(muz + 24, rail - 1, 22, 26, 'd', 3), rect(muz + 60, rail - 1, 22, 26, 'd', 3), rect(muz + 6, rail + 40, 90, 14, 'm', 4)]), [240, 0]);
-
-    /* magazines, magwells */
-    const mag = get('Magazine')?.part; let foot = S.mag;
+    /* extensions behind the main silhouette */
+    const mag = get('Magazine')?.part, foot = S.well ?? S.mag;
+    // Draw the extension under the traced base so its upper edge follows the original contour.
     if (mag && S.mag) {
       const have = main.part.specs?.rounds ?? 0, extra = (mag.specs?.rounds ?? 0) - have, by = Math.min(520, extra * (PER[main.fit?.chamber] ?? 20));
       if (/drum/i.test(mag.name)) add('Magazine', drum(S.mag, 210), [0, 300 * k]);
-      else if (by > 24) add('Magazine', longer(pistol ? [S.mag[0], S.mag[1], -S.mag[2]] : S.mag, pistol ? S.mag[3] : WIDE[main.fit?.chamber] ?? 235, by), [0, 300 * k]);
+      else if (by > 24) add('Magazine', longer(pistol ? [S.mag[0], S.mag[1], -S.mag[2]] : S.mag, S.mag[3] ?? WIDE[main.fit?.chamber] ?? 235, by), [0, 300 * k]);
       else { seen.add('Magazine'); unseen.push({ role: 'Magazine', sku: sku('Magazine'), name: mag.name, why: by < -24 ? 'It sits higher than the one shown' : 'Looks like the one shown' }); }
     }
     const more = get('Magazine extension')?.part.fit?.adds;   // a longer base for the magazine that is already in the gun
     if (more && S.mag && !items.some(i => i.role === 'Magazine')) add('Magazine extension', longer([S.mag[0], S.mag[1], -S.mag[2]], S.mag[3], more * (PER[main.fit?.chamber] ?? 20)), [0, 300 * k]);
-    if (get('Magwell') && foot) { const w = (foot[3] ?? 118) / 2, [x, y] = foot; add('Magwell', poly([[x - w - 6, y - 62], [x + w + 8, y - 62], [x + w + 18, y - 22], [x - w - 18, y - 22]]), [0, 180 * k]); }
+
+    /* exterior details in front of the complete silhouette */
+    items.push({ role: main.role, sku: main.sku, name: main.part.name, move: [0, 0], ...trace(S.shape, 0, 0) }); seen.add(main.role);
+    const dev = sku('Muzzle device'), side = BRAKES[dev];
+    if (dev) add('Muzzle device', side ? join([turned([[muz - 34, side[1] + 5], [muz + 16, side[1] + 5], [muz + 20, side[1]], [muz + side[0], side[1]]], { rings: [muz + 18] }), ...[.3, .52, .74].map(t => rect(muz + side[0] * t, -side[1] * .55, 22, side[1] * 1.1, 'd', 8))]) : trace(DEVICES[dev] ?? dev, muz - 175, 0), [260, 0]);
+    if (get('Suppressor adapter')) add('Suppressor adapter', trace('READ-ATLAS-XL-HUB', muz - 40, 0), [420, 0]);
+    if (can) {
+      const at = muz + (pistol ? threaded ? 6 : 0 : dev ? -140 : 0) + (get('Suppressor adapter') ? 60 : 0);
+      const cover = can === 'OCL-POLONIUM-30' ? polonium(at) : CANS[can] ? roundCan(at, CANS[can]) : trace(can, at, 0);
+      // Some variants use the plain silhouette even with a threaded tip. Bridge the exposed seam.
+      const seam = cover && pistol && !get('Threaded barrel') && at > muz ? rect(muz - 6, -21, at - muz + 10, 42, 'b') : null;
+      if (cover) add('Suppressor', seam ? join([seam, cover]) : cover, [600 * k, 0]);
+    }
+
+    if (get('Compensator')) add('Compensator', join([poly([[muz - 4, rail + 2], [muz + 96, rail + 2], [muz + 108, rail + 16], [muz + 108, rail + 92], [muz - 4, rail + 92]]), rect(muz + 24, rail - 1, 22, 26, 'd', 3), rect(muz + 60, rail - 1, 22, 26, 'd', 3), rect(muz + 6, rail + 40, 90, 14, 'm', 4)]), [240, 0]);
+    if (get('Magwell') && foot) { const w = (S.well ? foot[2] : foot[3] ?? 118) / 2, [x, y] = foot; add('Magwell', poly([[x - w - 6, y - 62], [x + w + 8, y - 62], [x + w + 18, y - 22], [x - w - 18, y - 22]]), [0, 180 * k]); }
 
     /* on top */
-    let deck = rail, base = get('Optic mount');
+    let deck = rail;
+    const base = get('Optic mount');
     if (base && S.opt) { const len = /1301|1437|2814|2815/.test(sku('Optic mount')) ? 260 : 520; add('Optic mount', { svg: `<path class="b" d="${pathOf([...teeth(S.opt[0] - len / 2, S.opt[0] + len / 2, rail - 24), [S.opt[0] + len / 2, rail + 8], [S.opt[0] - len / 2, rail + 8]])}"/>`, box: [S.opt[0] - len / 2, rail - 24, S.opt[0] + len / 2, rail + 8] }, [0, -200]); deck = rail - 24; }
     const scope = sku('Scope');
     if (scope && S.opt) {   // rings sit either side of the turrets, on the rail
@@ -471,24 +485,37 @@
       add('Scope level', join([rect(mid - 283, y - 82, 26, 164, 'b', 6), rect(mid - 304, y - 104, 68, 26, 'b', 6), rect(mid - 294, y - 98, 48, 13, 'lv', 5)]), [0, -820]);
     }
     const holo = sku('Holographic sight'), dot = sku('Red dot'), up = [0, -420 * (pistol ? .6 : 1)];
-    if (dot && S.opt) { const x = S.opt[0] - (holo ? 170 : 0); add('Red dot', DOTS[dot] ? pistolDot(x, deck + (pistol ? 8 : 0), DOTS[dot]) : trace(dot, x - 130, deck), up); }
-    if (holo && S.opt) { const [key, lift] = HOLO[holo] ?? ['EOTECH-XPS2-300', 0], x = S.opt[0] + (dot ? 40 : -190); add('Holographic sight', join([lift ? rect(x + 12, deck - lift - 22, 238, lift + 44, 'b', 6) : null, trace(key, x, deck - lift)]), up); }
+    if (dot && S.opt) {
+      // Traces have different origins and some include a deep foot. Align the bottom, not the origin.
+      const x = S.opt[0] - (holo ? 170 : 0), seat = deck + (pistol ? 8 : 5);
+      if (DOTS[dot]) add('Red dot', pistolDot(x, seat, DOTS[dot]), up);
+      else if (shapeOf(dot)) {
+        const [left, , right, bottom] = boxOf(dot);
+        add('Red dot', trace(dot, x - (left + right) / 2, seat - bottom), up);
+      }
+    }
+    if (holo && S.opt) {
+      const [key, lift] = HOLO[holo] ?? ['EOTECH-XPS2-300', 0], x = S.opt[0] + (dot ? 40 : -190), y = deck + 6 - lift;
+      add('Holographic sight', join([lift ? rect(x + 12, y - 12, 238, lift + 12, 'b', 6) : null, trace(key, x, y - boxOf(key)[3])]), up);
+    }
     if (get('IR laser') && S.laser) { const l = sku('IR laser'), [x, y] = S.laser; add('IR laser', l === 'HOLO-IRIS-GR3' ? trace(l, x, y) : laserBox(x, y, l === 'HOLO-IRIS-GR4' ? { len: 450, h: 150, lamp: 44 } : l === 'EOTECH-OGL-C' ? { len: 430, h: 138, lamp: 36 } : { len: 460, h: 132, lamp: 32 }), [260, -420]); }
 
     /* on the front end */
+    // The housing and its mounting block sit behind the light in side projection.
+    if (get('Forend') && S.forend) { const [a, b, c, d] = S.forend; add('Forend', join([poly([[a - 10, b + 14], [c + 10, b + 14], [c + 24, b + 40], [c + 24, d], [c, d + 16], [a, d + 16], [a - 24, d - 10]]), ...Array.from({ length: 5 }, (_, i) => rect(a + 50 + i * (c - a - 100) / 5, (b + d) / 2, 96, 22, 'd', 11)), rect(a, b + 24, c - a, 12, 'm', 5)]), [0, 360]); }
+    if (get('Light mount') && S.lamp) add('Light mount', join([rect(S.lamp[0] - 330, S.lamp[1] - 20, 150, 44, 'b', 8), rect(S.lamp[0] - 318, S.lamp[1] - 12, 126, 10, 'm')]), [140, 300]);
     const lamp = sku('Weapon light');
     if (lamp && pistol && LAMPS[lamp]) add('Weapon light', pistolLamp(...S.rail, LAMPS[lamp], muz), [160, 200]);
     else if (lamp && /^6960[01]$/.test(lamp) && S.forend) { const [a, b, c, d] = S.forend; add('Weapon light', join([poly([[a - 20, b + 16], [c, b + 8], [c + 60, b + 30], [c + 60, d + 40], [c, d + 62], [a - 20, d + 24]]), ...Array.from({ length: 9 }, (_, i) => rect(a + 40 + i * (c - a - 90) / 9, b + 40, 18, d - b - 20, 'm', 6)), rect(c + 34, d - 34, 24, 62, 'h', 5)]), [0, 360]); }
     else if (lamp && S.lamp) add('Weapon light', LAMPS[lamp] ? pistolLamp(S.lamp[0] - LAMPS[lamp][0], S.lamp[1] - 20, LAMPS[lamp], S.lamp[0]) : lamp === 'SF-M340C' ? lightRound(...S.lamp) : trace(lamp, ...S.lamp), [260, 340]);
-    if (get('Light mount') && S.lamp) add('Light mount', join([rect(S.lamp[0] - 330, S.lamp[1] - 20, 150, 44, 'b', 8), rect(S.lamp[0] - 318, S.lamp[1] - 12, 126, 10, 'm')]), [140, 300]);
     if (get('IR light') && S.lamp) add('IR light', trace(sku('IR light'), S.lamp[0] - 60, S.lamp[1] + 96), [260, 520]);
     if (get('Foregrip') && S.under) add('Foregrip', trace(sku('Foregrip'), S.under[0] - 210, S.under[1]), [0, 420]);
     if (get('Bipod') && S.under) add('Bipod', bipod(sku('Bipod'), S.under[0] - 70, S.under[1]), [60, 560]);
     if (get('Shell carrier') && S.side) add('Shell carrier', shells(S.side), [0, 520]);
-    if (get('Forend') && S.forend) { const [a, b, c, d] = S.forend; add('Forend', join([poly([[a - 10, b + 14], [c + 10, b + 14], [c + 24, b + 40], [c + 24, d], [c, d + 16], [a, d + 16], [a - 24, d - 10]]), ...Array.from({ length: 5 }, (_, i) => rect(a + 50 + i * (c - a - 100) / 5, (b + d) / 2, 96, 22, 'd', 11)), rect(a, b + 24, c - a, 12, 'm', 5)]), [0, 360]); }
 
     for (const p of on.values()) if (!seen.has(p.role)) unseen.push({ role: p.role, sku: p.sku, name: p.part.name, why: CLOSER[p.role] ?? 'No side view of it yet' });
-    const wrap = l => join(l.map(i => ({ svg: '', box: i.box }))).box, frame = wrap(items), apart = wrap(items.map(i => ({ box: [i.box[0] + i.move[0], i.box[1] + i.move[1], i.box[2] + i.move[0], i.box[3] + i.move[1]] })));
+    if (!knife && items.length > 1) spaceApart(items, true);
+    const wrap = l => join(l.map(i => ({ svg: '', box: i.box }))).box, frame = wrap(items), apart = wrap(items.map(moved));
     const front = Math.max(wide, ...items.filter(i => /Suppressor|Compensator|Muzzle|Threaded/.test(i.role)).map(i => i.box[2]));
     return { items, unseen, clash: [], frame, apart, inches: front / 100, long: [0, front], shown: S.sku, scale: Math.min(1, Math.max(.2, wide / 3400)) };
   };
