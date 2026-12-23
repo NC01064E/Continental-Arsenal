@@ -257,6 +257,16 @@
       const down = [0, 330], G = one ? [-690, 236] : A.grip;
       if (get('Trigger')) add('Trigger', trace(TRIGGERS[sku('Trigger')] ?? 'GEIS-G2S', one ? -612 : A.trig[0], one ? 172 : A.trig[1]), [40, 690]);
       const mg = sku('Magazine'); if (mg) { const [end, style, window] = MAGS[mg] ?? [big ? 640 : 800, 'ribbed']; add('Magazine', TRACED[mg] ? trace(SHAPES[mg] ? mg : 'DHT-11907-RT', A.mag, TRACED[mg]) : magazine(A.mag, end, { half: big ? 150 : 122, bend: big ? 0 : 1, style, window }), [40, 700]); }
+      function addHandle() {
+        if (!get('Charging handle')) return;
+        const x = big ? -930 : -835;
+        add('Charging handle', join([poly([[x, -104], [x + 26, -110], [x + 120, -104], [x + 120, -72], [x + 40, -72], [x + 30, -58], [x - 16, -62], [x - 22, -84]]), rect(x + 4, -100, 100, 9, 'h')]), [-330, -330]);
+      }
+      if (up) {
+        addHandle();
+        add('Upper receiver', trace(up, 0, 0), [0, -330]);
+      }
+      // Paint the lower over the upper tabs, then the visible pins over both.
       if (low) add('Lower receiver', trace(low, one ? 0 : A.pivot[0], one ? 0 : A.pivot[1]), one ? [0, 60] : down);
       if (get('Lower parts')) {   // the small controls: pins, magazine button, selector, and a trigger guard where the lower has none
         const pin = (x, y, r) => `<circle class="h" cx="${n(x)}" cy="${n(y)}" r="${r}"/><circle class="k" cx="${n(x)}" cy="${n(y)}" r="${r}"/>`, [tx, ty] = one ? [-612, 172] : A.trig;
@@ -264,8 +274,7 @@
         add('Lower parts', { svg: bits + (open ? `<path class="b" d="M-582 326L-560 336L-440 336L-398 322L-396 334L-436 350L-566 350L-584 342z"/>` : ''), box: [-600, 60, -60, 350] }, [0, 330]);
       }
       if (get('Grip')) add('Grip', trace(sku('Grip'), ...G), [-60, 640]);
-      if (get('Charging handle')) { const x = big ? -930 : -835; add('Charging handle', join([poly([[x, -104], [x + 26, -110], [x + 120, -104], [x + 120, -72], [x + 40, -72], [x + 30, -58], [x - 16, -62], [x - 22, -84]]), rect(x + 4, -100, 100, 9, 'h')]), [-330, -330]); }
-      if (up) add('Upper receiver', trace(up, 0, 0), [0, -330]);
+      if (!up) addHandle();   // Keep the handle visible on a one-piece receiver.
       if (get('Port cover')) add('Port cover', join([rect(-385, -50, 300, 88, 'b', 8), rect(-372, -42, 118, 58, 'm', 6), rect(-216, -42, 118, 58, 'm', 6), rect(-368, -36, 110, 16, 'h', 4), rect(-212, -36, 110, 16, 'h', 4), rect(-390, 32, 310, 9, 'h', 4)]), [0, -330]);
       add('Handguard', hg.piece, [out[0], -330]);   // last, so it covers the receiver's threads and the barrel nut
     }
