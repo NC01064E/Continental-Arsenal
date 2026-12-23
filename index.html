@@ -981,7 +981,7 @@ let glow = [.9, .9, .9, .9, .9];
 'use strict';
 /* ---------- ballistics: what the chosen parts do downrange ----------
    The math is in price-wire/ballistics.js. This part turns the picks into flights, charts and plain sentences. */
-const CALIBER_COLOR = { n556: '#338ced', p357: '#338ced', p44: '#338ced', p45c: '#e76624', cm65: '#338ced', w308: '#e76624', cm6: '#00a888', prc65: '#d28e05', w243: '#e24d8b' };
+const CALIBER_COLOR = { n556: '#338ced', p357: '#338ced', p44: '#338ced', p45c: '#e76624', p9: '#338ced', p45: '#e76624', cm65: '#338ced', w308: '#e76624', cm6: '#00a888', prc65: '#d28e05', w243: '#e24d8b' };
 const LENGTH_COLOR = ['#a9cdf5', '#7ab1ee', '#4d96e6', '#2c78cc', '#2460a3'];          // longest first
 const BUILD_COLOR = { heavy: '#e8304c', long: '#1f9fd0', whisper: '#9a63f0', cold: '#17a877', follow: '#c98a12', tactical: '#e8304c', pistols: '#1f9fd0', shotguns: '#c98a12' };
 const OTHER_COLOR = ['#b4bacb', '#737c95'];
@@ -1051,7 +1051,7 @@ function plot(id, { title, sub, list, x, y, W, H = 250, names = true, at, guides
   const here = at != null && Math.min(at, x.hi), mine = list.find(s => s.on);
   return html`<figure class="plot" data-plot="${id}"><figcaption><b>${title}</b>${sub ? html`<span>${sub}</span>` : ''}</figcaption><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${title}. ${list.map(s => `${s.name}: ${[s.pts[0], s.pts[s.pts.length >> 1], s.pts.at(-1)].map(p => `${y.fmt(p[1])} at ${x.fmt(p[0])}`).join(', ')}`).join('. ')}">
     ${ticks.map(t => html`<line class="grid" x1="${L}" x2="${W - R}" y1="${Y(t)}" y2="${Y(t)}"/><text x="${L - 8}" y="${Y(t) + 4}" text-anchor="end">${y.axis(t)}</text>`)}
-    ${x.ticks.map(([v, a, b], i) => html`<text x="${X(v)}" y="${H - B + 17}" text-anchor="${i ? i === x.ticks.length - 1 && !named ? 'end' : 'middle' : 'start'}">${a}</text>${b ? html`<text class="dim" x="${X(v)}" y="${H - B + 32}" text-anchor="${i ? i === x.ticks.length - 1 && !named ? 'end' : 'middle' : 'start'}">${b}</text>` : ''}`)}
+    ${spaceOut(x.ticks, X, x.pick).map(([v, a, b]) => { const side = X(v) - L < 12 ? 'start' : W - R - X(v) < 12 && !named ? 'end' : 'middle'; return html`<text x="${X(v)}" y="${H - B + 17}" text-anchor="${side}">${a}</text>${b ? html`<text class="dim" x="${X(v)}" y="${H - B + 32}" text-anchor="${side}">${b}</text>` : ''}`; })}
     ${guides.map(g => g.x != null ? html`<line class="guide" x1="${X(g.x)}" x2="${X(g.x)}" y1="${T}" y2="${H - B}"/><text class="dim" x="${X(g.x) + 5}" y="${T - 6}">${g.label}</text>` : g.y > from && g.y < to ? html`<line class="guide" x1="${L}" x2="${W - R}" y1="${Y(g.y)}" y2="${Y(g.y)}"/>` : '')}
     <line class="cross" y1="${T}" y2="${H - B}" x1="0" x2="0" visibility="hidden"/>
     ${at == null ? '' : html`<line class="at" y1="${T}" y2="${H - B}" x1="${X(here)}" x2="${X(here)}"/>`}
@@ -1061,6 +1061,8 @@ function plot(id, { title, sub, list, x, y, W, H = 250, names = true, at, guides
     ${named ? ends.map(e => html`<text class="${e.s.on ? 'name on' : 'name'}" x="${e.x + (e.s.pick === e.s.pts.at(-1)[0] ? 14 : 8)}" y="${e.y + 4}">${e.s.name}</text>`) : ''}</svg><div class="tip" hidden></div></figure>`;
 }
 const between = (pts, x) => { const i = pts.findIndex(p => p[0] >= x); if (i <= 0) return pts[i < 0 ? pts.length - 1 : 0][1]; const [a, b] = [pts[i - 1], pts[i]]; return a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0]); };
+/** Axis labels that would print over each other are left out, never the one for your pick. */
+const spaceOut = (ticks, X, pick) => { const spots = []; for (const t of [...ticks].sort((p, q) => (q[0] === pick) - (p[0] === pick))) if (spots.every(s => Math.abs(X(s[0]) - X(t[0])) >= Math.max(s[1].length, t[1].length) * 6 + 4)) spots.push(t); return spots.sort((p, q) => p[0] - q[0]); };
 const overDistance = (max, W) => { const gap = max <= 100 ? 25 : max <= 250 ? 50 : max <= 400 ? 100 : max <= 800 ? 200 : W < 640 ? 400 : 200; return { lo: 0, hi: max, fmt: v => `${yards(v)}, ${feet(v)}`, ticks: Array.from({ length: Math.floor(max / gap) + 1 }, (_, i) => [i * gap, i ? yards(i * gap) : '0', i ? feet(i * gap) : '']) }; };
 const upTo = (rows, max, y) => rows.filter(r => r.yd <= max).map(r => [r.yd, y(r)]);
 const room = () => { const w = document.documentElement.clientWidth; return w - 2 * Math.min(56, Math.max(16, w * .04)); };
@@ -1205,7 +1207,7 @@ function partEffects(b, a, d) {
 function byLength(b, a, yd, W) {
   const all = a.lengths, lo = Math.floor(all[0]), hi = Math.ceil(all.at(-1)), gunner = isWhole(b), xs = [...new Set([...Array.from({ length: hi - lo + 1 }, (_, i) => lo + i), ...all])].sort((p, q) => p - q);
   const who = (gunner ? [a.caliber] : b.calibers).map(c => { const on = c === a.caliber, load = on ? a.load : c.loads[0], made = gunner ? all : setupOf(b, F.parts, { $caliber: c.id }).lengths, many = !gunner && b.calibers.length > 1; return { name: many ? c.name : load.name, color: many ? CALIBER_COLOR[c.id] : BUILD_COLOR[hue(b)], on, load, dots: made, pick: a.length }; });
-  const list = y => who.map(s => ({ ...s, pts: xs.map(n => [n, y(flown(b, s.load, speedAt(s.load, n)))]) })), x = { lo, hi, two: false, fmt: v => `${inch(v)} barrel`, ticks: all.map(n => [n, inch(n)]) };
+  const list = y => who.map(s => ({ ...s, pts: xs.map(n => [n, y(flown(b, s.load, speedAt(s.load, n)))]) })), x = { lo, hi, two: false, pick: a.length, fmt: v => `${inch(v)} barrel`, ticks: all.map(n => [n, inch(n)]) };
   return [a.steady && !near(b) ? plot('len-steady', { title: 'How far the bullet stays steady', sub: 'Yards, by barrel length', list: list(steadyTo), x, y: { fmt: v => yards(ten(v)), axis: whole }, W, H: 270 }) : '',
     plot('len-energy', { title: `Energy at ${feet(yd)}`, sub: 'Foot-pounds, by barrel length', list: list(r => rowAt(r, yd).ftlb), x, y: { fmt: v => `${whole(v)} ft-lb`, axis: whole }, W, H: 270 })];
 }
@@ -1369,7 +1371,7 @@ function armPage(b, tab) {
   const kin = inCat(cat), at = kin.indexOf(b), near2 = [kin[at - 1], kin[at + 1]], extras = picks.filter(p => p !== main && p.part), mag = picks.find(p => p.role === 'Magazine' && !p.off), on = !!S.want[b.id];
   const range = tab === 'range' && !knife, word = { tactical: 'rifle', pistols: 'pistol', shotguns: 'shotgun', knives: 'knife' }[cat];
   const group = (g, title, text) => {
-    const list = picks.filter(p => p.slot.group === g && !p.off && p !== mag), waiting = picks.filter(p => p.off === 'alone' && p.slot.group === g && p.slot.needs), covered = picks.filter(p => p.off === 'covered' && p.slot.group === g);
+    const list = picks.filter(p => p.slot.group === g && !p.off && p !== mag), waiting = picks.filter(p => p.off === 'alone' && p.slot.group === g && p.slot.needs?.some(n => picks.find(q => q.role === n)?.options.length !== 0)), covered = picks.filter(p => p.off === 'covered' && p.slot.group === g);
     return !list.length && !waiting.length ? '' : html`<section class="grp"><h3>${title}</h3><p>${text}</p><div class="adds">${list.map(p => slotTile(b, p, trouble.get(p.role)))}</div>
       ${waiting.length ? html`<p class="pending">These show up once you add what they go with: ${waiting.map(p => `${p.role.toLowerCase()} (${p.slot.needs.map(n => b.slots.some(s => s.role === n) ? n.toLowerCase() : `a version with a ${n.toLowerCase()}`).join(' or ')})`).join(', ')}.</p>` : ''}${covered.length ? html`<p class="pending">This version already has: ${covered.map(p => p.role.toLowerCase()).join(', ')}.</p>` : ''}</section>`;
   };

@@ -332,7 +332,7 @@
   const PER = { p9: 20, p45: 37, n556: 19, w308: 27, cm65: 27, g12: 42 };   // how much longer a magazine gets with each extra round
   const WIDE = { p9: 118, w308: 290, cm65: 290, g12: 300 };
   const CLOSER = { 'Magazine tube': 'No published length to draw it from', Sights: 'Too small to show at this size', Trigger: 'The factory trigger is shown', 'Charging handle': 'Too small to show at this size', Safety: 'Too small to show at this size', Follower: 'Inside the magazine tube', 'Shell lifter': 'Inside the receiver', 'Optic plate': 'A thin plate under the red dot', Sharpener: 'A separate tool', Trainer: 'A separate blunt copy',
-    Stock: 'The factory stock is shown', Brace: 'The factory brace is shown', Handguard: 'The factory handguard is shown', Grips: 'The factory grips are shown', 'Grip module': 'The factory grip is shown', 'Sling loops': 'Too small to show at this size', 'Sling mount': 'Too small to show at this size', 'Threaded barrel': 'Inside the slide, apart from its threads', Ammunition: UNSEEN.Ammunition };
+    Stock: 'The factory stock is shown', Brace: 'The factory brace is shown', Handguard: 'The factory handguard is shown', Grips: 'The factory grips are shown', 'Grip module': 'The factory grip is shown', 'Sling loops': 'Too small to show at this size', 'Sling mount': 'Too small to show at this size', 'Threaded barrel': 'Inside the slide, apart from its threads', 'Slide release': 'Too small to show at this size', 'Magazine extension': 'The magazine you picked already covers it', Ammunition: UNSEEN.Ammunition };
 
   const pistolDot = (x, deck, [len, h, closed]) => { const a = x - len / 2, z = x + len / 2; return closed
     ? join([poly([[a, deck], [a, deck - h + 12], [a + 10, deck - h], [z - 10, deck - h], [z, deck - h + 12], [z, deck]]), rect(a + 14, deck - h + 14, len - 28, h - 44, 'm', 5), rect(z - 14, deck - h + 14, 7, h - 34, 'h', 3), rect(a, deck - 16, len, 4, 'd')])
@@ -369,6 +369,8 @@
       else if (by > 24) add('Magazine', longer(pistol ? [S.mag[0], S.mag[1], -S.mag[2]] : S.mag, pistol ? S.mag[3] : WIDE[main.fit?.chamber] ?? 235, by), [0, 300 * k]);
       else { seen.add('Magazine'); unseen.push({ role: 'Magazine', sku: sku('Magazine'), name: mag.name, why: by < -24 ? 'It sits higher than the one shown' : 'Looks like the one shown' }); }
     }
+    const more = get('Magazine extension')?.part.fit?.adds;   // a longer base for the magazine that is already in the gun
+    if (more && S.mag && !items.some(i => i.role === 'Magazine')) add('Magazine extension', longer([S.mag[0], S.mag[1], -S.mag[2]], S.mag[3], more * (PER[main.fit?.chamber] ?? 20)), [0, 300 * k]);
     if (get('Magwell') && foot) { const w = (foot[3] ?? 118) / 2, [x, y] = foot; add('Magwell', poly([[x - w - 6, y - 62], [x + w + 8, y - 62], [x + w + 18, y - 22], [x - w - 18, y - 22]]), [0, 180 * k]); }
 
     /* on top */

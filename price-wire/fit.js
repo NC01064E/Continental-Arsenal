@@ -225,6 +225,7 @@
       for (const p of picks) if (p.part && p.fit.fits && !p.fit.fits.includes(gun.sku)) say('conflict', [p.role, gun.role], `${p.fit.why} You picked the ${gun.part.name}.`);
       const dot = by('Red dot');
       if (dot && gun.fit.noDot) say('conflict', ['Red dot', gun.role], gun.fit.noDot);
+      else if (dot && gun.fit.needsPlate) { if (!by('Optic plate')) say('extra', ['Red dot', gun.role], gun.fit.needsPlate, 'Optic plate'); }
       else if (dot && gun.fit.sight) say('extra', ['Red dot', gun.role], gun.fit.sight, null, true);
       if (by('Weapon light') && gun.fit.noRail) say('conflict', ['Weapon light', gun.role], gun.fit.noRail);
       const base = fit('Optic mount');
