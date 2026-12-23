@@ -180,7 +180,7 @@ tr.mine{background:color-mix(in srgb,var(--c) 9%,transparent)}tr.mine td:first-c
 .gun.cat-pic{--gs:#8a97bc;--gm:#343c52;--gh:#606c8e;--gw:9px}
 
 /* Galleries */
-.shot{display:grid;place-items:center;height:210px;padding:16px;background:radial-gradient(70% 75% at 50% 55%,color-mix(in srgb,var(--c) 15%,transparent),transparent 74%),#0a0c13;border-bottom:1px solid var(--line)}.shot,figure.stage.photo{isolation:isolate}.shot .x,figure.stage.photo .x{mix-blend-mode:screen;border-radius:0}.shot .x{width:100%;height:100%;max-width:300px;border:0}.vs .shot{height:140px;padding:10px}figure.stage.photo{display:grid;justify-items:center}figure.stage.photo .x{width:min(100%,560px);height:min(52vh,440px);border:0}figure.stage.photo figcaption{justify-self:stretch}.goes{display:flex;flex-wrap:wrap;gap:8px;margin:0;padding:0;list-style:none}.goes a,.goes button{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:8px 14px;border:1px solid var(--line-2);border-radius:6px;background:var(--panel);color:var(--ink);font:inherit;font-size:15px;text-decoration:none;cursor:pointer}.goes a:hover,.goes button:hover{border-color:var(--c)}.goes .no{color:var(--ink-3)}
+.shot{display:grid;place-items:center;height:210px;padding:16px;background:radial-gradient(70% 75% at 50% 55%,color-mix(in srgb,var(--c) 15%,transparent),transparent 74%),#0a0c13;border-bottom:1px solid var(--line)}.shot,figure.stage.photo{isolation:isolate}.shot .x,figure.stage.photo .x{mix-blend-mode:screen;border-radius:0;clip-path:inset(1px)}.shot .x{width:100%;height:100%;max-width:300px;border:0}.vs .shot{height:140px;padding:10px}figure.stage.photo{display:grid;justify-items:center}figure.stage.photo .x{width:min(100%,560px);height:min(52vh,440px);border:0}figure.stage.photo figcaption{justify-self:stretch}.goes{display:flex;flex-wrap:wrap;gap:8px;margin:0;padding:0;list-style:none}.goes a,.goes button{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:8px 14px;border:1px solid var(--line-2);border-radius:6px;background:var(--panel);color:var(--ink);font:inherit;font-size:15px;text-decoration:none;cursor:pointer}.goes a:hover,.goes button:hover{border-color:var(--c)}.goes .no{color:var(--ink-3)}
 .wearers{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:0 28px}.wearers li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid var(--line)}.wearers a{line-height:1.3}
 .x.dark{text-align:center}.x.dark img{display:inline-block;width:auto;max-width:100%;height:100%;filter:grayscale(1) brightness(1.1) contrast(1.4);-webkit-mask-image:linear-gradient(90deg,transparent,#000 13%,#000 87%,transparent),linear-gradient(transparent,#000 9%,#000 91%,transparent);mask-image:linear-gradient(90deg,transparent,#000 13%,#000 87%,transparent),linear-gradient(transparent,#000 9%,#000 91%,transparent);-webkit-mask-composite:source-in;mask-composite:intersect}
 .models{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:18px}
@@ -522,10 +522,18 @@ function repair(b, choices, leave = new Set(), pinned = []) {
 /* ---------- small pieces ---------- */
 const STOCK = { in: ['check', 'In stock'], out: ['out', 'Sold out'], backorder: ['wait', 'Backorder'], made: ['wait', 'Made to order'], unknown: ['ask', 'Stock not shown'] };
 const stock = s => html`<span class="st s-${s}">${icon(STOCK[s][0])}${STOCK[s][1]}</span>`;
+/** The same photo at about the size it is shown, from stores whose picture servers can shrink it. Originals can be 2,000 pixels wide and take seconds to appear. */
+function photoAt(t, size) {
+  const big = size > 400, w = big ? 1200 : 600;                                                              // twice the frame, for sharp screens
+  if (t.startsWith('https://www.primaryarms.com/')) return `${t}?resizeid=2&resizeh=${size}&resizew=${size}`;
+  if (/^https:\/\/(cdn\.shopify\.com\/|[^/]+\/cdn\/shop\/)/.test(t)) { const u = new URL(t); u.searchParams.set('width', w); return u.href; }
+  if (/^https:\/\/cdn11\.bigcommerce\.com\/.+\/images\/stencil\//.test(t)) return t.replace(/\/stencil\/[^/]+\//, `/stencil/${w}w/`);
+  if (t.startsWith('https://shootingsurplus.com/images/')) return t.replace(/([?&]w=)\d+/, `$1${big ? 1200 : 640}`);
+  return t;
+}
 function pic(sku, { size = 300, lit, tag = 'span', attrs = '' } = {}) {
   const { thumb: t = '', glow, dark } = F.parts[sku];                                             // glow lifts photos of thin, dark parts that would vanish at this size
-  const src = t.startsWith('https://www.primaryarms.com/') ? `${t}?resizeid=2&resizeh=${size}&resizew=${size}` : t;
-  return html`<${new Safe(tag)} class="x${lit ? ' lit' : ''}${/TROMIX/.test(t) ? ' wood' : dark ? ' dark' : ''}" ${glow ? new Safe(`style="--glow:${size > 300 ? Math.min(glow, 2) : glow}"`) : ''} ${new Safe(attrs)}><img src="${src}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"></${new Safe(tag)}>`;
+  return html`<${new Safe(tag)} class="x${lit ? ' lit' : ''}${/TROMIX/.test(t) ? ' wood' : dark ? ' dark' : ''}" ${glow ? new Safe(`style="--glow:${size > 300 ? Math.min(glow, 2) : glow}"`) : ''} ${new Safe(attrs)}><img src="${photoAt(t, size)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"></${new Safe(tag)}>`;
 }
 const delta = d => d == null || Math.abs(d) < .5 ? '' : html`<span class="${d > 0 ? 'up' : 'down'}">${d > 0 ? '▲' : '▼'} ${money(Math.abs(d), 0)}</span>`;
 function priceCell(sku, qty = 1) {
