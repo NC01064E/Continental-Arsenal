@@ -439,7 +439,9 @@
   /** Like assemble, for a gun or knife sold whole: its own picture, with the add-ons you pick placed on it. */
   root.assembleArm = function assembleArm(arm, picks) {
     const S = root.armSpot(arm, picks[0]?.sku), items = [], unseen = [], seen = new Set(), on = new Map(picks.filter(p => p.part && p.sku).map(p => [p.role, p]));
-    const get = r => on.get(r), sku = r => on.get(r)?.sku, main = picks[0], [wide, high, low] = S.size, muz = S.muzzle, knife = !muz, pistol = !!S.rail;
+    const get = r => on.get(r), sku = r => on.get(r)?.sku, main = picks[0], [reference] = S.size, muz = S.muzzle, knife = !muz, pistol = !!S.rail;
+    // Variants can share a trace but have different open lengths. Scale every layer together.
+    const wide = knife ? Math.round(main.part.specs.open * 100) : reference, ratio = wide / reference;
     const add = (role, piece, move, extra) => { if (!piece || !on.has(role)) return; seen.add(role); items.push({ role, sku: sku(role), name: get(role).part.name, move, ...piece, ...extra }); };
     const k = pistol ? .5 : 1, threaded = main.fit?.threaded || get('Threaded barrel'), can = sku('Suppressor'), rail = S.opt?.[1];
     if (get('Sling') && S.butt) add('Sling', webbing([S.butt[0], S.butt[1]], [S.front[0], S.front[1]], 620, /PADDED|PB/.test(sku('Sling'))), [0, 420]);
@@ -458,7 +460,7 @@
     if (more && S.mag && !items.some(i => i.role === 'Magazine')) add('Magazine extension', longer([S.mag[0], S.mag[1], -S.mag[2]], S.mag[3], more * (PER[main.fit?.chamber] ?? 20)), [0, 300 * k]);
 
     /* exterior details in front of the complete silhouette */
-    items.push({ role: main.role, sku: main.sku, name: main.part.name, move: [0, 0], ...trace(S.shape, 0, 0) }); seen.add(main.role);
+    items.push({ role: main.role, sku: main.sku, name: main.part.name, move: [0, 0], ...trace(S.shape, 0, 0, { sx: ratio, sy: ratio }) }); seen.add(main.role);
     const dev = sku('Muzzle device'), side = BRAKES[dev];
     if (dev) add('Muzzle device', side ? join([turned([[muz - 34, side[1] + 5], [muz + 16, side[1] + 5], [muz + 20, side[1]], [muz + side[0], side[1]]], { rings: [muz + 18] }), ...[.3, .52, .74].map(t => rect(muz + side[0] * t, -side[1] * .55, 22, side[1] * 1.1, 'd', 8))]) : trace(DEVICES[dev] ?? dev, muz - 175, 0), [260, 0]);
     if (get('Suppressor adapter')) add('Suppressor adapter', trace('READ-ATLAS-XL-HUB', muz - 40, 0), [420, 0]);
@@ -517,10 +519,35 @@
     if (!knife && items.length > 1) spaceApart(items, true);
     const wrap = l => join(l.map(i => ({ svg: '', box: i.box }))).box, frame = wrap(items), apart = wrap(items.map(moved));
     const front = Math.max(wide, ...items.filter(i => /Suppressor|Compensator|Muzzle|Threaded/.test(i.role)).map(i => i.box[2]));
-    return { items, unseen, clash: [], frame, apart, inches: front / 100, long: [0, front], shown: S.sku, scale: Math.min(1, Math.max(.2, wide / 3400)) };
+    return { items, unseen, clash: [], frame, apart, inches: front / 100, long: [0, front], knife, shown: S.sku, scale: Math.min(1, Math.max(.2, wide / 3400)) };
   };
+  // Use the same contour for the artwork, the openings and the last painted edge.
+  // Keep the fill rectangles inside the trace bounds so the SVG also measures correctly.
+  function knifeDef(key, [boundary, ridge, detail]) {
+    const [b, m, h] = root.ARM_SHAPES[key], [left, top, right, bottom] = boxOf(key);
+    const [heel, y] = ridge.match(/-?\d+/g).map(Number);
+    const plane = `x="${left}" y="${top}" width="${right - left}" height="${bottom - top}"`;
+    return defsOf([], `<clipPath id="cut-${key}"><path clip-rule="evenodd" d="${b}"/></clipPath>
+      <clipPath id="face-${key}"><path d="${boundary}H${right}V-200Z"/></clipPath>
+      <linearGradient id="steel-${key}" gradientUnits="userSpaceOnUse" x1="${heel}" y1="30" x2="${right}" y2="-30">
+        <stop stop-color="#34405a"/><stop offset=".22" stop-color="#697797"/><stop offset=".52" stop-color="#414d68"/><stop offset=".78" stop-color="#7988a6"/><stop offset="1" stop-color="#34415c"/>
+      </linearGradient>
+      <g id="s-${key}" class="shape">
+        <path class="b" style="stroke:none" fill-rule="evenodd" d="${b}"/>
+        <g clip-path="url(#cut-${key})">
+          <path class="m" fill-rule="evenodd" d="${m}"/><path class="h" fill-rule="evenodd" opacity=".8" d="${h}"/>
+          <g clip-path="url(#face-${key})">
+            <rect ${plane} fill="url(#steel-${key})"/>
+            <path d="${ridge}H${right}V${bottom}H${left}V${y}Z" fill="#10182d" opacity=".52"/>
+            <path d="${ridge}" fill="none" stroke="#c1cfec" stroke-opacity=".55" stroke-width="1.4"/>
+            ${detail ? `<path d="${detail}" fill="#10182d" opacity=".65"/>` : ''}
+          </g>
+        </g>
+        <path class="b" style="fill:none" stroke-linejoin="round" d="${b}"/>
+      </g>`);
+  }
   /** One complete gun's or knife's outline, added to the page the first time it is needed. */
-  root.armDef = key => root.ARM_SHAPES?.[key] ? defsOf([[key, root.ARM_SHAPES[key]]]) : '';
+  root.armDef = key => root.KNIFE_FACETS?.[key] ? knifeDef(key, root.KNIFE_FACETS[key]) : root.ARM_SHAPES?.[key] ? defsOf([[key, root.ARM_SHAPES[key]]]) : '';
   root.shapeDefs = () => defsOf(Object.entries(SHAPES), Object.entries(SHOES).map(([key, d]) => `<clipPath id="shoe-${key}"><path d="${d}"/></clipPath>`).join(''));
   const defsOf = (list, clips = '') => `<svg class="gun" style="position:absolute;width:0;height:0" aria-hidden="true"><defs>${clips}${list.map(([k, [b, m, h]]) => `<g id="s-${k}" class="shape"><path class="b" fill-rule="evenodd" d="${b}"/><path class="m" fill-rule="evenodd" d="${m}"/><path class="h" fill-rule="evenodd" d="${h}"/></g>`).join('')}</defs></svg>`;
 })(globalThis);
