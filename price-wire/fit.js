@@ -222,19 +222,23 @@
 
     // Complete guns: which version each part is made for, and what the slide or receiver accepts
     if (gun) {
-      for (const p of picks) if (p.part && p.fit.fits && !p.fit.fits.includes(gun.sku)) say('conflict', [p.role, gun.role], `${p.fit.why} You picked the ${gun.part.name}.`);
+      for (const p of picks) if (p.part && p.fit.fits && !p.fit.fits.includes(gun.sku) && !p.fit.orWith?.some(k => picks.some(q => q.sku === k))) say('conflict', [p.role, gun.role], `${p.fit.why} You picked the ${gun.part.name}.`);
       const dot = by('Red dot');
       if (dot && gun.fit.noDot) say('conflict', ['Red dot', gun.role], gun.fit.noDot);
       else if (dot && gun.fit.needsPlate) { if (!by('Optic plate')) say('extra', ['Red dot', gun.role], gun.fit.needsPlate, 'Optic plate'); }
       else if (dot && gun.fit.sight) say('extra', ['Red dot', gun.role], gun.fit.sight, null, true);
       if (by('Weapon light') && gun.fit.noRail) say('conflict', ['Weapon light', gun.role], gun.fit.noRail);
+      const plate = fit('Optic plate'), suits = list => [].concat(dot?.fit.print ?? dot?.fit.footprint).some(p => list.includes(p));   // some sights come with an adapter for a second pattern
+      if (dot && plate.holds && !suits(plate.holds)) say('conflict', ['Optic plate', 'Red dot'], 'This plate is cut for a different sight pattern. Pick the one that matches your red dot.');
+      else if (dot && !plate.holds && !by('Optic mount') && gun.fit.prints && !gun.fit.noDot && !suits(gun.fit.prints)) say('conflict', ['Red dot', gun.role], gun.fit.otherPrint ?? 'The plate it comes with is cut for a different sight pattern.', by('Optic plate') || !picks.some(p => p.role === 'Optic plate') ? null : 'Optic plate');
       const base = fit('Optic mount');
-      if (dot && base.holds && !base.holds.includes(dot.fit.print ?? dot.fit.footprint)) say('conflict', ['Optic mount', 'Red dot'], 'This mount is cut for a different sight pattern. Pick one that matches your red dot.');
+      if (dot && base.holds && !suits(base.holds)) say('conflict', ['Optic mount', 'Red dot'], 'This mount is cut for a different sight pattern. Pick one that matches your red dot.');
       if (dot?.fit.print && by('Optic mount') && !base.holds) say('extra', ['Red dot', 'Optic mount'], 'This sight bolts to a cut or a plate, not a rail. It needs a rail adapter plate to go on this mount.');
       if (dot && gun.fit.needsBase && !by('Optic mount')) say('conflict', ['Red dot'], gun.fit.needsBase, 'Optic mount');
       const thread = fit('Threaded barrel').thread ?? gun.fit.thread;
       if (thread && by('Suppressor')) say('extra', ['Suppressor'], `This barrel is threaded ${thread}. Order the suppressor's mount to match, because most come set up for something else.`, null, true);
       if (fit('Compensator').ownBarrel && by('Threaded barrel')) say('conflict', ['Compensator', 'Threaded barrel'], 'This compensator comes with its own barrel, so you only need one of the two.');
+      if (fit('Compensator').needsLight && !by('Weapon light')) say('extra', ['Compensator'], fit('Compensator').needsLight, 'Weapon light');
       if (by('Compensator') && by('Suppressor')) say('conflict', ['Compensator', 'Suppressor'], 'Both go on the end of the barrel. Pick one.');
       if (fit('Weapon light').ownForend && by('Forend')) say('conflict', ['Weapon light', 'Forend'], 'This light is built into its own forend, so it takes the place of the one you picked.');
     }
