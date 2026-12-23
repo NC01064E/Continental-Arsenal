@@ -222,7 +222,21 @@
 
     // Complete guns: which version each part is made for, and what the slide or receiver accepts
     if (gun) {
-      for (const p of picks) if (p.part && p.fit.fits && !p.fit.fits.includes(gun.sku) && !p.fit.orWith?.some(k => picks.some(q => q.sku === k))) say('conflict', [p.role, gun.role], `${p.fit.why} You picked the ${gun.part.name}.`);
+      // A holster is molded around one shape: the pistol, plus the exact light on it. dot, threaded and comp are false where the maker says there is no room.
+      const worn = fit('Holster').holster, lamp = by('Weapon light');
+      if (worn) {
+        if (lamp && !worn.lights) say('conflict', ['Holster', 'Weapon light'], 'This holster is molded for the pistol without a light. Pick one made for your light, or take the light off.', null, false, worn.source);
+        else if (lamp && worn.maybe?.includes(lamp.sku)) say('extra', ['Holster', 'Weapon light'], `The maker names the ${worn.lamp}. Ask if it takes the ${lamp.part.name}.`, null, false, worn.source);
+        else if (lamp && !worn.lights.includes(lamp.sku)) say('conflict', ['Holster', 'Weapon light'], `This holster is molded for the ${worn.lamp}, not the light you picked.`, null, false, worn.source);
+        else if (!lamp && worn.lights) say('extra', ['Holster', gun.role], `This holster is made for the pistol with the ${worn.lamp} on it. Without that light it won't hold the pistol the way it should.`, worn.lights.length ? 'Weapon light' : null, false, worn.source);
+        if (worn.dot === false && by('Red dot')) say('conflict', ['Holster', 'Red dot'], 'This holster isn\'t cut for a red dot.', null, false, worn.source);
+        if (worn.dot === 'ask' && by('Red dot')) say('extra', ['Holster', 'Red dot'], 'The maker doesn\'t say if a red dot clears this holster. Ask first.', null, false, worn.source);
+        if (worn.threaded === false && (gun.fit.threaded || by('Threaded barrel'))) say('conflict', ['Holster', by('Threaded barrel') ? 'Threaded barrel' : gun.role], 'This holster is closed at the end, so a threaded barrel won\'t fit.', null, false, worn.source);
+        if (worn.threaded === undefined && (gun.fit.threaded || by('Threaded barrel'))) say('extra', ['Holster', by('Threaded barrel') ? 'Threaded barrel' : gun.role], 'The maker doesn\'t say if a threaded barrel fits. Ask first.', null, true, worn.source);
+        if (by('Compensator') && !worn.comp) say('extra', ['Holster', 'Compensator'], 'A compensator makes the pistol longer and often wider. Ask the holster maker if it fits.', null, true, worn.source);
+        if (by('Suppressor')) say('extra', ['Holster', 'Suppressor'], 'The pistol goes in this holster without the suppressor.', null, true, worn.source);
+      }
+      for (const p of picks) if (p !== gun && p.part && p.fit.fits && !p.fit.fits.includes(gun.sku) && !p.fit.orWith?.some(k => picks.some(q => q.sku === k))) say('conflict', [p.role, gun.role], `${p.fit.why} You picked the ${gun.part.name}.`);
       const dot = by('Red dot');
       if (dot && gun.fit.noDot) say('conflict', ['Red dot', gun.role], gun.fit.noDot);
       else if (dot && gun.fit.needsPlate) { if (!by('Optic plate')) say('extra', ['Red dot', gun.role], gun.fit.needsPlate, 'Optic plate'); }

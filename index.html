@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="dark">
 <title>Continental Arsenal: Parts Ledger</title>
-<meta name="description" content="Custom rifles, tactical rifles, pistols, shotguns and knives, with live prices, options, fit checks and ballistic charts.">
+<meta name="description" content="Custom rifles, tactical rifles, pistols, shotguns, knives, swords, holsters and gear, with live prices, options, fit checks and ballistic charts.">
 <meta property="og:title" content="Continental Arsenal">
-<meta property="og:description" content="Custom rifles, tactical rifles, pistols, shotguns and knives, with live prices, options, fit checks and ballistic charts.">
+<meta property="og:description" content="Custom rifles, tactical rifles, pistols, shotguns, knives, swords, holsters and gear, with live prices, options, fit checks and ballistic charts.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%2307080c' stroke='%23e3b341' stroke-width='3'/%3E%3Cpath d='M20.500 11.500a6.500 6.500 0 1 0 0 9' fill='none' stroke='%23e3b341' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -34,7 +34,7 @@
   --pad:clamp(16px,4vw,56px);--r:6px;
 }
 [data-c=heavy]{--c:#ff2a4d;--mark:#e8304c}[data-c=long]{--c:#2cc8ff;--mark:#1f9fd0}[data-c=whisper]{--c:#a56bff;--mark:#9a63f0}[data-c=cold]{--c:#2dffb5;--mark:#17a877}[data-c=follow]{--c:#ff9a1f;--mark:#c98a12}
-[data-c=custom]{--c:#e3b34c;--mark:#c9962c}[data-c=tactical]{--c:#ff2a4d;--mark:#e8304c}[data-c=pistols]{--c:#2cc8ff;--mark:#1f9fd0}[data-c=shotguns]{--c:#ff9a1f;--mark:#c98a12}[data-c=knives]{--c:#a56bff;--mark:#9a63f0}
+[data-c=custom]{--c:#e3b34c;--mark:#c9962c}[data-c=tactical]{--c:#ff2a4d;--mark:#e8304c}[data-c=pistols]{--c:#2cc8ff;--mark:#1f9fd0}[data-c=shotguns]{--c:#ff9a1f;--mark:#c98a12}[data-c=knives]{--c:#a56bff;--mark:#9a63f0}[data-c=swords]{--c:#d3deef;--mark:#8d9db8}[data-c=holsters]{--c:#2dffb5;--mark:#17a877}[data-c=gear]{--c:#ff74c8;--mark:#d9559f}
 *{box-sizing:border-box}html{scroll-behavior:smooth;scrollbar-color:var(--line-2) var(--night)}
 body{margin:0;background:var(--night);color:var(--ink);font:400 16px/1.5 var(--ui);-webkit-font-smoothing:antialiased;min-height:100vh}
 h1,h2,h3,p,ul,ol,dl,dd,figure{margin:0;padding:0}ul,ol{list-style:none}
@@ -126,7 +126,7 @@ a{color:inherit;text-decoration-color:var(--line-2);text-underline-offset:3px}a:
 .pick.fixed{border-color:transparent;background:none;padding-left:0;cursor:pointer}.pick.fixed:hover{text-decoration:underline;text-underline-offset:3px}
 .price{text-align:right;font-size:20px;line-height:1.15}.price small{display:block;font:400 13px var(--ui);color:var(--ink-3);letter-spacing:0}
 .stock{font-size:14px;line-height:1.3;color:var(--ink-2)}.stock a{text-decoration:none}.stock a:hover{text-decoration:underline}.stock .st{display:flex;gap:5px;align-items:center;color:var(--ink)}
-.s-in .icon{color:var(--ok)}.s-out .icon{color:var(--ink-3)}.s-backorder .icon,.s-unknown .icon{color:var(--warn)}
+.s-in .icon{color:var(--ok)}.s-out .icon{color:var(--ink-3)}.s-backorder .icon,.s-made .icon,.s-unknown .icon{color:var(--warn)}
 .coin{width:40px;height:40px;border-radius:50%;border:2px dashed var(--line-2);display:grid;place-items:center;color:var(--ink-3);transition:.2s}.coin:hover{border-color:var(--gold);color:var(--gold)}
 .coin[aria-pressed=true]{border:0;background:radial-gradient(circle at 32% 28%,#ffe9ae,#e3b34c 42%,#8a5f17 100%);color:#4a3208;box-shadow:0 0 0 2px #6e4c12 inset,0 3px 12px rgb(227 179 76/.35)}
 .coin.toss{animation:toss .8s cubic-bezier(.3,.7,.3,1)}@keyframes toss{40%{transform:translateY(-46px) rotateX(720deg)}100%{transform:rotateX(1440deg)}}
@@ -171,7 +171,7 @@ tr.mine{background:color-mix(in srgb,var(--c) 9%,transparent)}tr.mine td:first-c
 .mini{display:grid;gap:12px}.mini .plot figcaption{display:none}.side .mini h3+*{margin-top:0}.opt .meta .range{color:var(--ink)}
 
 /* The five categories: tabbed cards on every page */
-#cats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;padding:16px var(--pad) 0;border-bottom:1px solid var(--line-2);background:#090b11}
+#cats{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:10px;padding:16px var(--pad) 0;border-bottom:1px solid var(--line-2);background:#090b11}
 .cat{position:relative;display:grid;grid-template-columns:minmax(0,1fr);gap:1px;margin-bottom:-1px;padding:10px 16px 12px;border:1px solid var(--line);border-bottom-color:var(--line-2);border-radius:10px 10px 0 0;background:var(--panel);text-decoration:none;overflow:hidden;transition:border-color .25s,background .25s}
 .cat svg{height:58px;margin-bottom:6px;opacity:.75;transition:opacity .25s}.cat b{font:600 21px/1.15 var(--cond);letter-spacing:.01em;color:var(--ink)}.cat span{font-size:14px;line-height:1.35;color:var(--ink-3)}
 .cat:hover{border-color:var(--c);background:var(--panel-2)}.cat:hover svg{opacity:1}
@@ -180,6 +180,9 @@ tr.mine{background:color-mix(in srgb,var(--c) 9%,transparent)}tr.mine td:first-c
 .gun.cat-pic{--gs:#8a97bc;--gm:#343c52;--gh:#606c8e;--gw:9px}
 
 /* Galleries */
+.shot{display:grid;place-items:center;height:210px;padding:16px;background:radial-gradient(70% 75% at 50% 55%,color-mix(in srgb,var(--c) 15%,transparent),transparent 74%),#0a0c13;border-bottom:1px solid var(--line)}.shot,figure.stage.photo{isolation:isolate}.shot .x,figure.stage.photo .x{mix-blend-mode:screen;border-radius:0}.shot .x{width:100%;height:100%;max-width:300px;border:0}.vs .shot{height:140px;padding:10px}figure.stage.photo{display:grid;justify-items:center}figure.stage.photo .x{width:min(100%,560px);height:min(52vh,440px);border:0}figure.stage.photo figcaption{justify-self:stretch}.goes{display:flex;flex-wrap:wrap;gap:8px;margin:0;padding:0;list-style:none}.goes a,.goes button{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:8px 14px;border:1px solid var(--line-2);border-radius:6px;background:var(--panel);color:var(--ink);font:inherit;font-size:15px;text-decoration:none;cursor:pointer}.goes a:hover,.goes button:hover{border-color:var(--c)}.goes .no{color:var(--ink-3)}
+.wearers{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:0 28px}.wearers li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid var(--line)}.wearers a{line-height:1.3}
+.x.dark{text-align:center}.x.dark img{display:inline-block;width:auto;max-width:100%;height:100%;filter:grayscale(1) brightness(1.1) contrast(1.4);-webkit-mask-image:linear-gradient(90deg,transparent,#000 13%,#000 87%,transparent),linear-gradient(transparent,#000 9%,#000 91%,transparent);mask-image:linear-gradient(90deg,transparent,#000 13%,#000 87%,transparent),linear-gradient(transparent,#000 9%,#000 91%,transparent);-webkit-mask-composite:source-in;mask-composite:intersect}
 .models{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:18px}
 .model{position:relative;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:10px;background:var(--panel);overflow:hidden;transition:border-color .25s,box-shadow .25s}
 .model:hover,.model:focus-within{border-color:var(--c);box-shadow:0 0 26px color-mix(in srgb,var(--c) 22%,transparent)}
@@ -278,7 +281,7 @@ footer{padding:34px var(--pad) 60px;border-top:1px solid var(--line);color:var(-
 /* The finished build, drawn from its parts. Shapes are shared through <use>, so states are set with inherited variables. */
 .gun{display:block;width:100%;height:auto;overflow:visible}
 .shape .b{fill:var(--gb,#1b1f2c);stroke:var(--gs,#7380a3);stroke-width:var(--gw,2.4);stroke-dasharray:var(--gd,none)}.shape .st{fill:var(--gb,#3a4152);stroke:var(--gs,#9aa5c2)}
-.shape .m{fill:var(--gm,#2d3447)}.shape .h{fill:var(--gh,#515c7a)}.shape .d{fill:var(--gk,#090b11)}.shape .k{fill:none;stroke:var(--gk,#0b0d14);stroke-width:3}
+.sword .hair{fill:none;stroke:#1a2233;stroke-width:2.4;opacity:.75}.sword .shine{fill:none;stroke:#fff;stroke-width:2.4;opacity:.4}.shape .m{fill:var(--gm,#2d3447)}.shape .h{fill:var(--gh,#515c7a)}.shape .d{fill:var(--gk,#090b11)}.shape .k{fill:none;stroke:var(--gk,#0b0d14);stroke-width:3}
 .shape .e{fill:none;stroke:#55607d;stroke-width:3}.shape .w{fill:none;stroke:#0f121b;stroke-width:5}.shape .c{fill:none;stroke:var(--gs,#8290b3);stroke-width:7}.shape .cb{fill:none;stroke:#3a425a;stroke-width:14}.shape .sw{fill:none;stroke:var(--gs,#7a86a5);stroke-width:9}.shape .lv{fill:#b9ff6a}
 .shape .sl{fill:none;stroke:#1f2433;stroke-width:62}.shape .sl2{fill:none;stroke:var(--gs,#39415a);stroke-width:3;stroke-dasharray:10 8}.shape .pad{stroke:#181c29;stroke-width:104}
 .shape .p{transition:transform .7s cubic-bezier(.22,.8,.3,1),opacity .4s}.shape .got{--gs:var(--c);--gh:color-mix(in srgb,var(--c) 38%,#515c7a)}.shape .hot{--gs:#fff;--gb:#2c3348;--gm:#414b66;--gh:#8290b3}
@@ -309,6 +312,7 @@ table.sorts{--cell:98px}.fold td>a{margin-top:-8px}.sorts thead{display:block;bo
   .stock a,.back a,.dealnote button,.fitlist a,td a,td button,.namecell button,.legend a,.legend button,.buy p button,.card,.mini>a{padding-block:8px}.stock a,td a,.legend a,.mini>a{display:inline-block}.legend{gap:0 20px}
   .ticker ul{padding-block:2px}.ticker button{padding-block:10px}input[type=range]{height:40px}details summary{padding-block:9px}
 }
+@media(max-width:1180px){#cats{grid-template-columns:repeat(4,minmax(0,1fr));padding-bottom:12px;gap:8px}.cat{margin-bottom:0;border-radius:8px;border-bottom-color:var(--line)}}
 @media(max-width:1000px){.cat{padding:8px 12px 10px}.cat svg{height:44px}.cat b{font-size:18px}.mag{grid-template-columns:64px minmax(0,1fr) auto}.mag .chips3{grid-column:1/-1;grid-row:2}}
 @media(max-width:1000px){.trio,.duo,.dials{grid-template-columns:minmax(0,1fr)}.readout{grid-template-columns:repeat(auto-fit,minmax(118px,1fr))}.effect{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:900px){.duo{grid-template-columns:minmax(0,1fr)}.band{grid-template-columns:1fr}.two,.notes article{grid-template-columns:minmax(0,1fr)}}
@@ -319,7 +323,7 @@ table.sorts{--cell:98px}.fold td>a{margin-top:-8px}.sorts thead{display:block;bo
   .nav{position:fixed;inset:auto 0 0;z-index:40;background:rgb(10 12 18/.97);border-top:1px solid var(--line-2);gap:0;padding-bottom:env(safe-area-inset-bottom)}.nav a{flex:1;display:grid;justify-items:center;gap:2px;font-size:13px;padding:8px 2px 9px}.nav a svg{display:block;width:21px;height:21px}.nav a[aria-current]{box-shadow:inset 0 2px var(--gold)}
   .top{backdrop-filter:none;background:var(--night)}.pickrow{grid-template-columns:minmax(0,1fr)}.proof-top,.proofs article{grid-template-columns:minmax(0,1fr)}.says li{grid-template-columns:minmax(0,1fr);gap:0}.tabs a{flex:1 1 auto;text-align:center;padding-inline:8px}.atbar{top:54px;grid-template-columns:minmax(0,1fr);gap:0}.readout{grid-template-columns:1fr 1fr}.readout dd b{font-size:32px}.comparebar .seg{flex:1 1 100%}.comparebar .seg button{padding-inline:6px}
   .hero{min-height:660px}
-  #cats{gap:5px;padding:10px 10px 0}.cat{padding:7px 4px 8px;border-radius:8px 8px 0 0;text-align:center;align-content:start}.cat svg{height:30px;margin-bottom:4px}.cat b{font-size:15px;line-height:1.1}.cat span{display:none}.cat span.live{display:block;font-size:12px;line-height:1.2;margin-top:2px}
+  #cats{gap:5px;padding:10px 10px 0}.cat{padding:7px 4px 8px;text-align:center;align-content:start}.cat svg{height:30px;margin-bottom:4px}.cat b{font-size:15px;line-height:1.1}.cat span{display:none}.cat span.live{display:block;font-size:12px;line-height:1.2;margin-top:2px}
   .deals{grid-template-columns:minmax(0,1fr);gap:10px}.deal{grid-template-columns:auto minmax(0,1fr) auto;gap:2px 14px;align-items:center;padding:12px 14px}.deal .rank{grid-column:1/-1}.deal .num{font-size:28px}.deal .st{margin:0}.mag{grid-template-columns:52px minmax(0,1fr) auto;gap:8px 12px}.mag .x{width:52px;height:48px}.mag>.btn{justify-self:start}.magset{grid-template-columns:minmax(0,1fr)}
   .slot{grid-template-columns:52px minmax(0,1fr) 42px;gap:8px 12px}.slot .x{width:52px;height:46px}.slot .price{grid-column:2;text-align:left;display:flex;gap:10px;align-items:baseline}.slot .stock{grid-column:2/-1;display:flex;flex-wrap:wrap;gap:0 14px;align-items:center}.slot .stock br{display:none}.slot .coin{grid-column:3;grid-row:1}.slot .price small{display:inline}
   #pop{inset:auto 0 0!important;width:100vw;max-height:76vh;border-radius:14px 14px 0 0;padding-bottom:max(12px,env(safe-area-inset-bottom))}#pop::backdrop{background:rgb(3 4 7/.7)}
@@ -351,7 +355,7 @@ table.sorts{--cell:98px}.fold td>a{margin-top:-8px}.sorts thead{display:block;bo
   </div>
 </section>
 <main id="view" tabindex="-1"></main>
-<footer><p>Rules for guns, magazines, suppressors, short barrels, braces, night vision and knives differ by state. Check yours before you buy. Prices are what each store's page showed at the last check, before tax and shipping.</p>
+<footer><p>Rules for guns, magazines, suppressors, short barrels, braces, night vision, body armor, knives and swords differ by state. Check yours before you buy. Prices are what each store's page showed at the last check, before tax and shipping.</p>
 <div class="row"><button class="btn sm" data-act="export">Export</button><button class="btn sm" data-act="import">Import</button><input type="file" id="file" accept="application/json,.json" hidden></div></footer>
 <div id="pop" popover tabindex="-1"></div>
 <dialog class="dr" id="drawer" aria-labelledby="dr-title"></dialog>
@@ -420,9 +424,12 @@ const WEB = location.protocol.startsWith('http');   // the published copy, as op
 const TIER = { mine: 'Original pick', start: 'Starting pick', standard: 'Standard', upgrade: 'Upgrade', fit: 'Right fit', old: 'Old list', tune: 'For tuning' };
 const GROUP = { core: ['Core parts', 'Everything the build can\'t run without. Each dropdown switches one part.'], optic: ['Optics', 'Leave any of these at None if you already have one.'], addon: ['Add-ons', 'Each one is separate. Add it, swap it or set it to None without touching the rest.'] };
 const slug = b => SLUG[b.id] ?? b.id;
-/* Five categories. A build is assembled from parts; everything else is a complete gun or knife with its own options. */
-const CATS = [['custom', 'Custom rifles'], ['tactical', 'Tactical rifles'], ['pistols', 'Pistols'], ['shotguns', 'Shotguns'], ['knives', 'Knives']];
-const CAT_OF = { rifle: 'tactical', pistol: 'pistols', shotgun: 'shotguns', knife: 'knives' };
+/* A build is assembled from parts. Everything else is a complete thing with its own options: a gun, a knife, a sword, a holster or a piece of gear. */
+const CATS = [['custom', 'Custom rifles'], ['tactical', 'Tactical rifles'], ['pistols', 'Pistols'], ['shotguns', 'Shotguns'], ['knives', 'Knives'], ['swords', 'Swords'], ['holsters', 'Holsters'], ['gear', 'Gear']];
+const CAT_OF = { rifle: 'tactical', pistol: 'pistols', shotgun: 'shotguns', knife: 'knives', sword: 'swords', holster: 'holsters', gear: 'gear' };
+const WORD = { tactical: 'rifle', pistols: 'pistol', shotguns: 'shotgun', knives: 'knife', swords: 'sword', holsters: 'holster', gear: 'item' };
+/** Categories with no caliber, so no ballistics page and no fit check of their own. */
+const PLAIN = new Set(['knives', 'swords', 'holsters', 'gear']);
 const catOf = b => CAT_OF[b.kind] ?? 'custom', hue = b => SLUG[b.id] ?? catOf(b), catName = c => CATS.find(x => x[0] === c)[1];
 const everyone = () => [...F.builds, ...(F.arms ?? [])], inCat = c => c === 'custom' ? F.builds : (F.arms ?? []).filter(b => catOf(b) === c), buildOf = id => everyone().find(b => b.id === id);
 /** Every part number a category uses, worked out once for each new set of prices. */
@@ -446,7 +453,7 @@ const startOf = sku => { const p = F.parts[sku]; return p.baseline?.price ? { pr
 const sameNow = sku => { const p = F.parts[sku]; return p.baseline?.price ? p.best?.price : p.same?.now; };
 const since = sku => { const s = startOf(sku), now = sameNow(sku); return s && now ? now - s.price : null; };
 /** The three cheapest stores for this exact part. One you can order from always comes before one that is sold out. */
-const bestThree = (sku, n = 3) => { const seen = new Set(), can = o => o.stock === 'in' || o.stock === 'backorder' ? 0 : 1; return F.parts[sku].offers.filter(o => !o.alternative && o.price > 0).sort((x, y) => can(x) - can(y) || x.price - y.price || (y.stock === 'in') - (x.stock === 'in')).filter(o => !seen.has(o.vendor) && seen.add(o.vendor)).slice(0, n); };
+const bestThree = (sku, n = 3) => { const seen = new Set(), can = o => canOrder(o) ? 0 : 1; return F.parts[sku].offers.filter(o => !o.alternative && o.price > 0).sort((x, y) => can(x) - can(y) || x.price - y.price || (y.stock === 'in') - (x.stock === 'in')).filter(o => !seen.has(o.vendor) && seen.add(o.vendor)).slice(0, n); };
 const limitOf = sku => S.limits[sku] ?? F.parts[sku].ceiling ?? null;
 const titleOf = b => { if (isWhole(b)) return b.title; const a = aim(b), stock = a.picks.some(p => p.role === 'Stock or brace' && p.part?.category === 'Stock'); return b.title.replace(/^[\d.]+"/, () => inch(a.length)).replace(/pistol$/, stock ? (a.length < 16 ? 'short-barreled rifle' : 'rifle') : 'pistol'); };   // names the barrel you picked
 const fits = picks => checkFit(picks, F.pairs);
@@ -513,12 +520,12 @@ function repair(b, choices, leave = new Set(), pinned = []) {
 }
 
 /* ---------- small pieces ---------- */
-const STOCK = { in: ['check', 'In stock'], out: ['out', 'Sold out'], backorder: ['wait', 'Backorder'], unknown: ['ask', 'Stock not shown'] };
+const STOCK = { in: ['check', 'In stock'], out: ['out', 'Sold out'], backorder: ['wait', 'Backorder'], made: ['wait', 'Made to order'], unknown: ['ask', 'Stock not shown'] };
 const stock = s => html`<span class="st s-${s}">${icon(STOCK[s][0])}${STOCK[s][1]}</span>`;
 function pic(sku, { size = 300, lit, tag = 'span', attrs = '' } = {}) {
-  const { thumb: t = '', glow } = F.parts[sku];                                             // glow lifts photos of thin, dark parts that would vanish at this size
+  const { thumb: t = '', glow, dark } = F.parts[sku];                                             // glow lifts photos of thin, dark parts that would vanish at this size
   const src = t.startsWith('https://www.primaryarms.com/') ? `${t}?resizeid=2&resizeh=${size}&resizew=${size}` : t;
-  return html`<${new Safe(tag)} class="x${lit ? ' lit' : ''}${/TROMIX/.test(t) ? ' wood' : ''}" ${glow ? new Safe(`style="--glow:${size > 300 ? Math.min(glow, 2) : glow}"`) : ''} ${new Safe(attrs)}><img src="${src}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"></${new Safe(tag)}>`;
+  return html`<${new Safe(tag)} class="x${lit ? ' lit' : ''}${/TROMIX/.test(t) ? ' wood' : dark ? ' dark' : ''}" ${glow ? new Safe(`style="--glow:${size > 300 ? Math.min(glow, 2) : glow}"`) : ''} ${new Safe(attrs)}><img src="${src}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"></${new Safe(tag)}>`;
 }
 const delta = d => d == null || Math.abs(d) < .5 ? '' : html`<span class="${d > 0 ? 'up' : 'down'}">${d > 0 ? '▲' : '▼'} ${money(Math.abs(d), 0)}</span>`;
 function priceCell(sku, qty = 1) {
@@ -530,7 +537,7 @@ function stockCell(sku) {
   const p = priceOf(sku);
   return html`<div class="stock">${stock(p.stock)}${p.vendor ? html`<a href="${link(p.url)}" target="_blank" rel="noopener noreferrer">${p.vendor}</a>` : 'No live listing'}</div>`;
 }
-const PAPER = { nfa: 'Check state law', ffl: 'Ships to a dealer', knife: 'Check knife laws' };
+const PAPER = { nfa: 'Check state law', ffl: 'Ships to a dealer', knife: 'Check knife laws', sword: 'Check sword laws', armor: 'Check armor laws', export: 'Not for export' };
 const paper = sku => F.parts[sku].paperwork ? html`<span class="tag paper">${PAPER[F.parts[sku].paperwork]}</span>` : '';
 function coin(b, sku, role) {
   const on = !!S.owned[keyOf(b, sku)];
@@ -694,22 +701,29 @@ function placePicker() {
   pop.style.top = `${below >= h || below > r.top ? Math.min(r.bottom + 6, innerHeight - h - 12) : Math.max(12, r.top - h - 6)}px`;
 }
 /* Magazines come in many brands, materials and sizes, so their list gets three filters. */
-const SIFT = [['brand', 'Brand', 'All brands'], ['material', 'Material', 'All materials'], ['rounds', 'Size', 'All sizes']];
+const hands = p => p.specs.hand === 'either' ? ['Right', 'Left'] : [p.specs.hand === 'left' ? 'Left' : 'Right'], lampsFor = p => p.fit?.holster?.lights ? p.fit.holster.lamps : ['No light'];
+/** Long lists get three filters: a key, its label, what \"no filter\" is called, and how to read it off a part. */
+const SIFTS = {
+  Magazine: [['brand', 'Brand', 'All brands', p => [p.specs.brand]], ['material', 'Material', 'All materials', p => [p.specs.material]], ['rounds', 'Size', 'All sizes', p => [p.specs.rounds]]],
+  Holster: [['carry', 'How you wear it', 'Any way', p => [CARRY[p.specs.carry]]], ['lamp', 'Light', 'Any light', lampsFor], ['hand', 'Hand', 'Either hand', hands]],
+  Version: [['gun', 'Pistol', 'All pistols', (p, sku) => gunsFor(sku).map(b => b.codename)], ['lamp', 'Light', 'Any light', lampsFor], ['hand', 'Hand', 'Either hand', hands]]
+};
 const sized = n => `${n} ${n === 1 ? 'round' : 'rounds'}`, makeup = part => [part.specs.brand, part.specs.material?.toLowerCase(), sized(part.specs.rounds)].filter(Boolean).join(', ');
 /** What tells one version from another at a glance. */
-const gist = part => part.category === 'Magazine' ? makeup(part) : !['Pistol', 'Shotgun', 'Rifle', 'Knife'].includes(part.category) ? '' : (s => [s.barrel && `${inch(s.barrel)} barrel`, s.rounds && sized(s.rounds), s.length && `${inch(s.length)} long`, s.blade && `${inch(s.blade)} blade`, s.open && `${inch(s.open)} long`, s.steel].filter(Boolean).join(', '))(part.specs);
+const gist = part => part.category === 'Magazine' ? makeup(part) : ['Holster', 'Gear'].includes(part.category) || part.fit?.holster ? specLines(part.specs).join(' · ') : !['Pistol', 'Shotgun', 'Rifle', 'Knife', 'Sword'].includes(part.category) ? '' : (s => [s.barrel && `${inch(s.barrel)} barrel`, s.rounds && sized(s.rounds), s.length && `${inch(s.length)} long`, s.blade && `${inch(s.blade)} blade`, s.open && `${inch(s.open)} long`, s.steel].filter(Boolean).join(', '))(part.specs);
+const siftFor = (b, role) => role === 'Holster' ? SIFTS[b.kind === 'holster' ? 'Version' : 'Holster'] : SIFTS[role];
 const LIMITS = 'https://giffords.org/lawcenter/gun-laws/policy-areas/hardware-ammunition/large-capacity-magazines/';
-function sifter(role, options) {
-  if (role !== 'Magazine') return '';
-  const all = k => [...new Set(options.map(o => F.parts[o].specs[k]))].sort((x, y) => k === 'rounds' ? parseInt(x) - parseInt(y) : x.localeCompare(y));
-  return html`<div class="sift"><div>${SIFT.map(([k, t, any]) => html`<label>${t}<select data-sift="${k}"><option value="">${any}</option>${all(k).map(v => html`<option value="${v}">${k === 'rounds' ? sized(v) : v}</option>`)}</select></label>`)}</div>
-    <p>Fourteen states and Washington, D.C. limit magazine size, most to 10 rounds. <a class="cite" href="${LIMITS}" target="_blank" rel="noopener noreferrer">See the list</a></p></div>
-    <div class="none-left" hidden><p class="soft">No magazine here matches all three.</p><button class="btn sm" data-act="unsift">Show them all</button></div>`;
+function sifter(b, role, options) {
+  const how = siftFor(b, role); if (!how || (options.length < 6 && role !== 'Magazine')) return '';
+  const all = k => [...new Set(options.flatMap(o => how.find(x => x[0] === k)[3](F.parts[o], o)))].filter(x => x != null).sort((x, y) => k === 'rounds' ? parseInt(x) - parseInt(y) : (y === 'No light') - (x === 'No light') || x.localeCompare(y));
+  return html`<div class="sift"><div>${how.map(([k, t, any]) => html`<label>${t}<select data-sift="${k}"><option value="">${any}</option>${all(k).map(v => html`<option value="${v}">${k === 'rounds' ? sized(v) : v}</option>`)}</select></label>`)}</div>
+    ${role === 'Magazine' ? html`<p>Fourteen states and Washington, D.C. limit magazine size, most to 10 rounds. <a class="cite" href="${LIMITS}" target="_blank" rel="noopener noreferrer">See the list</a></p>` : ''}</div>
+    <div class="none-left" hidden><p class="soft">No ${role.toLowerCase()} here matches all three.</p><button class="btn sm" data-act="unsift">Show them all</button></div>`;
 }
 /** Hides what doesn't match, and greys out filter choices that would leave nothing. */
 function sift() {
-  const pop = $('#pop'), picks = $$('[data-sift]', pop), want = Object.fromEntries(picks.map(s => [s.dataset.sift, s.value]));
-  const suitsAll = (sku, w) => !sku || Object.entries(w).every(([k, v]) => !v || String(F.parts[sku].specs[k]) === v), opts = $$('.opt', pop);
+  const pop = $('#pop'), picks = $$('[data-sift]', pop), want = Object.fromEntries(picks.map(s => [s.dataset.sift, s.value])), read = Object.fromEntries((siftFor(popFor.b, popFor.role) ?? []).map(x => [x[0], x[3]]));
+  const suitsAll = (sku, w) => !sku || Object.entries(w).every(([k, v]) => !v || read[k](F.parts[sku], sku).some(x => String(x) === v)), opts = $$('.opt', pop);
   for (const o of opts) o.hidden = !suitsAll(o.dataset.sku, want);
   for (const s of picks) for (const o of [...s.options].slice(1)) o.disabled = !opts.some(x => suitsAll(x.dataset.sku, { ...want, [s.dataset.sift]: o.value }));
   $('.none-left', pop).hidden = opts.some(o => !o.hidden); placePicker();
@@ -718,9 +732,12 @@ $('#pop').addEventListener('change', e => { if (e.target.dataset.sift) sift(); }
 function openPicker(btn) {
   const pop = $('#pop'), b = buildOf(btn.dataset.b), role = btn.dataset.role, c = S.picks[b.id] ?? {};
   const picks = picksFor(b), p = picks.find(x => x.role === role), now = sums(picks, b).total, had = new Set(fits(picks).map(i => i.text)), reach = aim(b);
-  const list = [...(p.slot.group === 'core' ? [] : [null]), ...p.options];
+  // Holsters made for the light, red dot and barrel picked now come first. Ones made for another light follow, then ones that clash.
+  const clash = sku => role !== 'Holster' || b.kind === 'holster' ? 0 : Math.max(0, ...fits(picksFor(b, { ...c, Holster: sku })).filter(i => i.roles.includes('Holster') && !i.advice).map(i => LEVEL[i.level]));
+  const options = role === 'Holster' ? p.options.map(k => [k, clash(k)]).sort((x, y) => x[1] - y[1]).map(x => x[0]) : p.options;
+  const list = [...(p.slot.group === 'core' ? [] : [null]), ...options];
   pop.dataset.c = hue(b);
-  pop.innerHTML = html`${sifter(role, p.options)}<div role="listbox" aria-label="${role} options">${list.map(sku => {
+  pop.innerHTML = html`${sifter(b, role, p.options)}<div role="listbox" aria-label="${role} options">${list.map(sku => {
     const next = picksFor(b, { ...c, [role]: sku }), diff = sums(next, b).total - now, sel = sku === p.sku;
     const fresh = fits(next).filter(i => !had.has(i.text) || (sel && i.roles[0] === role));
     const far = rangeHint(b, role, sku, reach), tag = (tier => html`<span class="tag ${tier}">${TIER[tier]}</span>`), part = sku && F.parts[sku], pr = sku && priceOf(sku);
@@ -777,7 +794,7 @@ function partsPage(cat) {
   const q = seek(), all = partRows(cat, q), custom = cat === 'custom', every = UI.every || (!custom && !!q), stores = [...new Set(all.map(r => r.price.vendor).filter(Boolean))].sort();
   const list = all.filter(r => (!UI.build || r.b.id === UI.build) && (!UI.group || r.p.slot.group === UI.group) && (!UI.store || r.part.offers.some(o => o.vendor === UI.store)) && (!UI.need || !r.own)
     && (!UI.trouble || r.bad || over(r.sku) || r.price.stock !== 'in' || r.price.from === 'june') && matches(r, q));
-  const by = { name: r => r.part.name.toLowerCase(), build: r => r.b.codename, price: r => r.price.value ?? Infinity * UI.dir, since: r => since(r.sku) ?? 0, stock: r => ['in', 'backorder', 'out'].indexOf(r.price.stock) + 1 || 9, store: r => r.price.vendor ?? '~', own: r => r.own ?? '~' }[UI.sort];
+  const by = { name: r => r.part.name.toLowerCase(), build: r => r.b.codename, price: r => r.price.value ?? Infinity * UI.dir, since: r => since(r.sku) ?? 0, stock: r => ['in', 'backorder', 'made', 'out'].indexOf(r.price.stock) + 1 || 9, store: r => r.price.vendor ?? '~', own: r => r.own ?? '~' }[UI.sort];
   if (by) list.sort((x, y) => { const a = by(x), z = by(y); return (a < z ? -1 : a > z ? 1 : 0) * UI.dir; });
   const sel = (k, label, opts) => html`<select data-ui="${k}" data-k="ui-${k}" aria-label="${label}"><option value="">${label}</option>${opts.map(([v, t]) => html`<option value="${v}" ${UI[k] === v ? new Safe('selected') : ''}>${t}</option>`)}</select>`;
   const chk = (k, t) => html`<label class="check"><input type="checkbox" data-ui="${k}" data-k="ui-${k}" ${UI[k] ? new Safe('checked') : ''}>${t}</label>`;
@@ -788,7 +805,7 @@ function partsPage(cat) {
     : UI.view === 'cards' ? html`<div class="cards">${list.map(r => html`<button class="card" data-c="${hue(r.b)}" data-act="open" data-sku="${r.sku}">${pic(r.sku, { size: 400, lit: r.own })}<b>${r.part.name}</b><span class="foot"><span class="muted">${r.b.codename}${r.more ? ` and ${r.more} more` : ''}</span><span class="num" style="font-size:20px">${money(r.price.value)}</span></span></button>`)}</div>`
     : UI.view === 'stores' ? html`<div class="scroll"><table class="fold sorts"><thead><tr>${th('name', 'Part')}<th>Every store, cheapest in stock first</th></tr></thead><tbody>${[...new Map(list.map(r => [r.sku, r])).values()].map(r => html`<tr data-c="${hue(r.b)}"><td>${name(r)}</td><td class="wide"><div class="offers">${[...r.part.offers].sort((a, z) => canOrder(z) - canOrder(a) || (a.price ?? 1e9) - (z.price ?? 1e9)).map(o => html`<a class="offer-chip${o.id === r.part.best?.offerId ? ' best' : ''}${o.stock === 'out' ? ' off' : ''}" href="${link(o.url)}" target="_blank" rel="noopener noreferrer"><b class="num">${money(o.price)}</b>${o.vendor}${o.alternative ? ', not an exact match' : ''}<span>${STOCK[o.stock][1]}</span></a>`)}${r.part.offers.length ? '' : html`<span class="muted">No live listing</span>`}</div></td></tr>`)}</tbody></table></div>`
     : html`<div class="scroll"><table class="fold sorts"><thead><tr>${th('name', 'Part')}${th('build', custom ? 'Build' : 'For')}${th('price', 'Best price', 1)}${th('since', custom ? 'Since June' : 'Change', 1)}<th class="r">Your limit</th>${th('stock', 'Stock')}${th('store', 'Store')}${th('own', 'Acquired')}</tr></thead><tbody>${list.map(r => html`<tr data-c="${hue(r.b)}"><td>${name(r)}</td><td data-l="${custom ? 'Build' : 'For'}"${custom ? new Safe(' style="white-space:nowrap"') : ''}><span class="dot"></span><a href="#/build/${slug(r.b)}">${r.b.codename}</a>${r.more ? html` <span class="muted">and ${r.more} more</span>` : ''}</td><td data-l="Best price" class="r num" style="font-size:19px">${money(r.price.value)}</td><td data-l="${custom ? 'Since June' : 'Change'}" class="r">${delta(since(r.sku)) || html`<span class="muted">${r.part.baseline || !custom ? 'Same' : 'New'}</span>`}</td><td data-l="Your limit" class="r">${limitOf(r.sku) ? html`<span class="${over(r.sku) ? 'up' : ''}">${money(limitOf(r.sku), 0)}${over(r.sku) ? ', over' : ''}</span>` : html`<span class="muted">None</span>`}</td><td data-l="Stock" class="stock">${stock(r.price.stock)}</td><td data-l="Store">${r.price.vendor ? html`<a href="${link(r.price.url)}" target="_blank" rel="noopener noreferrer">${r.price.vendor}</a>${(n => n > 0 ? html` <button class="more" data-act="open" data-sku="${r.sku}">${n} more in stock</button>` : '')(spreadOf(r.sku).live.length - 1)}` : html`<span class="muted">None live</span>`}</td><td class="coincell">${coin(r.b, r.sku, r.p.role + r.sku)}</td></tr>`)}</tbody></table></div>`;
-  return html`<section class="wrap"><div class="head"><div><h2>${custom ? 'Parts' : `${catName(cat)}: prices`}</h2><p>${custom ? html`${plural(list.length, 'part')} across ${UI.build ? 'one build' : `all ${inWords(F.builds.length)} builds`}, worth <span class="num">${money(list.reduce((n, r) => n + (r.price.value ?? 0) * r.p.qty, 0), 0)}</span>.` : html`${plural(list.length, 'item')}${every ? '' : `. Tick "Include other options" to add every version, ${cat === 'knives' ? 'sharpener and trainer' : 'magazine, sight and upgrade'}`}.`}</p></div>
+  return html`<section class="wrap"><div class="head"><div><h2>${custom ? 'Parts' : `${catName(cat)}: prices`}</h2><p>${custom ? html`${plural(list.length, 'part')} across ${UI.build ? 'one build' : `all ${inWords(F.builds.length)} builds`}, worth <span class="num">${money(list.reduce((n, r) => n + (r.price.value ?? 0) * r.p.qty, 0), 0)}</span>.` : html`${plural(list.length, 'item')}${every ? '' : `. Tick "Include other options" to add every version, ${{ knives: 'sharpener and trainer', swords: 'stand and care kit', holsters: 'gun and hand', gear: 'size and extra' }[cat] ?? 'magazine, sight and upgrade'}`}.`}</p></div>
     <div class="seg" role="group" aria-label="View">${[['table', 'Table'], ['cards', 'Cards'], ['stores', 'Compare stores']].map(([v, t]) => html`<button data-act="view" data-view="${v}" data-k="view-${v}" aria-pressed="${UI.view === v}">${t}</button>`)}</div></div>
     <div class="filters">${partSort(custom)}${sel('build', custom ? 'All builds' : 'All models', inCat(cat).map(b => [b.id, b.codename]))}${sel('group', 'All groups', Object.entries(GROUP).map(([k, v]) => [k, v[0]]))}${sel('store', 'All stores', stores.map(s => [s, s]))}${chk('need', 'Still needed')}${chk('trouble', 'Needs attention')}${chk('every', 'Include other options')}${chk('ids', 'Part numbers')}</div>${body}</section>`;
 }
@@ -800,7 +817,7 @@ function buyRows(cat = route().cat) {
 }
 function buyPage(cat) {
   const mine = inCat(cat).filter(b => cat === 'custom' || S.want[b.id]); if (UI.buyBuild && !mine.some(b => b.id === UI.buyBuild)) UI.buyBuild = '';
-  const list = buyRows(cat), ready = list.filter(r => ['in', 'backorder'].includes(r.price.stock) && r.price.vendor), wait = list.filter(r => !ready.includes(r));
+  const list = buyRows(cat), ready = list.filter(r => canOrder(r.price) && r.price.vendor), wait = list.filter(r => !ready.includes(r));
   const cost = l => l.reduce((n, r) => n + (r.price.value ?? 0) * r.p.qty, 0), groups = [...Map.groupBy(ready, r => r.price.vendor)].sort((a, b) => cost(b[1]) - cost(a[1]));
   const line = r => html`<li class="buy" data-c="${hue(r.b)}">${coin(r.b, r.sku, r.p.role)}<p><button data-act="open" data-sku="${r.sku}">${r.part.name}</button><br><span class="muted"><span class="dot"></span>${r.b.codename}, ${r.p.role.toLowerCase()}</span> ${paper(r.sku)}${r.bad ? html` <span class="tag" style="border-color:var(--stop)">Doesn't fit yet</span>` : ''}</p>${priceCell(r.sku, r.p.qty)}${r.price.url ? html`<a class="btn sm" href="${link(r.price.url)}" target="_blank" rel="noopener noreferrer">Open listing</a>` : ''}</li>`;
   return html`<section class="wrap"><div class="head"><div><h2>Buy list</h2><p>${list.length ? html`<span class="num">${money(cost(ready), 0)}</span> can be ordered now. <span class="num">${money(cost(wait), 0)}</span> is waiting on stock.` : mine.length ? 'Nothing left to buy.' : 'Nothing added yet.'}</p></div>
@@ -815,7 +832,7 @@ function buyPage(cat) {
 function movers(cat) {
   return [...skusOf(cat)].map(k => F.parts[k]).map(p => ({ sku: p.sku, name: p.name, then: startOf(p.sku)?.price, from: startOf(p.sku)?.word, now: sameNow(p.sku), d: since(p.sku) })).filter(m => m.d && Math.abs(m.d) >= .5).map(m => ({ ...m, pct: m.d / m.then * 100 })).sort((a, b) => Math.abs(b.pct) - Math.abs(a.pct));
 }
-const eventText = e => { const n = F.parts[e.sku]?.name ?? e.sku; return e.type === 'price' ? html`${n} went ${e.to > e.from ? 'up' : 'down'} from ${money(e.from)} to <b>${money(e.to)}</b> at ${e.vendor}.` : html`${n} is ${{ in: 'back in stock', out: 'sold out', backorder: 'on backorder' }[e.to] ?? 'changed'} at ${e.vendor}.`; };
+const eventText = e => { const n = F.parts[e.sku]?.name ?? e.sku; return e.type === 'price' ? html`${n} went ${e.to > e.from ? 'up' : 'down'} from ${money(e.from)} to <b>${money(e.to)}</b> at ${e.vendor}.` : html`${n} is ${{ in: 'back in stock', out: 'sold out', backorder: 'on backorder', made: 'made to order' }[e.to] ?? 'changed'} at ${e.vendor}.`; };
 function wirePage(cat) {
   const custom = cat === 'custom', mine = skusOf(cat), news = F.events.filter(e => mine.has(e.sku)), m = movers(cat), max = Math.max(...m.map(x => Math.abs(x.pct)), 1), total = F.stores.reduce((n, s) => n + s.listings, 0), good = F.stores.reduce((n, s) => n + s.ok, 0);
   return html`<section class="wrap"><div class="head"><div><h2>Price wire</h2><p>${good.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} listings at ${F.stores.length} stores read at the last check${F.sweptAt ? `, ${when(F.sweptAt).replace('Today,', 'today at')}` : ''}. Next check <span data-next></span>.</p></div></div>
@@ -844,7 +861,7 @@ function spread(sku) {
   const W = chartWide(), L = 14, STEP = 15, put = [], X = v => L + (v - min) / (max - min) * (W - 2 * L);
   for (const o of all) { const x = X(o.price); let row = 0; while (put.some(p => p.row === row && Math.abs(p.x - x) < STEP)) row++; put.push({ o, x, row }); }
   const tall = Math.max(...put.map(p => p.row)), base = 24 + tall * STEP, H = base + 34, best = put.find(p => p.o === s.live[0]), out = all.some(o => !canOrder(o)), Y = p => base - 10 - p.row * STEP;
-  const says = o => `${o.vendor}: ${money(o.price)}${canOrder(o) ? o.stock === 'backorder' ? ', on backorder' : '' : o.stock === 'out' ? ', sold out' : ', stock not stated'}`;
+  const says = o => `${o.vendor}: ${money(o.price)}${canOrder(o) ? ({ backorder: ', on backorder', made: ', made to order' })[o.stock] ?? '' : o.stock === 'out' ? ', sold out' : ', stock not stated'}`;
   return html`<p class="soft">${spreadText(s)}</p><div class="chart spread" data-near data-chart="${JSON.stringify(put.map(p => [+(p.x / W).toFixed(4), +(Y(p) / H).toFixed(4), says(p.o)]))}"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Prices by store. ${all.map(says).join('. ')}">
     <line x1="${L}" x2="${W - L}" y1="${base}" y2="${base}" stroke="#242938"/>${put.map(p => canOrder(p.o) ? html`<circle cx="${p.x.toFixed(1)}" cy="${Y(p)}" r="${p === best ? 6.5 : 5}" fill="${p === best ? '#e3b34c' : '#a8803a'}" stroke="#07080c" stroke-width="2"/>` : html`<circle cx="${p.x.toFixed(1)}" cy="${Y(p)}" r="4" fill="none" stroke="#868ea3" stroke-width="1.5"/>`)}
     <text x="${L}" y="${H - 14}">${money(min)}</text><text x="${W - L}" y="${H - 14}" text-anchor="end">${money(max)}</text></svg><div class="tip" hidden></div></div>
@@ -928,7 +945,7 @@ const act = {
   pick: el => openPicker(el), ghost: el => openPicker($('.pick', el.parentNode)),
   choose: el => { const { b, role } = popFor, k = popFor.btn.dataset.k; $('#pop').hidePopover(); choose(b, role, el.dataset.sku || null); $(`[data-k="${CSS.escape(k)}"]`)?.focus({ preventScroll: true }); },
   /** Opening a model from under a caliber heading: in that caliber, unless it's set up that way already. */
-  as: el => { const b = buildOf(el.dataset.b), role = b.slots[0].role, sku = el.dataset.sku, now = setupOf(b, F.parts, S.picks[b.id]).caliber?.id; if (now !== F.parts[sku].fit.chamber) change(() => { S.picks[b.id] = { ...S.picks[b.id], [role]: sku }; }); },
+  as: el => { const b = buildOf(el.dataset.b), role = b.slots[0].role, sku = el.dataset.sku, now = setupOf(b, F.parts, S.picks[b.id]).caliber?.id; if (b.calibers?.length ? now !== F.parts[sku].fit.chamber : (S.picks[b.id]?.[role] ?? b.slots[0].sku) !== sku) change(() => { S.picks[b.id] = { ...S.picks[b.id], [role]: sku }; }); },
   fix: el => choose(buildOf(el.dataset.b), el.dataset.role, el.dataset.sku || null),
   preset: el => {
     const b = buildOf(el.dataset.b), tier = el.dataset.tier, old = S.picks[b.id] ?? {}, now = picksFor(b);
@@ -1029,7 +1046,7 @@ const BUILD_COLOR = { heavy: '#e8304c', long: '#1f9fd0', whisper: '#9a63f0', col
 const OTHER_COLOR = ['#b4bacb', '#737c95'];
 const whole = n => Math.round(n).toLocaleString('en-US');
 const yards = n => `${whole(n)} yd`, feet = yd => `${whole(yd * 3 / 5) === '0' ? 0 : (Math.round(yd * 3 / 5) * 5).toLocaleString('en-US')} ft`;
-const inch = n => `${n}"`;
+const inch = n => `${String(n).split('.')[1]?.length > 2 ? Math.round(n * 10) / 10 : n}"`;
 const long = n => Math.abs(n) >= 48 ? `${(Math.abs(n) / 12).toFixed(Math.abs(n) < 120 ? 1 : 0)} ft` : `${Math.abs(n) < 10 ? Math.abs(n).toFixed(1) : whole(Math.abs(n))} in`;
 const joined = l => l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} and ${l.at(-1)}`;
 
@@ -1290,7 +1307,7 @@ function windowOn(a, g, how) {
   return [mid - wide / 2 - pad, y0 - pad * .7, wide + pad * 2, y1 - y0 + pad * .7 + (how === 'stage' ? 420 * k : pad * .7)];
 }
 /** Complete guns and knives are drawn by the hundred, so each outline is added to the page the first time it is needed. */
-function outline(key) { if (!document.getElementById(`s-${key}`)) document.body.insertAdjacentHTML('afterbegin', armDef(key)); }
+function outline(key) { window.SWORD_ART?.[key]?.set?.forEach(outline); if (!document.getElementById(`s-${key}`)) document.body.insertAdjacentHTML('afterbegin', armDef(key)); }
 /** Drawing units per pixel on screen, and how tall the picture may be. */
 const tallest = () => Math.round(Math.min(560, Math.max(260, innerHeight * .58)));
 function gun(b, a, how) {
@@ -1322,10 +1339,11 @@ function knifeKit(kit) {
 }
 /** The big picture on a build's page. */
 function stage(b, a) {
-  if (!canDraw || (isWhole(b) && !window.ARM_SPOTS?.[b.id])) return '';
+  if (isWhole(b) && !drawable(b)) { if (!PLAIN.has(catOf(b))) return ''; const [m] = a.picks; return html`<figure class="stage photo">${pic(m.sku, { size: 800, tag: 'button', attrs: `data-act="open" data-sku="${esc(m.sku)}" aria-label="Details: ${esc(m.part.name)}"` })}<figcaption class="muted"><b>${m.part.name}</b><br>${[...specLines(m.part.specs), m.part.weightOz && weight(m.part.weightOz)].filter(Boolean).join(' · ')}</figcaption></figure>`; }
+  if (!canDraw) return '';
   const g = gun(b, a, 'stage'), arm = isWhole(b), many = g.items.filter(i => !i.again).length > 1, inside = g.items.filter(i => i.inside).map(i => low(i.role));
   const art = g.knife && window.KNIFE_ART?.[armSpot(b, a.picks[0].sku).shape];
-  return html`<figure class="stage">${g.svg}<div class="stage-bar"><p id="named" class="soft" aria-hidden="true">${arm && !many ? (b.kind === 'knife' ? '' : 'Add an option below and most of them show up here.') : POINT}</p>${arm && !many ? '' : html`<button class="btn" data-act="apart" data-k="apart" aria-pressed="${!!UI.apart}">${UI.apart ? 'Put it together' : 'Take it apart'}</button>`}</div>
+  return html`<figure class="stage">${g.svg}<div class="stage-bar"><p id="named" class="soft" aria-hidden="true">${arm && !many ? (PLAIN.has(catOf(b)) ? '' : 'Add an option below and most of them show up here.') : POINT}</p>${arm && !many ? '' : html`<button class="btn" data-act="apart" data-k="apart" aria-pressed="${!!UI.apart}">${UI.apart ? 'Put it together' : 'Take it apart'}</button>`}</div>
     <figcaption class="muted">${art ? html`${knifeKit(art.kit)}<b>${a.picks[0].part.name}</b> · ${g.shown}<br>Illustrated from product photos. Approximate open length ${g.inches}".` : html`${g.clash.map(c => html`<span class="clash">${icon('warn')}${c.text}</span>`)}An approximation, drawn to scale: about ${arm ? Math.round(g.inches * 10) / 10 : Math.round(g.inches)}" long as shown.${arm && g.shown !== a.barrel ? ` The outline is the ${F.parts[g.shown].name}.` : ''} Shapes come from product photos and sizes from the makers, or from the photo where a maker doesn't list one.`}${inside.length ? ` Take it apart to see the ${joined(inside)}.` : ''}${g.unseen.length ? ` Not drawn: ${joined(g.unseen.map(u => `${low(u.role)} (${low(u.why)})`))}.` : ''}</figcaption></figure>`;
 }
 const POINT = matchMedia('(hover:none)').matches ? 'Tap a part for details.' : 'Point at a part to name it. Click for details.';
@@ -1349,9 +1367,9 @@ document.addEventListener('pointerover', e => {
 /** What a gun weighs, for working out its kick: the version picked, or else another version of it, or else a typical one. */
 const heft = (b, part) => part.weightOz ?? b.slots[0].options.map(o => F.parts[o.sku]?.weightOz).find(Boolean) ?? { pistol: 36, shotgun: 116 }[b.kind] ?? 128;
 /** One familiar outline stands for each category. Drawn once, from the starting parts. */
-const FACE = { custom: '16in_556_Rifle', tactical: 'hk-mr556', pistols: 'glock-17', shotguns: 'benelli-m4', knives: 'kabar-usmc' }, faces = {};
+const FACE = { custom: '16in_556_Rifle', tactical: 'hk-mr556', pistols: 'glock-17', shotguns: 'benelli-m4', knives: 'kabar-usmc', swords: 'hanwei-psk' }, faces = {};
 const drawable = b => canDraw && (!isWhole(b) || !!window.ARM_SPOTS?.[b.id]);
-function face(c) { const b = buildOf(FACE[c]); return !b || !drawable(b) ? '' : faces[c] ??= gun(b, aim(b, {}), 'cat-pic').svg; }
+function face(c) { if (canDraw && window.TAB_ART?.[c]) return new Safe(TAB_ART[c]); const b = buildOf(FACE[c]); return !b || !drawable(b) ? '' : faces[c] ??= gun(b, aim(b, {}), 'cat-pic').svg; }
 
 /** The tabbed cards at the top of every page. On a list page they switch what the list shows; everywhere else they open the gallery. */
 function cats(page, cat, b) {
@@ -1366,7 +1384,7 @@ function cats(page, cat, b) {
   return html`${CATS.filter(([c]) => inCat(c).length).map(([c, t]) => { const [text, live] = about(c); return html`<a class="cat" data-c="${c}" href="${path(list, c)}" data-k="cat-${c}" ${c === cat ? new Safe('aria-current="page"') : ''}>${face(c)}<b>${t}</b><span class="${live ? 'live' : ''}">${text}</span></a>`; })}`;
 }
 
-const canOrder = o => o.stock === 'in' || o.stock === 'backorder';
+const canOrder = o => ['in', 'backorder', 'made'].includes(o.stock);
 /** A version's name without repeating the model: "Glock 34 Gen5 MOS" on the Glock 34 becomes "Gen5 MOS". */
 function verName(b, sku) {
   const n = F.parts[sku].name; let s = n;
@@ -1382,11 +1400,16 @@ function bestOfModel(b, n = 3, only = () => true) {
 const starts = o => o.starts ? html`<small class="starts">from</small> ` : '';
 const shop = (o, cls) => html`<a ${cls ? new Safe(`class="${cls}"`) : ''} href="${link(o.url)}" target="_blank" rel="noopener noreferrer">`;
 const KNIFE_LAW = 'Some states and cities restrict automatic, double-edged or hidden knives. Check yours before you order.';
+const SWORD_LAW = 'Some places limit carrying a sword in public, New York City and Massachusetts among them. Several stores here sell only to adults.';
+const LAW = { knives: KNIFE_LAW, swords: SWORD_LAW };
 const GALLERY = {
   tactical: 'Complete rifles and carbines. Pick a version, then add optics, lights, magazines and upgrades made to fit it.',
   pistols: 'Complete pistols and revolvers. Pick a version, then add sights, triggers, lights and spare magazines made to fit it.',
   shotguns: '12 gauge, from pumps to magazine-fed semi-autos. Pick a version, then add sights, stocks and shell carriers made to fit it.',
-  knives: `Automatics, folders and fixed blades. ${KNIFE_LAW}`
+  knives: `Automatics, folders and fixed blades. ${KNIFE_LAW}`,
+  swords: `Real swords in tempered steel, made to be used. ${SWORD_LAW}`,
+  holsters: 'Each holster is molded to one gun. Pick a pistol to see what fits it, with the light and red dot you put on it.',
+  gear: 'Protection, medical, cases, cleaning, optics for the dark and range tools. Each one has its own versions and extras.'
 };
 /* ---------- sorting ---------- */
 /**
@@ -1395,12 +1418,14 @@ const GALLERY = {
  */
 const SORTS = {
   low: ['Price: low to high', 'Price', m => m.price, 1], high: ['Price: high to low', 'Price', m => m.price, -1], togo: ['Least left to buy', 'Price', m => m.togo, 1, 'togo'], stores: ['Most stores in stock', 'Price', m => m.shops, -1, 'stores'],
-  name: ['Name: A to Z', 'Group', m => m.b.codename, 1], maker: ['Maker', 'Group', m => m.b.maker, 1], caliber: ['Caliber', 'Group', m => m.cal?.bullet, 1, 'caliber'],
+  name: ['Name: A to Z', 'Group', m => m.b.codename, 1], maker: ['Maker', 'Group', m => m.b.maker, 1], caliber: ['Caliber', 'Group', m => m.cal?.bullet, 1, 'caliber'], type: ['Type', 'Group', m => typesOf(catOf(m.b)).indexOf(m.b.type), 1],
   size: ['Length: shortest first', 'Size', m => m.long, 1, 'size'], long: ['Length: longest first', 'Size', m => m.long, -1, 'size'], blade: ['Blade: longest first', 'Size', m => m.spec?.blade, -1, 'blade'], light: ['Weight: lightest first', 'Size', m => m.oz, 1, 'weight'], heavy: ['Weight: heaviest first', 'Size', m => m.oz, -1, 'weight'], rounds: ['Most rounds', 'Size', m => parseInt(m.spec?.rounds), -1, 'rounds'],
   reach: ['Longest range', 'Range', m => m.a.steady, -1, 'reach']
 };
-const SHELVES = { maker: m => m.b.maker, caliber: m => m.cal.name };
-const sortsFor = cat => cat === 'custom' ? ['low', 'high', 'togo', 'name', 'size', 'long', 'light', 'heavy', 'reach'] : cat === 'knives' ? ['low', 'high', 'stores', 'name', 'maker', 'size', 'long', 'blade', 'light', 'heavy']
+const SHELVES = { maker: m => m.b.maker, caliber: m => m.cal.name, type: m => m.b.type };
+/** The kinds within a category, in the order the catalog lists them. */
+const typesOf = cat => [...new Set(inCat(cat).map(b => b.type).filter(Boolean))];
+const sortsFor = cat => cat === 'custom' ? ['low', 'high', 'togo', 'name', 'size', 'long', 'light', 'heavy', 'reach'] : cat === 'knives' || cat === 'swords' ? ['low', 'high', 'stores', 'name', 'maker', ...(cat === 'swords' ? ['type'] : []), 'size', 'long', 'blade', 'light', 'heavy'] : cat === 'holsters' ? ['low', 'high', 'stores', 'name', 'maker', 'type'] : cat === 'gear' ? ['low', 'high', 'stores', 'name', 'maker', 'type', 'light', 'heavy']
   : ['low', 'high', 'stores', 'name', 'maker', ...(new Set(inCat(cat).flatMap(b => b.calibers.map(c => c.id))).size > 1 ? ['caliber'] : []), 'size', 'long', 'light', 'heavy', 'rounds'];
 const sortNow = cat => sortsFor(cat).includes(UI.order) ? UI.order : '';
 function sorted(list, how) {
@@ -1412,8 +1437,8 @@ function sorted(list, how) {
 const pickOne = now => (v, t) => html`<option value="${v}" ${now === v ? new Safe('selected') : ''}>${t}</option>`;
 const sortMenu = (k, on, options) => html`<label class="sortby${on ? ' on' : ''}"><svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 13V3M2 5.5 4.5 3 7 5.5M11.5 3v10M9 10.5l2.5 2.5 2.5-2.5"/></svg><span>Sort by</span><select data-ui="${k}" data-k="ui-${k}">${options}</select></label>`;
 function sortBy(cat) {
-  const now = sortNow(cat), ids = sortsFor(cat), groups = [...new Set(ids.map(k => SORTS[k][1]))], pick = pickOne(now);
-  return sortMenu('order', now, html`${pick('', 'As listed')}${groups.map(g => html`<optgroup label="${g === 'Group' ? 'Name and type' : g}">${ids.filter(k => SORTS[k][1] === g).map(k => pick(k, SORTS[k][0]))}</optgroup>`)}`);
+  const shelved = typesOf(cat).length > 1, now = sortNow(cat) || (shelved ? 'type' : ''), ids = sortsFor(cat), groups = [...new Set(ids.map(k => SORTS[k][1]))], pick = pickOne(now);
+  return sortMenu('order', now, html`${shelved ? '' : pick('', 'As listed')}${groups.map(g => html`<optgroup label="${g === 'Group' ? 'Name and type' : g}">${ids.filter(k => SORTS[k][1] === g).map(k => pick(k, SORTS[k][0]))}</optgroup>`)}`);
 }
 /** The same for a parts list, where it does what the table's headings do, so cards and phones can sort too. */
 const partSort = custom => { const now = UI.sort === 'slot' ? '' : `${UI.sort} ${UI.dir}`, pick = pickOne(now), l = [['price 1', 'Price: low to high'], ['price -1', 'Price: high to low'], ['since 1', 'Biggest price drop'], ['stock 1', 'In stock first'], ['name 1', 'Name: A to Z'], ['build 1', custom ? 'Build' : 'Model'], ['store 1', 'Store']]; return sortMenu('sorting', now, html`${pick('', 'As listed')}${l.map(([v, n]) => pick(v, n))}${now && !l.some(([v]) => v === now) ? pick(now, 'Table heading') : ''}`); };
@@ -1424,26 +1449,51 @@ function entry(b, sku, cal) {
   return { b, a, g, three, sku, cal, spec: main.specs, oz: main.weightOz, long: main.specs?.length ?? main.specs?.open ?? g?.inches, price: three[0]?.price ?? Infinity, live: three.some(canOrder), shops: every.filter(canOrder).length };
 }
 function gallery(cat) {
-  const how = sortNow(cat), makers = [...new Set(inCat(cat).map(b => b.maker))].sort((x, y) => x.localeCompare(y)), maker = makers.includes(UI.maker) ? UI.maker : '', whole = inCat(cat).length;
+  const types = typesOf(cat), how = sortNow(cat) || (types.length > 1 ? 'type' : ''), type = types.includes(UI.type) ? UI.type : '', mine = cat === 'holsters' ? buildOf(UI.gun) : null, makers = [...new Set(inCat(cat).map(b => b.maker))].sort((x, y) => x.localeCompare(y)), maker = makers.includes(UI.maker) ? UI.maker : '', whole = inCat(cat).length;
   // By caliber, a model sold in two of them stands under both, each time in a version that takes it.
-  const all = inCat(cat).flatMap(b => how === 'caliber' ? b.calibers.map(c => entry(b, versionFor(b, f => f.chamber === c.id), c)) : [entry(b)]), list = sorted(all.filter(m => (!UI.live || m.live) && (!maker || m.b.maker === maker)), how), count = new Set(list.map(m => m.b.id)).size, twice = [...new Set(list.map(m => m.b))].filter(b => list.filter(m => m.b === b).length > 1).length;
+  const all = inCat(cat).flatMap(b => how === 'caliber' ? b.calibers.map(c => entry(b, versionFor(b, f => f.chamber === c.id), c)) : [entry(b, mine ? holsterFor(b, mine) : undefined)]), list = sorted(all.filter(m => (!UI.live || m.live) && (!maker || m.b.maker === maker) && (!type || m.b.type === type) && (!mine || m.sku)), how), count = new Set(list.map(m => m.b.id)).size, twice = [...new Set(list.map(m => m.b))].filter(b => list.filter(m => m.b === b).length > 1).length;
   const wide = i => m => m.g ? m.g.frame[i + 2] - m.g.frame[i] : 0, space = [Math.max(...all.map(wide(0))) + 30, Math.max(...all.map(wide(1))) + 20];   // everybody at one scale
   const shelf = SHELVES[how], grid = l => html`<div class="models${cat === 'tactical' || cat === 'shotguns' ? ' longs' : ''}">${l.map(m => modelCard(m, space, SORTS[how]?.[4]))}</div>`, names = shelf ? [...new Set(list.map(shelf))] : [];
   return html`<section class="wrap" data-c="${cat}"><div class="head"><div><h2>${catName(cat)}</h2><p>${GALLERY[cat]}</p></div></div>
-    <div class="filters">${sortBy(cat)}${makers.length < 2 ? '' : html`<select data-ui="maker" data-k="ui-maker" aria-label="Maker"><option value="">All makers</option>${makers.map(m => html`<option value="${m}" ${maker === m ? new Safe('selected') : ''}>${m}</option>`)}</select>`}<label class="check"><input type="checkbox" data-ui="live" data-k="ui-live" ${UI.live ? new Safe('checked') : ''}>In stock now</label>
-      <p class="muted">${plural(count, 'model')}${count < whole ? ` of ${whole}` : ''}, drawn at the same scale. Each shows its three best prices.${how === 'low' || how === 'high' ? ' Sold-out models come last.' : twice ? ` ${plural(twice, 'model')} sold in more than one caliber ${twice === 1 ? 'is' : 'are'} listed under each.` : ''}</p></div>
-    ${!list.length ? html`<div class="empty">Nothing ${maker ? `from ${maker} ` : 'here '}is in stock at the last check.</div>` : shelf ? names.map(n => { const l = list.filter(m => shelf(m) === n); return html`<section class="shelf"><h3>${n}<span>${plural(l.length, 'model')}</span></h3>${grid(l)}</section>`; }) : grid(list)}</section>`;
+    <div class="filters">${sortBy(cat)}${makers.length < 2 ? '' : html`<select data-ui="maker" data-k="ui-maker" aria-label="Maker"><option value="">All makers</option>${makers.map(m => html`<option value="${m}" ${maker === m ? new Safe('selected') : ''}>${m}</option>`)}</select>`}${types.length < 2 ? '' : html`<select data-ui="type" data-k="ui-type" aria-label="Type"><option value="">All types</option>${types.map(x => html`<option value="${x}" ${type === x ? new Safe('selected') : ''}>${x}</option>`)}</select>`}${cat !== 'holsters' ? '' : html`<select data-ui="gun" data-k="ui-gun" aria-label="Pistol"><option value="">Any pistol</option>${inCat('pistols').map(x => html`<option value="${x.id}" ${mine === x ? new Safe('selected') : ''}>${x.codename}</option>`)}</select>`}<label class="check"><input type="checkbox" data-ui="live" data-k="ui-live" ${UI.live ? new Safe('checked') : ''}>In stock now</label>
+      <p class="muted">${plural(count, 'model')}${count < whole ? ` of ${whole}` : ''}${mine ? ` for the ${mine.codename}${worn(mine)}` : ''}${list.some(m => m.g) ? ', drawn at the same scale' : ''}. Each shows its three best prices.${how === 'low' || how === 'high' ? ' Sold-out models come last.' : twice ? ` ${plural(twice, 'model')} sold in more than one caliber ${twice === 1 ? 'is' : 'are'} listed under each.` : ''}</p></div>
+    ${!list.length ? html`<div class="empty">Nothing ${maker ? `from ${maker} ` : 'here '}${mine ? `is made for the ${mine.codename}${worn(mine)}` : 'is in stock at the last check'}.</div>` : shelf ? names.map(n => { const l = list.filter(m => shelf(m) === n); return html`<section class="shelf"><h3>${n}<span>${plural(l.length, 'model')}</span></h3>${grid(l)}</section>`; }) : grid(list)}</section>`;
+}
+/** What a holster or a piece of gear says about itself, most useful first. Each kind of fact has one way of being written. */
+const CARRY = { duty: 'Duty belt', belt: 'On the belt', 'inside the waistband': 'Inside the waistband', shoulder: 'Shoulder', chest: 'Chest', thigh: 'On the thigh' };
+const SPEC = {
+  carry: v => CARRY[v] ?? v, draw: v => v, retention: v => v, light: v => `for the ${v}`, redDot: v => v ? 'red dot ready' : '', hand: v => v === 'left' ? 'left hand' : v === 'either' ? 'either hand' : '',
+  nrr: v => `noise rating NRR ${v}`, snr: v => `noise rating SNR ${v}`, rating: v => v, nijList: v => v, bluetooth: v => v ? 'Bluetooth' : '', lenses: v => `${v.toLowerCase()} ${/,/.test(v) ? 'lenses' : 'lens'}`, thick: v => `${inch(v)} thick`,
+  inside: v => `${v.map(x => inch(x)).join(' x ')} inside`, holdsLong: v => `holds up to ${inch(v)}`, lock: v => v, tube: v => v, sensor: v => `${v} sensor`, magnification: v => /x/.test(v) ? v : `${v}x`, range: v => v,
+  closure: v => v, tourniquet: v => `with a ${v}`, gauze: v => `${v} gauze`.replace(/gauze gauze/i, 'gauze').replace(/Combat Gauze( LE)? gauze/, 'Combat Gauze$1'), chestSeals: v => `${v} chest seals`, count: v => `${v} in a pack`, vented: v => v ? 'vented' : '', agent: v => `${v} coated`, plateSize: v => `plates: ${v}`, cummerbund: v => `cummerbund: ${v.toLowerCase()}`,
+  goesWith: v => `for ${v}`, type: v => v, grits: v => `grits ${v}`, grit: v => `${v} grit`, angles: v => v, case: v => `${v.toLowerCase()} case`, fitsPlatform: v => `for ${v}`, fitsCase: v => `for ${v}`, mount: v => v, goesOn: v => `goes on the ${v}`, belt: v => typeof v === 'number' ? `${inch(v)} belt` : `${v} inch belt`, waist: v => `waist ${v} in`, magazines: v => `for ${v}`, size: v => /^\d+$/.test(v) ? `size ${v}` : v, battery: v => `battery: ${v}`, material: v => v
+};
+const specLines = spec => Object.keys(SPEC).filter(k => spec?.[k] != null).map(k => SPEC[k](spec[k])).filter(Boolean).map(s => s[0].toUpperCase() + s.slice(1));
+/** The light and red dot on a pistol as it is set up now, in words. */
+const worn = b => { const p = picksFor(b), on = ['Weapon light', 'Red dot'].map(r => p.find(x => x.role === r)?.part?.name).filter(Boolean); return on.length ? ` with the ${joined(on)}` : ''; };
+/** The first version of a holster model that fits a pistol as it is set up now, or null. */
+function holsterFor(b, on) {
+  const slot = on.slots.find(s => s.role === 'Holster'), c = S.picks[on.id] ?? {}, ok = k => slot?.options.some(o => o.sku === k) && !fits(picksFor(on, { ...c, Holster: k })).some(i => i.roles.includes('Holster') && i.level === 'conflict');
+  return optionsFor(b.slots[0], F.parts).find(ok) ?? null;
+}
+/** Every pistol a holster version is made for. */
+const gunsFor = sku => inCat('pistols').filter(b => b.slots.some(s => s.role === 'Holster' && s.options.some(o => o.sku === sku)));
+/** The guns that go in a case, by its inside length. A gun's length is the maker's, or the drawing's where the maker gives none. */
+function fitsInside(long) {
+  const all = (long < 15 ? ['pistols'] : ['tactical', 'shotguns']).flatMap(inCat).map(b => ({ b, l: aim(b).picks[0].part.specs?.length ?? (drawable(b) ? assembleArm(b, aim(b).picks).inches : null) })).filter(x => x.l);
+  return { yes: all.filter(x => x.l <= long), no: all.filter(x => x.l > long) };
 }
 /** Size, weight and caliber of the version shown, with the one the list is sorted by lit up. */
 function facts({ b, spec, oz, long, shops, cal }, lit) {
   const l = b.calibers?.length ? [['caliber', (cal ? [cal] : b.calibers).map(c => c.name).join(' or ')]] : [];
   if (spec?.blade) l.push(['blade', `${inch(spec.blade)} blade`]); if (long) l.push(['size', `${inch(Math.round(long * 10) / 10)} long`]); if (oz) l.push(['weight', weight(oz)]); if (spec?.rounds) l.push(['rounds', sized(spec.rounds)]);
+  if (PLAIN.has(catOf(b)) && !spec?.blade) for (const line of specLines(spec).slice(0, 3)) l.push(['spec', line]);
   if (lit === 'stores') l.unshift(['stores', `${plural(shops, 'store')} in stock`]); if (lit === 'weight' && !oz) l.push(['weight', 'Weight not listed']);
   return html`<p class="facts">${l.map(([k, t]) => html`<span class="${k === lit ? 'lit' : ''}">${t}</span>`)}</p>`;
 }
 function modelCard(m, space, lit) {
   const { b, a, g, three, sku } = m, n = optionsFor(b.slots[0], F.parts).length;
-  return html`<article class="model" data-c="${catOf(b)}">${g ? html`<div class="model-pic">${gun(b, a, { room: space }).svg}</div>` : ''}<div class="model-in"><div><h3><a href="#/build/${slug(b)}" ${sku ? new Safe(`data-act="as" data-b="${esc(b.id)}" data-sku="${esc(sku)}"`) : ''}>${b.codename}</a></h3><p>${b.title}</p>${facts(m, lit)}</div>
+  return html`<article class="model" data-c="${catOf(b)}">${g ? html`<div class="model-pic">${gun(b, a, { room: space }).svg}</div>` : html`<div class="shot">${pic(a.picks[0].sku, { size: 400 })}</div>`}<div class="model-in"><div><h3><a href="#/build/${slug(b)}" ${sku ? new Safe(`data-act="as" data-b="${esc(b.id)}" data-sku="${esc(sku)}"`) : ''}>${b.codename}</a></h3><p>${b.title}</p>${facts(m, lit)}</div>
     ${three.length ? html`<ol class="three">${three.map((o, i) => html`<li class="${canOrder(o) ? '' : 'off'}"><i>${i + 1}</i><b class="num">${starts(o)}${money(o.price)}</b>${shop(o)}${o.vendor}</a>${stock(o.stock)}</li>`)}</ol>` : html`<p class="only">No store I can read lists a price right now.</p>`}
     <p class="ver">${n > 1 ? `${three.length ? `Best price: ${F.parts[three[0].sku].name}. ` : ''}${n} versions.` : ''}</p></div></article>`;
 }
@@ -1454,10 +1504,10 @@ const customFact = m => { const k = SORTS[sortNow('custom')]?.[4]; return k === 
 
 /** Three prices for the version picked. Where fewer than three stores can ship it, other versions in stock fill the row, each named. */
 function deals(b, sku) {
-  const exact = F.parts[sku].offers.filter(o => !o.alternative), own = bestThree(sku, 99).map(o => ({ ...o, sku })), open = own.filter(canOrder), used = new Set(open.map(o => o.vendor));
+  const exact = F.parts[sku].offers.filter(o => !o.alternative), own = bestThree(sku, 99).map(o => ({ ...o, sku })), open = own.filter(canOrder), here = open.filter(o => o.stock === 'in'), used = new Set(open.map(o => o.vendor));
   const other = optionsFor(b.slots[0], F.parts).filter(k => k !== sku).flatMap(k => bestThree(k, 99).filter(canOrder).map(o => ({ ...o, sku: k }))).sort((x, y) => x.price - y.price).filter(o => !used.has(o.vendor) && used.add(o.vendor));
   const l = [...open, ...other, ...own.filter(o => !canOrder(o) && !used.has(o.vendor))].slice(0, 3), at = own.map(o => o.okAt).filter(Boolean).sort().at(-1);
-  const says = !own.length ? 'No store I can read lists a price for this version right now.' : open.length ? `${open.length} of ${plural(own.length, 'store')} can ship this version now${open.length > 1 && open.at(-1).price > open[0].price ? `, from ${money(open[0].price)} to ${money(open.at(-1).price)}` : ''}.` : `This version is sold out at ${exact.length === 1 ? 'the one store' : `all ${exact.length} stores`} I can read.`;
+  const says = !own.length ? 'No store I can read lists a price for this version right now.' : here.length ? `${here.length} of ${plural(own.length, 'store')} can ship this version now${here.length > 1 && here.at(-1).price > here[0].price ? `, from ${money(here[0].price)} to ${money(here.at(-1).price)}` : ''}.` : open.length ? open.every(o => o.stock === 'made') ? 'This one is built after you order it.' : `No store has this version on the shelf. ${open.length} of ${plural(own.length, 'store')} will take your order for it.` : `This version is sold out at ${exact.length === 1 ? 'the one store' : `all ${exact.length} stores`} I can read.`;
   return html`${l.length ? html`<div class="deals">${l.map((o, i) => html`${shop(o, `deal${i || !canOrder(o) || o.sku !== sku ? '' : ' first'}${canOrder(o) ? '' : ' off'}`)}<span class="rank">${o.sku !== sku ? F.parts[o.sku].name : canOrder(o) ? ['Best price', 'Second best', 'Third best'][i] : 'Last listed at'}</span><span class="num">${starts(o)}${money(o.price)}</span><span class="shop">${o.vendor}</span>${stock(o.stock)}</a>`)}</div>` : ''}
     <p class="dealnote">${says}${l.some(o => o.sku !== sku) ? ' The others shown are different versions.' : ''}${at ? ` Checked ${ago(at)}.` : ''} ${exact.length > l.filter(o => o.sku === sku).length ? html`<button data-act="open" data-sku="${sku}">See every store</button>` : ''}</p>`;
 }
@@ -1473,10 +1523,21 @@ function magazines(b, p, issue) {
       <button class="btn sm" data-act="fix" data-b="${b.id}" data-role="Magazine" data-sku="${on ? '' : k}" data-k="mag-${k}" aria-label="${on ? 'Remove' : 'Add'} ${part.name}">${on ? 'Remove' : 'Add'}</button></div>`; })}</div></section>`;
 }
 
+/** The pistols a holster version is made for. Adding it there runs that pistol's own fit check. */
+function holds(b, main) {
+  const list = gunsFor(main.sku);
+  return html`<section class="grp" id="holds"><h3>Made for</h3><p>${list.length ? 'From the maker\'s own fit list. Add it to a pistol and the page checks it against the light, red dot and barrel you picked there.' : 'None of the pistols on this page.'}</p>
+    <ul class="wearers">${list.map(x => { const on = S.picks[x.id]?.Holster === main.sku; return html`<li><a href="#/build/${slug(x)}">${x.codename}</a><button class="btn sm" data-act="fix" data-b="${x.id}" data-role="Holster" data-sku="${on ? '' : main.sku}" data-k="wear-${x.id}" aria-label="${on ? 'Remove from' : 'Add to'} the ${x.codename}">${on ? 'Remove' : 'Add'}</button></li>`; })}</ul></section>`;
+}
+/** Which of the guns here go in a case or safe, going by length alone. */
+function roomFor(main) {
+  const { yes, no } = fitsInside(main.part.specs.holdsLong), names = l => joined(l.map(x => x.b.codename));
+  return html`<section class="grp" id="roomfor"><h3>What fits inside</h3><p>By length alone, ${yes.length} of the ${yes.length + no.length} ${main.part.specs.holdsLong < 15 ? 'pistols' : 'complete rifles and shotguns'} here, with the parts they start with. ${main.part.specs.holdsLong < 15 ? 'A light, red dot or long magazine takes more room.' : 'A suppressor or a longer stock adds to it.'}</p>${yes.length ? html`<p class="soft">${names(yes)}.</p>` : ''}${no.length && yes.length ? html`<p class="muted">Too long: ${names(no)}.</p>` : ''}</section>`;
+}
 function armPage(b, tab) {
-  const cat = catOf(b), knife = cat === 'knives', a = aim(b), picks = a.picks, [main] = picks, t = sums(picks, b), issues = fits(picks), trouble = new Map(issues.flatMap(i => i.roles.slice(0, 1).map(r => [r, i])));
+  const cat = catOf(b), knife = PLAIN.has(cat), a = aim(b), picks = a.picks, [main] = picks, t = sums(picks, b), issues = fits(picks), trouble = new Map(issues.flatMap(i => i.roles.slice(0, 1).map(r => [r, i])));
   const kin = inCat(cat), at = kin.indexOf(b), near2 = [kin[at - 1], kin[at + 1]], extras = picks.filter(p => p !== main && p.part), mag = picks.find(p => p.role === 'Magazine' && !p.off), on = !!S.want[b.id];
-  const range = tab === 'range' && !knife, word = { tactical: 'rifle', pistols: 'pistol', shotguns: 'shotgun', knives: 'knife' }[cat];
+  const range = tab === 'range' && !knife, word = WORD[cat], named = b.item ?? word;
   const group = (g, title, text) => {
     const list = picks.filter(p => p.slot.group === g && !p.off && p !== mag), waiting = picks.filter(p => p.off === 'alone' && p.slot.group === g && p.slot.needs?.some(n => picks.find(q => q.role === n)?.options.length !== 0)), covered = picks.filter(p => p.off === 'covered' && p.slot.group === g);
     return !list.length && !waiting.length ? '' : html`<section class="grp"><h3>${title}</h3><p>${text}</p><div class="adds">${list.map(p => slotTile(b, p, trouble.get(p.role)))}</div>
@@ -1485,17 +1546,18 @@ function armPage(b, tab) {
   const peers = b.compare.map(buildOf).filter(Boolean).map(x => { const ax = aim(x); return { b: x, a: ax, g: drawable(x) ? assembleArm(x, ax.picks) : null, best: bestOfModel(x, 1)[0] }; });
   const size = peers.filter(x => x.g), space = size.length ? [0, 1].map(i => Math.max(...size.map(x => x.g.frame[i + 2] - x.g.frame[i])) + 24) : null;
   return html`<section class="wrap" data-c="${cat}"><nav class="back" aria-label="${catName(cat)}"><a href="${path('', cat)}">← All ${catName(cat).toLowerCase()}</a><div>${near2.map((x, i) => x ? html`<a href="#/build/${slug(x)}">${i ? '' : '← '}${x.codename}${i ? ' →' : ''}</a>` : '')}</div></nav>
-  <div class="head"><div><h2 class="title">${b.codename}</h2><p>${b.title}. ${gist(main.part) ? `${/"/.test(verName(b, main.sku)) ? '' : `${verName(b, main.sku)}: `}${gist(main.part)}.` : ''}</p></div></div>${tab ? '' : stage(b, a)}${setupBar(b, a, range)}${knife ? '' : tabs(b, range ? 'range' : '')}
+  <div class="head"><div><h2 class="title">${b.codename}</h2><p>${b.title}. ${PLAIN.has(cat) && cat !== 'swords' ? main.options.length > 1 ? `Shown: ${verName(b, main.sku)}.` : '' : gist(main.part) ? `${/"/.test(verName(b, main.sku)) ? '' : `${verName(b, main.sku)}: `}${gist(main.part)}.` : ''}</p></div></div>${tab ? '' : stage(b, a)}${setupBar(b, a, range)}${knife ? '' : tabs(b, range ? 'range' : '')}
   ${range ? rangePage(b, a) : html`<div class="cfg"><div>
     <section class="grp"><h3>Best three prices</h3><p>For the version you pick here, from every store I can read.</p>${slotRow(b, main, trouble.get(main.role))}<div style="margin-top:12px">${deals(b, main.sku)}</div></section>
     ${mag ? magazines(b, mag, trouble.get('Magazine')) : ''}
     ${group('optic', 'Sights and optics', 'Each one is separate. Leave it at None to keep the sights it comes with.')}
-    ${group('addon', knife ? 'Care and practice' : 'Options and upgrades', knife ? 'Add either one, or leave it at None.' : `Each one is separate. None keeps the ${word} as it ships.`)}
-    ${b.notes.length || main.part.note ? html`<section class="grp"><h3>Good to know</h3><ul class="know">${[main.part.note, ...b.notes].filter(Boolean).map(n => html`<li>${icon('info')}<span>${n}</span></li>`)}${knife ? html`<li>${icon('info')}<span>${KNIFE_LAW}</span></li>` : ''}</ul></section>` : ''}
-    ${peers.length ? html`<section class="grp"><h3>Compare with</h3><p>${knife ? 'Knives' : `${catName(cat)}`} that do a similar job${space ? ', drawn at one scale' : ''}.</p><div class="vs">${peers.map(x => html`<article class="model" data-c="${catOf(x.b)}">${x.g ? html`<div class="model-pic">${gun(x.b, x.a, { room: space }).svg}</div>` : ''}<div class="model-in"><div><h3><a href="#/build/${slug(x.b)}">${x.b.codename}</a></h3><p>${x.b.title}</p></div><p class="ver">${x.best ? html`<b class="num" style="color:var(--ink)">${starts(x.best)}${money(x.best.price)}</b> at ${x.best.vendor}${canOrder(x.best) ? '' : ', sold out'}` : 'No price right now'}</p></div></article>`)}</div></section>` : ''}
+    ${cat === 'holsters' ? holds(b, main) : main.part.specs?.holdsLong ? roomFor(main) : ''}
+    ${group('addon', cat === 'knives' ? 'Care and practice' : knife ? 'Goes with it' : 'Options and upgrades', knife ? 'Each one is separate. Leave any of them at None.' : `Each one is separate. None keeps the ${word} as it ships.`)}
+    ${b.notes.length || main.part.note ? html`<section class="grp"><h3>Good to know</h3><ul class="know">${[main.part.note, ...b.notes].filter(Boolean).map(n => html`<li>${icon('info')}<span>${n}</span></li>`)}${LAW[cat] ? html`<li>${icon('info')}<span>${LAW[cat]}</span></li>` : ''}</ul></section>` : ''}
+    ${peers.length ? html`<section class="grp"><h3>Compare with</h3><p>${catName(cat)} that ${cat === 'gear' ? 'does' : 'do'} a similar job${space ? ', drawn at one scale' : ''}.</p><div class="vs">${peers.map(x => html`<article class="model" data-c="${catOf(x.b)}">${x.g ? html`<div class="model-pic">${gun(x.b, x.a, { room: space }).svg}</div>` : html`<div class="shot">${pic(x.a.picks[0].sku, { size: 400 })}</div>`}<div class="model-in"><div><h3><a href="#/build/${slug(x.b)}">${x.b.codename}</a></h3><p>${x.b.title}</p></div><p class="ver">${x.best ? html`<b class="num" style="color:var(--ink)">${starts(x.best)}${money(x.best.price)}</b> at ${x.best.vendor}${canOrder(x.best) ? '' : ', sold out'}` : 'No price right now'}</p></div></article>`)}</div></section>` : ''}
   </div>
   <aside class="side" aria-label="${b.codename} summary">${drawable(b) ? gun(b, a, 'small').svg : ''}<div><p class="soft">This setup</p><div class="flap sm" data-flap="${money(t.total, 0)}" role="text"></div></div>
-    <dl><dt>The ${word}</dt><dd class="num">${money(priceOf(main.sku).value, 0)}</dd><dt>Options added</dt><dd class="num">${extras.length ? money(sums(extras, b).total, 0) : 'None'}</dd>${main.part.weightOz && t.oz ? html`<dt>Listed weight</dt><dd class="num">${weight(t.oz)}</dd>` : ''}</dl>
+    <dl><dt>The ${named}</dt><dd class="num">${money(priceOf(main.sku).value, 0)}</dd><dt>Options added</dt><dd class="num">${extras.length ? money(sums(extras, b).total, 0) : 'None'}</dd>${main.part.weightOz && t.oz ? html`<dt>Listed weight</dt><dd class="num">${weight(t.oz)}</dd>` : ''}</dl>
     <div class="row"><button class="btn wide${on ? '' : ' gold'}" data-act="want" data-b="${b.id}" data-k="want-${b.id}" aria-pressed="${on}">${on ? 'On your buy list. Take it off' : 'Add to buy list'}</button>${on ? html`<a class="soft" href="${path('buy', cat)}">Open buy list</a>` : ''}${extras.length ? html`<button class="btn sm wide" data-act="plain" data-b="${b.id}" data-k="plain-${b.id}">Take off every option</button>` : ''}</div>
     ${knife ? '' : downrange(b, a)}
     ${knife ? '' : html`<div><h3>Do these parts fit?</h3><ul class="fits">${issues.some(i => !i.advice) ? '' : html`<li class="good">${icon('check')}${extras.length ? 'Nothing you added conflicts.' : `Every option listed is made for this ${word} or fits its rails.`}</li>`}${issues.map(i => html`<li class="${i.level}">${icon({ danger: 'stop', conflict: 'warn', extra: 'info' }[i.level])}${i.text}${cite(i.source)}<br>${fixes(b, S.picks[b.id] ?? {}, i)}</li>`)}</ul></div>`}
