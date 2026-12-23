@@ -13,6 +13,8 @@
   /* ---------- small drawing kit: every piece returns { svg, box } ---------- */
   const boxes = {};
   function boxOf(key) {
+    const art = root.KNIFE_ART?.[key];
+    if (art) return [0, art.top, art.width, art.bottom];
     if (boxes[key]) return boxes[key];
     const v = shapeOf(key)[0].split('z')[0].match(/-?\d+/g).map(Number); let [x, y] = v, b = [x, y, x, y];
     for (let i = 2; i < v.length; i += 2) { x += v[i]; y += v[i + 1]; b = [Math.min(b[0], x), Math.min(b[1], y), Math.max(b[2], x), Math.max(b[3], y)]; }
@@ -209,7 +211,7 @@
   };
   // Bolt-action magazines hang below the chassis: how far, whether polymer or metal, and how much of the traced one to show.
   const AICS = { 'MAG579-BLK': [90, 'MAG579-BLK', 1], '104447-BLK': [105, 'MAG579-BLK', 1], 'A2AICSBLK12': [150, 'MAG579-BLK', 1], MAG549: [40, 'MAG579-BLK', .8], 'A2AICSBLK5': [40, 'MAG579-BLK', .8], '102013-BLK': [145, null, .78], '102919-BLK': [196, null, .92], '102922-BLK': [196, null, .92], '102918-BLK': [55, null, .6], '104979-BLK': [163, null, .84], 'AM-65PRC': [84, null, .66], '105881-BLK': [40, null, .55], '104941-BLK': [84, null, .66], '104734-BLK': [230, null, 1] };
-  const DEVICES = { 'READ-SPB-58X24-375': 'READ-SPB-58X24-50', A04634: 'A04624' };
+  const DEVICES = { 'READ-SPB-58X24-375': 'READ-SPB-58X24-50', A04634: 'A04624', DA303: 'DA-KEYMO-FH' };
   const SLEEVED = { 'SICO-HYB46M': [772, 79], 'SICO-HYB46-DTM': [761, 79], 'SF-SOCOM-RC2': [640, 75], 'SF-RC4': [630, 75], 'SANDMAN-X': [690, 82], 'OCL-POLONIUM-30': [580, 81] };   // length and radius
   const REACH = { pistol: 500, carbine: 800, mid: 1000, rifle: 1300 };   // gas port to bolt face
   const TUBES = { 'VLTOR-RE-A5': 794, 'MILTUBESET-308': 719, 'PKG-308': 1000, 'MAG482-BLK': 794 };   // the last one is a stock that brings its own tube
@@ -389,7 +391,7 @@
       : ['Suppressor adapter', 'Suppressor', 'Suppressor cover'];
     const up = whole ? ['Optic mount', 'Scope rings', 'Scope', 'Scope level', 'Red dot', 'Holographic sight', 'IR laser']
       : ['Scope', 'Scope level', 'Red dot', 'Holographic sight', 'Weapon light', 'Light mount', 'Backup sights', 'IR laser', 'Remote switch'];
-    const down = whole ? ['Magazine tube', 'Magwell', 'Magazine', 'Magazine extension', 'Shell carrier', 'Forend', 'Foregrip', 'Bipod', 'IR light', 'Weapon light', 'Light mount']
+    const down = whole ? ['Magazine tube', 'Magwell', 'Magazine', 'Magazine extension', 'Shell carrier', 'Forend', 'Handguard', 'Foregrip', 'Bipod', 'IR light', 'Weapon light', 'Light mount']
       : ['ARCA rail', 'Rail section', 'Sling mount', 'Foregrip', 'Bipod', 'IR light'];
     const order = [...left, ...right, ...up, ...down, 'Sling swivels', 'Sling'];
     const placed = items.filter(i => !order.includes(i.role)).map(i => moved(i).box);
@@ -415,13 +417,16 @@
   // Published sizes in hundredths of an inch: length and height for lights and sights, length and radius for suppressors.
   const LAMPS = { 69424: [215, 127], 69260: [339, 147], 69458: [290, 130], 'X300U-B': [360, 113], 'X300T-A': [376, 113], 69400: [235, 120], 69401: [235, 120], 'LTT-TLR7XSUB': [235, 120] };
   const DOTS = { 'HS507C-X2': [178, 115], 'HS507C-X3': [178, 115], 'HE507C-GR-X2': [178, 115], 'RMR-HD': [215, 119], 'SRO2-C-2200001': [220, 140], 'HS507K-X2': [160, 95], 'HE507K-GR-X2': [160, 95], 'EPS-CARRY-RD-2': [162, 95, 'closed'], 'HE507COMP-RD': [200, 130], 'HE509T-RD-X2': [160, 113, 'closed'], 'EPS-RD-2': [162, 104, 'closed'], 'DFST-MRD3': [183, 120], 'DFXL-MRD5': [203, 132], 'AIMP-ACRO-P2': [188, 122, 'closed'] };
-  const CANS = { SU5185: [806, 88, 'osprey'], SU1544: [470, 74], GH4501: [875, 69], 'BDE-45': [690, 75] };
+  const CANS = { SU5185: [806, 88, 'osprey'], 'WOLVERINE-PBS1': [740, 75], SU1544: [470, 74], GH4501: [875, 69], 'BDE-45': [690, 75] };
   const BRAKES = { 'A419-HF-ST-65': [200, 50] };   // length past the barrel, and radius
-  const PER = { p32: 20, p380: 21, p9: 20, p45: 37, n556: 19, w308: 27, cm65: 27, g12: 42 };   // how much longer a magazine gets with each extra round
-  const WIDE = { p9: 118, w308: 290, cm65: 290, g12: 300 };
+  const PER = { p32: 20, p380: 21, p9: 20, p45: 37, n556: 19, w308: 27, cm65: 27, x39: 24, g12: 42 };   // how much longer a magazine gets with each extra round
+  const BEND = { x39: 3.4 };   // cartridges with enough taper to curve the magazine, in degrees an inch
+  const WIDE = { p9: 118, w308: 290, cm65: 290, x39: 255, g12: 300 };
   const CLOSER = { 'Magazine tube': 'No published length to draw it from', Sights: 'Too small to show at this size', Trigger: 'The factory trigger is shown', 'Charging handle': 'Too small to show at this size', Safety: 'Too small to show at this size', Follower: 'Inside the magazine tube', 'Shell lifter': 'Inside the receiver', 'Optic plate': 'A thin plate under the red dot', 'Barrel work': 'Work done on the barrel itself', 'Finish work': 'A change to the finish or edges', 'Grip texture': 'A texture cut into the frame', Zeroing: 'A service, with nothing to see', 'Trigger job kit': 'Inside the frame', Controls: 'Too small to show at this size', Hammer: 'Too small to show at this size', 'Rear bag': 'It sits under the stock when you shoot', 'Wind meter': 'You hold it in your hand', 'Heat shield': 'No side view of it yet', 'Switch mount': 'Too small to show at this size', 'Sling swivels': 'Too small to show at this size', Sharpener: 'A separate tool', Trainer: 'A separate blunt copy',
-    Stock: 'The factory stock is shown', Brace: 'The factory brace is shown', Handguard: 'The factory handguard is shown', Grips: 'The factory grips are shown', 'Grip module': 'The factory grip is shown', 'Sling loops': 'Too small to show at this size', 'Sling mount': 'Too small to show at this size', 'Threaded barrel': 'Inside the slide, apart from its threads', 'Slide release': 'Too small to show at this size', 'Magazine extension': 'The magazine you picked already covers it', Ammunition: UNSEEN.Ammunition };
+    Stock: 'The factory stock is shown', Brace: 'The factory brace is shown', Handguard: 'The factory handguard is shown', Grips: 'The factory grips are shown', Grip: 'The factory grip is shown', 'Muzzle device': 'The factory muzzle device is shown', 'Suppressor insert': 'Inside the back of the suppressor', 'Suppressor collar': 'Inside the back of the suppressor', 'Grip module': 'The factory grip is shown', 'Sling loops': 'Too small to show at this size', 'Sling mount': 'Too small to show at this size', 'Threaded barrel': 'Inside the slide, apart from its threads', 'Slide release': 'Too small to show at this size', 'Magazine extension': 'The magazine you picked already covers it', Ammunition: UNSEEN.Ammunition };
 
+  // Handguards for a rifle sold whole: published length in hundredths of an inch (0: as long as the factory one), and whether it is railed all round.
+  const HANDS = { 'MI-AK': [0, true], 'MAG619-BLK': [0], 'MAG586-BLK': [1170], 'MI-AKMDI': [600], 'MI-AK-ALPHA-6': [600], 'GKR-10MS': [1000], 'MI-AKMDI-M70': [600], 'MI-AKMDI-M92': [0] };
   const pistolDot = (x, deck, [len, h, closed]) => { const a = x - len / 2, z = x + len / 2; return closed
     ? join([poly([[a, deck], [a, deck - h + 12], [a + 10, deck - h], [z - 10, deck - h], [z, deck - h + 12], [z, deck]]), rect(a + 14, deck - h + 14, len - 28, h - 44, 'm', 5), rect(z - 14, deck - h + 14, 7, h - 34, 'h', 3), rect(a, deck - 16, len, 4, 'd')])
     : join([poly([[a, deck], [a, deck - 34], [z - 76, deck - 38], [z - 50, deck - h], [z - 6, deck - h], [z, deck - h + 8], [z, deck]]), rect(a + 10, deck - 28, len - 92, 12, 'm', 4), poly([[z - 60, deck - 40], [z - 42, deck - h + 12], [z - 16, deck - h + 12], [z - 16, deck - 40]], 'h'), rect(a + 24, deck - 22, 22, 9, 'd', 3)]); };
@@ -431,6 +436,13 @@
     : turned([[x, r * .72], [x + 26, r * .72], [x + 34, r - 3], [x + 44, r], [x + len - 12, r], [x + len, r - 8]], { rings: [x + 34, x + 90, x + len - 40] });
   /** The part of a longer magazine that hangs below the one in the photo. */
   const longer = ([x, y, lean], wide, by) => { const k = Math.tan(lean * Math.PI / 180), w = wide / 2 * .86, at = d => x + k * d, slab = (a, b, r, cls) => poly([[at(a) - r, y + a], [at(a) + r, y + a], [at(b) + r, y + b], [at(b) - r, y + b]], cls); return join([slab(-64, by, w), slab(-52, by - 26, w * .5, 'm'), slab(by - 20, by + 4, w + 6), slab(by - 14, by - 8, w, 'h')]); };
+  /** The same for a magazine that curves, like an AK's: it keeps turning by `bend` degrees an inch. */
+  const curved = ([x, y, lean], wide, by, bend) => {
+    const steps = 16, len = by + 34, turn = i => (lean + bend * (len * i / steps - 34) / 100) * Math.PI / 180, mid = [[x - 34 * Math.sin(turn(0)), y - 34 * Math.cos(turn(0))]];
+    for (let i = 1; i <= steps; i++) { const a = turn(i - .5), [px, py] = mid[i - 1]; mid.push([px + Math.sin(a) * len / steps, py + Math.cos(a) * len / steps]); }
+    const band = (l, r, a = 0, b = steps) => { const side = o => mid.slice(a, b + 1).map(([px, py], i) => [px + o * Math.cos(turn(a + i)), py - o * Math.sin(turn(a + i))]); return [...side(l), ...side(r).reverse()]; }, w = wide / 2;
+    return join([poly(band(-w, w)), poly(band(-w * .62, -w * .38, 1, steps - 1), 'm'), poly(band(-w * .1, w * .14, 1, steps - 1), 'm'), poly(band(w * .42, w * .62, 1, steps - 1), 'm'), poly(band(-w - 7, w + 7, steps - 1)), poly(band(-w, w, steps - 1).map(([a, b]) => [a, b - 6]), 'h')]);
+  };
   const drum = ([x, y], r) => ({ svg: [['b', r], ['m', r * .8], ['b', r * .62], ['h', r * .2]].map(([c, q]) => `<circle class="${c}" cx="${n(x)}" cy="${n(y + r * .55)}" r="${n(q)}"/>`).join(''), box: [x - r, y - r * .45, x + r, y + r * 1.55] });
   const shells = ([x, y]) => join([rect(x - 290, y - 60, 580, 150, 'b', 8), ...Array.from({ length: 6 }, (_, i) => join([rect(x - 270 + i * 92, y - 130, 80, 200, 'm', 8), rect(x - 270 + i * 92, y + 62, 80, 50, 'h', 4), rect(x - 256 + i * 92, y - 120, 12, 176, 'h', 5)])), rect(x - 290, y - 30, 580, 36, 'd', 4)]);
 
@@ -439,9 +451,7 @@
   /** Like assemble, for a gun or knife sold whole: its own picture, with the add-ons you pick placed on it. */
   root.assembleArm = function assembleArm(arm, picks) {
     const S = root.armSpot(arm, picks[0]?.sku), items = [], unseen = [], seen = new Set(), on = new Map(picks.filter(p => p.part && p.sku).map(p => [p.role, p]));
-    const get = r => on.get(r), sku = r => on.get(r)?.sku, main = picks[0], [reference] = S.size, muz = S.muzzle, knife = !muz, pistol = !!S.rail;
-    // Variants can share a trace but have different open lengths. Scale every layer together.
-    const wide = knife ? Math.round(main.part.specs.open * 100) : reference, ratio = wide / reference;
+    const get = r => on.get(r), sku = r => on.get(r)?.sku, main = picks[0], [wide] = S.size, muz = S.muzzle, knife = !muz, pistol = !!S.rail;
     const add = (role, piece, move, extra) => { if (!piece || !on.has(role)) return; seen.add(role); items.push({ role, sku: sku(role), name: get(role).part.name, move, ...piece, ...extra }); };
     const k = pistol ? .5 : 1, threaded = main.fit?.threaded || get('Threaded barrel'), can = sku('Suppressor'), rail = S.opt?.[1];
     if (get('Sling') && S.butt) add('Sling', webbing([S.butt[0], S.butt[1]], [S.front[0], S.front[1]], 620, /PADDED|PB/.test(sku('Sling'))), [0, 420]);
@@ -451,8 +461,9 @@
     const mag = get('Magazine')?.part, foot = S.well ?? S.mag;
     // Draw the extension under the traced base so its upper edge follows the original contour.
     if (mag && S.mag) {
-      const have = main.part.specs?.rounds ?? 0, extra = (mag.specs?.rounds ?? 0) - have, by = Math.min(520, extra * (PER[main.fit?.chamber] ?? 20));
+      const bend = BEND[main.fit?.chamber], have = S.holds ?? main.part.specs?.rounds ?? 0, extra = (mag.specs?.rounds ?? 0) - have, by = Math.min(bend ? 760 : 520, extra * (PER[main.fit?.chamber] ?? 20));   // S.holds: what the magazine in the picture takes, when the version picked comes with another
       if (/drum/i.test(mag.name)) add('Magazine', drum(S.mag, 210), [0, 300 * k]);
+      else if (by > 24 && bend) add('Magazine', curved(S.mag, WIDE[main.fit?.chamber], by, bend), [0, 300]);
       else if (by > 24) add('Magazine', longer(pistol ? [S.mag[0], S.mag[1], -S.mag[2]] : S.mag, S.mag[3] ?? WIDE[main.fit?.chamber] ?? 235, by), [0, 300 * k]);
       else { seen.add('Magazine'); unseen.push({ role: 'Magazine', sku: sku('Magazine'), name: mag.name, why: by < -24 ? 'It sits higher than the one shown' : 'Looks like the one shown' }); }
     }
@@ -460,12 +471,13 @@
     if (more && S.mag && !items.some(i => i.role === 'Magazine')) add('Magazine extension', longer([S.mag[0], S.mag[1], -S.mag[2]], S.mag[3], more * (PER[main.fit?.chamber] ?? 20)), [0, 300 * k]);
 
     /* exterior details in front of the complete silhouette */
-    items.push({ role: main.role, sku: main.sku, name: main.part.name, move: [0, 0], ...trace(S.shape, 0, 0, { sx: ratio, sy: ratio }) }); seen.add(main.role);
+    items.push({ role: main.role, sku: main.sku, name: main.part.name, move: [0, 0], ...trace(S.shape, 0, 0) }); seen.add(main.role);
     const dev = sku('Muzzle device'), side = BRAKES[dev];
     if (dev) add('Muzzle device', side ? join([turned([[muz - 34, side[1] + 5], [muz + 16, side[1] + 5], [muz + 20, side[1]], [muz + side[0], side[1]]], { rings: [muz + 18] }), ...[.3, .52, .74].map(t => rect(muz + side[0] * t, -side[1] * .55, 22, side[1] * 1.1, 'd', 8))]) : trace(DEVICES[dev] ?? dev, muz - 175, 0), [260, 0]);
     if (get('Suppressor adapter')) add('Suppressor adapter', trace('READ-ATLAS-XL-HUB', muz - 40, 0), [420, 0]);
     if (can) {
-      const at = muz + (pistol ? threaded ? 6 : 0 : dev ? -140 : 0) + (get('Suppressor adapter') ? 60 : 0);
+      const direct = get('Suppressor').part.fit?.direct;   // screws on in place of the factory muzzle device, so it covers it
+      const at = direct ? muz - 110 : muz + (pistol ? threaded ? 6 : 0 : dev ? -140 : 0) + (get('Suppressor adapter') ? 60 : 0);
       const cover = can === 'OCL-POLONIUM-30' ? polonium(at) : CANS[can] ? roundCan(at, CANS[can]) : trace(can, at, 0);
       // Some variants use the plain silhouette even with a threaded tip. Bridge the exposed seam.
       const seam = cover && pistol && !get('Threaded barrel') && at > muz ? rect(muz - 6, -21, at - muz + 10, 42, 'b') : null;
@@ -476,9 +488,11 @@
     if (get('Magwell') && foot) { const w = (S.well ? foot[2] : foot[3] ?? 118) / 2, [x, y] = foot; add('Magwell', poly([[x - w - 6, y - 62], [x + w + 8, y - 62], [x + w + 18, y - 22], [x - w - 18, y - 22]]), [0, 180 * k]); }
 
     /* on top */
-    let deck = rail;
-    const base = get('Optic mount');
-    if (base && S.opt) { const len = /1301|1437|2814|2815/.test(sku('Optic mount')) ? 260 : 520; add('Optic mount', { svg: `<path class="b" d="${pathOf([...teeth(S.opt[0] - len / 2, S.opt[0] + len / 2, rail - 24), [S.opt[0] + len / 2, rail + 8], [S.opt[0] - len / 2, rail + 8]])}"/>`, box: [S.opt[0] - len / 2, rail - 24, S.opt[0] + len / 2, rail + 8] }, [0, -200]); deck = rail - 24; }
+    let deck = rail, base = get('Optic mount');
+    if (base?.part.fit?.fits && S.opt && main.fit?.needsBase) {   // clamps to the rail on the side of the receiver and reaches over the top
+      const [x, len] = [S.opt[0], sku('Optic mount') === 'SM-13' ? 760 : 560], top = rail - 34;
+      add('Optic mount', join([poly([...teeth(x - len / 2, x + len / 2, top), [x + len / 2, rail - 4], [x + 150, rail + 6], [x + 120, 70], [x - 150, 70], [x - 180, rail + 6], [x - len / 2, rail - 4]]), rect(x - 130, 24, 230, 34, 'm', 6), rect(x - 60, rail + 26, 100, 40, 'd', 8)]), [0, -200]); deck = top;
+    } else if (base && S.opt) { const len = /1301|1437|2814|2815/.test(sku('Optic mount')) ? 260 : 520; add('Optic mount', { svg: `<path class="b" d="${pathOf([...teeth(S.opt[0] - len / 2, S.opt[0] + len / 2, rail - 24), [S.opt[0] + len / 2, rail + 8], [S.opt[0] - len / 2, rail + 8]])}"/>`, box: [S.opt[0] - len / 2, rail - 24, S.opt[0] + len / 2, rail + 8] }, [0, -200]); deck = rail - 24; }
     const scope = sku('Scope');
     if (scope && S.opt) {   // rings sit either side of the turrets, on the rail
       const [turret] = SCOPES[scope] ?? [660], [h, wide] = RINGS[sku('Scope rings')] ?? [110, 1], y = deck - h, mid = S.opt[0];
@@ -505,6 +519,12 @@
     /* on the front end */
     // The housing and its mounting block sit behind the light in side projection.
     if (get('Forend') && S.forend) { const [a, b, c, d] = S.forend; add('Forend', join([poly([[a - 10, b + 14], [c + 10, b + 14], [c + 24, b + 40], [c + 24, d], [c, d + 16], [a, d + 16], [a - 24, d - 10]]), ...Array.from({ length: 5 }, (_, i) => rect(a + 50 + i * (c - a - 100) / 5, (b + d) / 2, 96, 22, 'd', 11)), rect(a, b + 24, c - a, 12, 'm', 5)]), [0, 360]); }
+    const hand = HANDS[sku('Handguard')];
+    if (hand && S.forend) {
+      const [a, b, c, d] = S.forend, z = hand[0] ? a + hand[0] : c, top = hand[1] ? b : -14, slots = Array.from({ length: Math.floor((z - a - 60) / 158) }, (_, i) => rect(a + 40 + i * 158, (top + d) / 2 - 12, 126, 28, 'd', 14));
+      const railed = () => [poly([...teeth(a, z, b - 10), [z, b + 20], [a, b + 20]]), poly([...teeth(a, z, d + 12).map(([x, y]) => [x, 2 * (d + 12) - y]), [z, d - 20], [a, d - 20]]), poly([...teeth(a + 20, z - 20, (b + d) / 2 - 26), [z - 20, (b + d) / 2 + 26], [a + 20, (b + d) / 2 + 26]], 'm')];
+      add('Handguard', join([poly([[a, top], [z - 14, top], [z, top + 12], [z, d - 14], [z - 14, d], [a, d]]), ...(hand[1] ? railed() : slots), ...(hand[1] ? [] : [rect(a + 10, top + 8, z - a - 24, 9, 'm', 4)])]), [0, 360]);
+    }
     if (get('Light mount') && S.lamp) add('Light mount', join([rect(S.lamp[0] - 330, S.lamp[1] - 20, 150, 44, 'b', 8), rect(S.lamp[0] - 318, S.lamp[1] - 12, 126, 10, 'm')]), [140, 300]);
     const lamp = sku('Weapon light');
     if (lamp && pistol && LAMPS[lamp]) add('Weapon light', pistolLamp(...S.rail, LAMPS[lamp], muz), [160, 200]);
@@ -521,33 +541,52 @@
     const front = Math.max(wide, ...items.filter(i => /Suppressor|Compensator|Muzzle|Threaded/.test(i.role)).map(i => i.box[2]));
     return { items, unseen, clash: [], frame, apart, inches: front / 100, long: [0, front], knife, shown: S.sku, scale: Math.min(1, Math.max(.2, wide / 3400)) };
   };
-  // Use the same contour for the artwork, the openings and the last painted edge.
-  // Keep the fill rectangles inside the trace bounds so the SVG also measures correctly.
-  function knifeDef(key, [boundary, ridge, detail]) {
-    const [b, m, h] = root.ARM_SHAPES[key], [left, top, right, bottom] = boxOf(key);
-    const [heel, y] = ridge.match(/-?\d+/g).map(Number);
-    const plane = `x="${left}" y="${top}" width="${right - left}" height="${bottom - top}"`;
-    return defsOf([], `<clipPath id="cut-${key}"><path clip-rule="evenodd" d="${b}"/></clipPath>
-      <clipPath id="face-${key}"><path d="${boundary}H${right}V-200Z"/></clipPath>
-      <linearGradient id="steel-${key}" gradientUnits="userSpaceOnUse" x1="${heel}" y1="30" x2="${right}" y2="-30">
-        <stop stop-color="#34405a"/><stop offset=".22" stop-color="#697797"/><stop offset=".52" stop-color="#414d68"/><stop offset=".78" stop-color="#7988a6"/><stop offset="1" stop-color="#34415c"/>
-      </linearGradient>
-      <g id="s-${key}" class="shape">
-        <path class="b" style="stroke:none" fill-rule="evenodd" d="${b}"/>
+  // Knife drawings use their own 1000-unit artboards. Only the artboard-to-page
+  // conversion is shared. The selected SKU supplies all contours and paint.
+  function knifeDef(key, art) {
+    const [outline, grip, bevel] = root.ARM_SHAPES[key];
+    const { width, heel, metal, tone, detail, grain } = art;
+    const finishes = {
+      black: ['#222835','#485065','#272e3e','#525c71','#232b39'],
+      satin: ['#778396','#d2d7df','#929faf','#e2e5ed','#929cac'],
+      stone: ['#707d90','#adb8c8','#828fa6','#c7cfd9','#748399'],
+      worn: ['#565764','#9a96a0','#736f7b','#aba7ae','#666874'],
+      blast: ['#6c7584','#9ba7b7','#828d9f','#a5b1c3','#70798d']
+    };
+    const handles = {
+      black: ['#4b5466','#242a38','#171b25','#343c4b'],
+      blue: ['#82bbf1','#286db3','#1e518e','#4282bf'],
+      navy: ['#5e5b97','#383870','#20204a','#43427a'],
+      olive: ['#818369','#555944','#393c30','#666c51'],
+      sand: ['#d2b993','#987c5b','#64503c','#ae8c65'],
+      taupe: ['#a49e90','#776f63','#514d47','#847d71'],
+      leather: ['#bf8262','#82422b','#4b2920','#965535'],
+      steel: ['#e0e6eb','#a0aab9','#788395','#b5bfce']
+    };
+    const gradient = (id, colors, axis) => `<linearGradient id="${id}-${key}" ${axis}>${colors.map((c,i) => `<stop offset="${i/(colors.length-1)}" stop-color="${c}"/>`).join('')}</linearGradient>`;
+    const texture = grain === 'mesh' ? 'M0 0L7 7M7 0L0 7' : grain === 'rubber' ? 'M0 6L6 0L12 6L6 12Z' : 'M1 1h1M4 5h2M7 2h1M1 7h1';
+    const pitch = grain === 'mesh' ? 7 : grain === 'rubber' ? 12 : 9;
+    return defsOf([], `<clipPath id="cut-${key}"><path clip-rule="evenodd" d="${outline}"/></clipPath>
+      ${gradient('steel', finishes[metal], `gradientUnits="userSpaceOnUse" x1="${heel}" y1="40" x2="1000" y2="-50"`)}
+      ${gradient('grip', handles[tone], 'x2="0" y2="1"')}
+      <pattern id="texture-${key}" width="${pitch}" height="${pitch}" patternUnits="userSpaceOnUse">
+        <path d="${texture}" fill="none" stroke="#030914" stroke-width="1.8" opacity=".65"/>
+        <path d="${texture}" transform="translate(0 1.5)" fill="none" stroke="#f3f6ff" opacity=".38"/>
+      </pattern>
+      <g id="s-${key}" class="shape" transform="scale(${width / 1000})" stroke-linejoin="round" stroke-linecap="round">
         <g clip-path="url(#cut-${key})">
-          <path class="m" fill-rule="evenodd" d="${m}"/><path class="h" fill-rule="evenodd" opacity=".8" d="${h}"/>
-          <g clip-path="url(#face-${key})">
-            <rect ${plane} fill="url(#steel-${key})"/>
-            <path d="${ridge}H${right}V${bottom}H${left}V${y}Z" fill="#10182d" opacity=".52"/>
-            <path d="${ridge}" fill="none" stroke="#c1cfec" stroke-opacity=".55" stroke-width="1.4"/>
-            ${detail ? `<path d="${detail}" fill="#10182d" opacity=".65"/>` : ''}
-          </g>
+          <path d="${outline}" fill-rule="evenodd" fill="url(#steel-${key})"/>
+          <path d="${bevel}" fill="#0a1328" fill-opacity="${metal === 'black' ? .52 : .24}" stroke="#edf5ff" stroke-opacity=".35" stroke-width="1.6"/>
+          ${['stone','worn'].includes(metal) ? `<path d="${outline}" fill="url(#texture-${key})" opacity="${metal === 'worn' ? .42 : .15}"/>` : ''}
+          <path d="${grip}" fill="url(#grip-${key})" stroke="#111727" stroke-width="2.4"/>
+          ${grain ? `<path d="${grip}" fill="url(#texture-${key})" opacity=".54"/>` : ''}
+          ${detail}
         </g>
-        <path class="b" style="fill:none" stroke-linejoin="round" d="${b}"/>
+        <path class="b" style="fill:none" d="${outline}"/>
       </g>`);
   }
   /** One complete gun's or knife's outline, added to the page the first time it is needed. */
-  root.armDef = key => root.KNIFE_FACETS?.[key] ? knifeDef(key, root.KNIFE_FACETS[key]) : root.ARM_SHAPES?.[key] ? defsOf([[key, root.ARM_SHAPES[key]]]) : '';
+  root.armDef = key => root.KNIFE_ART?.[key] ? knifeDef(key, root.KNIFE_ART[key]) : root.ARM_SHAPES?.[key] ? defsOf([[key, root.ARM_SHAPES[key]]]) : '';
   root.shapeDefs = () => defsOf(Object.entries(SHAPES), Object.entries(SHOES).map(([key, d]) => `<clipPath id="shoe-${key}"><path d="${d}"/></clipPath>`).join(''));
   const defsOf = (list, clips = '') => `<svg class="gun" style="position:absolute;width:0;height:0" aria-hidden="true"><defs>${clips}${list.map(([k, [b, m, h]]) => `<g id="s-${k}" class="shape"><path class="b" fill-rule="evenodd" d="${b}"/><path class="m" fill-rule="evenodd" d="${m}"/><path class="h" fill-rule="evenodd" d="${h}"/></g>`).join('')}</defs></svg>`;
 })(globalThis);

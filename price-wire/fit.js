@@ -94,7 +94,7 @@
     const fitOf = asked => {
       const role = asked === 'Barrel' && whole ? whole : asked;                  // a complete gun brings its own barrel
       const sku = build.slots.some(s => s.role === role) ? find(role).chosen : null, f = parts[sku]?.fit ?? {};
-      return role === (whole ?? 'Barrel') ? { ...f, bullet: f.bullet ?? caliber?.bullet, length, magnum: caliber?.magnum, caliber: caliber?.name, caliberId: caliber?.id } : f;
+      return role === (whole ?? 'Barrel') ? { ...f, bullet: f.bullet ?? caliber?.rated ?? caliber?.bullet, length, magnum: caliber?.magnum, caliber: caliber?.name, caliberId: caliber?.id } : f;
     };
     const live = role => {
       const s = build.slots.find(x => x.role === role);
@@ -188,7 +188,7 @@
         ? 'This sight bolts on but sits 0.41" higher than the ones the mount is made for, so the dot ends up high. The mount it comes with, or one made for the Duty RDS, puts it at the right height.'
         : 'This mount is cut for the taller Duty RDS, so this sight would sit too low. Pick a mount made for Micro-size sights.', null, false, { name: 'Aimpoint', url: 'https://support.aimpoint.us/knowledge/duty-rds-footprint' });
     }
-    if (by('Suppressor') && muzzle.mount === 'none') {
+    if (by('Suppressor') && muzzle.mount === 'none' && !can.direct) {
       say('conflict', ['Muzzle device', 'Suppressor'], 'This brake has nothing for a suppressor to lock onto. Switch to a suppressor mount, or leave the suppressor off.');
     } else if (can.takes && muzzle.mount && !can.takes.includes(muzzle.mount)) {
       // It can still lock on through an adapter, if the adapter threads into the suppressor and grips this muzzle device.
@@ -227,16 +227,27 @@
       if (dot && gun.fit.noDot) say('conflict', ['Red dot', gun.role], gun.fit.noDot);
       else if (dot && gun.fit.needsPlate) { if (!by('Optic plate')) say('extra', ['Red dot', gun.role], gun.fit.needsPlate, 'Optic plate'); }
       else if (dot && gun.fit.sight) say('extra', ['Red dot', gun.role], gun.fit.sight, null, true);
-      if (by('Weapon light') && gun.fit.noRail) say('conflict', ['Weapon light', gun.role], gun.fit.noRail);
+      // A bare handguard holds nothing until it is swapped for one with rails or slots. Lasers need Picatinny; the rest go on either.
+      const hand = fit('Handguard'), swap = picks.some(p => p.role === 'Handguard') ? 'Handguard' : null;
+      if (gun.fit.noRail) for (const role of ['Weapon light', 'IR light', 'Foregrip', 'IR laser']) if (by(role) && !hand.lights) say('conflict', [role, gun.role], gun.fit.noRail, swap);
+      if (gun.fit.noRail && by('IR laser') && hand.lights && !hand.picatinny) say('conflict', ['IR laser', 'Handguard'], 'This laser clamps to a Picatinny rail, and this handguard has M-LOK slots. Pick a railed handguard.');
       const plate = fit('Optic plate'), suits = list => [].concat(dot?.fit.print ?? dot?.fit.footprint).some(p => list.includes(p));   // some sights come with an adapter for a second pattern
       if (dot && plate.holds && !suits(plate.holds)) say('conflict', ['Optic plate', 'Red dot'], 'This plate is cut for a different sight pattern. Pick the one that matches your red dot.');
       else if (dot && !plate.holds && !by('Optic mount') && gun.fit.prints && !gun.fit.noDot && !suits(gun.fit.prints)) say('conflict', ['Red dot', gun.role], gun.fit.otherPrint ?? 'The plate it comes with is cut for a different sight pattern.', by('Optic plate') || !picks.some(p => p.role === 'Optic plate') ? null : 'Optic plate');
       const base = fit('Optic mount');
       if (dot && base.holds && !suits(base.holds)) say('conflict', ['Optic mount', 'Red dot'], 'This mount is cut for a different sight pattern. Pick one that matches your red dot.');
       if (dot?.fit.print && by('Optic mount') && !base.holds) say('extra', ['Red dot', 'Optic mount'], 'This sight bolts to a cut or a plate, not a rail. It needs a rail adapter plate to go on this mount.');
-      if (dot && gun.fit.needsBase && !by('Optic mount')) say('conflict', ['Red dot'], gun.fit.needsBase, 'Optic mount');
+      for (const role of ['Red dot', 'Holographic sight']) if (by(role) && gun.fit.needsBase && !by('Optic mount')) say('conflict', [role], gun.fit.needsBase, 'Optic mount');
       const thread = fit('Threaded barrel').thread ?? gun.fit.thread;
-      if (thread && by('Suppressor')) say('extra', ['Suppressor'], `This barrel is threaded ${thread}. Order the suppressor's mount to match, because most come set up for something else.`, null, true);
+      const ends = picks.some(p => p.role === 'Muzzle device');
+      if (by('Suppressor') && can.direct) {   // screws onto the barrel itself, through a threaded insert
+        const insert = fit('Suppressor insert'), collar = by('Suppressor collar');
+        if (by('Muzzle device')) say('conflict', ['Suppressor', 'Muzzle device'], 'This suppressor screws straight onto the barrel, where the muzzle device goes. Set the muzzle device to None.');
+        if (thread && (insert.turns ?? can.direct) !== thread) say('conflict', ['Suppressor', gun.role], insert.turns ? `This insert is threaded ${insert.turns}, and the barrel is ${thread}.` : `This suppressor comes threaded ${can.direct}, and this barrel is ${thread}. It needs the matching insert.`, picks.some(p => p.role === 'Suppressor insert') && !insert.turns ? 'Suppressor insert' : null);
+        if (/^24/.test(insert.turns) && !collar) say('conflict', ['Suppressor insert'], 'The 24 mm insert needs the M24 collar to lock.', 'Suppressor collar');
+      } else if (by('Suppressor') && can.takes && ends && !by('Muzzle device')) say('conflict', ['Suppressor'], 'This suppressor locks onto a muzzle device. Add one it fits.', 'Muzzle device');
+      if (thread && muzzle.thread && muzzle.thread !== thread) say('conflict', ['Muzzle device', gun.role], `This muzzle device is threaded ${muzzle.thread}, and the barrel is ${thread}.`);
+      if (thread && by('Suppressor') && !can.direct && !(ends && can.takes)) say('extra', ['Suppressor'], `This barrel is threaded ${thread}. Order the suppressor's mount to match, because most come set up for something else.`, null, true);
       if (fit('Compensator').ownBarrel && by('Threaded barrel')) say('conflict', ['Compensator', 'Threaded barrel'], 'This compensator comes with its own barrel, so you only need one of the two.');
       if (fit('Compensator').needsLight && !by('Weapon light')) say('extra', ['Compensator'], fit('Compensator').needsLight, 'Weapon light');
       if (by('Compensator') && by('Suppressor')) say('conflict', ['Compensator', 'Suppressor'], 'Both go on the end of the barrel. Pick one.');
