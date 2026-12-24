@@ -1,0 +1,70 @@
+/* The cinematic edition. Loaded after the page's own styles; everything here is scoped to .cine, so the ordinary page never changes. */
+.cine .hero.film{min-height:clamp(540px,calc(100svh - 212px),900px);background:#05060a;touch-action:pan-y}
+.cine .hero.film::before{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;background:linear-gradient(90deg,rgb(5 6 10/.82),rgb(5 6 10/.5) 26%,transparent 52%),radial-gradient(120% 90% at 60% 45%,transparent 58%,rgb(3 4 7/.8))}
+.cine .hero.film::after{background:linear-gradient(transparent 68%,var(--night));z-index:1}
+.cine .hero.film canvas{cursor:grab}.cine .hero.film canvas:active{cursor:grabbing}
+.cine .film .hero-in,.cine .film .reel{z-index:2;transition:opacity .5s,translate .9s cubic-bezier(.16,1,.3,1),filter .5s;pointer-events:none}
+.cine .film .hero-in>*,.cine .film .reel>*{pointer-events:auto}
+.cine .film .hero-in.off{opacity:0;translate:-60px 0;filter:blur(8px);visibility:hidden;transition:opacity .35s,translate .5s,filter .35s,visibility 0s .5s}
+.cine .film .hero-in{padding-bottom:clamp(96px,13vh,150px)}
+.cine .reel{position:absolute;left:0;bottom:0;max-width:min(620px,100vw);padding:0 var(--pad) clamp(104px,15vh,150px);opacity:0;visibility:hidden}
+.cine .reel.on{opacity:1;visibility:visible}
+.cine .reel h2{font-size:clamp(46px,7.4vw,112px);letter-spacing:-.01em;line-height:.98;text-shadow:0 0 44px color-mix(in srgb,var(--c) 55%,transparent)}.cine .reel h2 a{text-decoration:none}
+.cine .reel>p{margin-top:14px;font-size:clamp(16px,1.4vw,19px);max-width:34em;text-shadow:0 1px 12px #05060a}.cine .reel .btn{margin-top:22px;padding:12px 22px;font-size:17px}.cine .reel-price b{font-size:1.5em;color:var(--ink)}
+.cine .reel-nav{position:absolute;z-index:3;left:0;right:0;bottom:clamp(18px,3.4vh,34px);display:flex;align-items:center;gap:4px;padding:0 var(--pad)}.cine .reel-nav .names{position:relative;display:flex;gap:4px;min-width:0;overflow-x:auto;scrollbar-width:none;overscroll-behavior-x:contain}
+.cine .reel-nav button:not(.icon-btn){position:relative;padding:12px 14px 13px;min-height:44px;color:var(--ink-2);font-weight:500;white-space:nowrap;border-radius:var(--r);transition:color .25s}.cine .reel-nav button:not(.icon-btn)::after{content:"";position:absolute;left:14px;right:14px;bottom:5px;height:2px;border-radius:2px;background:var(--c,var(--gold));scale:0 1;transform-origin:0;transition:scale .5s cubic-bezier(.16,1,.3,1);box-shadow:0 0 12px var(--c,var(--gold))}
+.cine .reel-nav button:hover{color:var(--ink)}.cine .reel-nav [aria-pressed=true]{color:#fff!important}.cine .reel-nav [aria-pressed=true]::after{scale:1!important}.cine .reel-nav .icon-btn{width:44px;height:44px;flex:none}.cine .reel-nav button:first-child{--c:var(--gold)}
+.cine .film .flap{filter:drop-shadow(0 12px 30px rgb(0 0 0/.6))}
+
+/* The item page: a window onto the set, edge to edge */
+.cine figure.stage.deep{position:relative;margin:0 calc(var(--pad)*-1) 34px;padding:0 0 18px;border-width:1px 0;border-radius:0;background:#05060a;isolation:isolate}
+.cine .deep canvas.solid{display:block;width:100%;height:min(74svh,800px);min-height:420px;cursor:grab;touch-action:pan-y;outline-offset:-4px}.cine .deep canvas.solid.held{cursor:grabbing}
+.cine .deep:not(.flat)::before,.cine .shot-film::before{content:"";position:absolute;inset:0 0 auto;height:min(74svh,800px);min-height:420px;z-index:1;pointer-events:none;background:radial-gradient(115% 95% at 50% 46%,transparent 56%,rgb(3 4 7/.78)),linear-gradient(rgb(5 6 10/.72),transparent 34%,transparent 82%,#05060a)}
+.cine .credit{position:relative;z-index:2;margin:0;padding:clamp(20px,4vh,40px) var(--pad) 0}.cine .deep:not(.flat) .credit{position:absolute;inset:0 0 auto;pointer-events:none}
+.cine .credit h2.title{font-size:clamp(40px,6.4vw,96px);line-height:1;letter-spacing:-.01em;text-shadow:0 0 46px color-mix(in srgb,var(--c) 55%,transparent),0 2px 18px #05060a}.cine .credit p{max-width:46ch;text-shadow:0 1px 10px #05060a,0 0 2px #05060a;text-wrap:pretty}
+.cine .deep .stage-bar{position:relative;z-index:2;padding:0 var(--pad);margin-top:12px}.cine .deep:not(.flat) .stage-bar{margin-top:-30px}.cine .deep .stage-bar p{text-shadow:0 1px 8px #05060a}.cine .deep figcaption{padding:0 var(--pad)}.cine .deep #changed{max-width:62ch}
+/* The same width as on the ordinary page: its ruler text is sized for that. */.cine .deep.flat>.gun{margin:0 calc(var(--pad) + clamp(12px,2vw,28px) + 1px);width:auto}.cine .deep+#changed{margin:-10px 0 28px;max-width:70ch}
+.cine .deep.photo{min-height:min(74svh,800px);padding-bottom:18px}.cine .deep.photo canvas.solid{position:absolute;inset:0 0 auto;height:min(74svh,800px);cursor:default}.cine .deep.photo .x{position:relative;z-index:1;display:block;margin:0 auto;height:min(74svh,800px);min-height:420px;width:min(760px,86vw);padding:clamp(120px,20vh,190px) 0 40px;background:none;transform:perspective(1100px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg));transition:transform .35s cubic-bezier(.2,.8,.3,1);clip-path:none;overflow:visible}.cine .deep.photo .x::after{display:none}
+.cine .deep.photo .x img{filter:grayscale(1) invert(1) brightness(var(--glow,1)) contrast(1.25)}
+
+/* On an item's page the category tabs shrink to a strip, so the item gets the screen */
+@media(min-width:1001px){.cine.on-item #cats{padding-top:0;gap:0;border-bottom:1px solid var(--line)}.cine.on-item .cat{margin:0;padding:9px 14px 10px;border:0;border-radius:0;background:none;text-align:center;box-shadow:none}.cine.on-item .cat svg,.cine.on-item .cat span{display:none}.cine.on-item .cat b{font-size:17px;font-weight:500;color:var(--ink-2)}.cine.on-item .cat[aria-current]{box-shadow:inset 0 -2px var(--c)}.cine.on-item .cat[aria-current] b,.cine.on-item .cat:hover b{color:#fff}}
+.cine.on-item .wrap{padding-top:14px}.cine.on-item .crumb,.cine.on-item .back{margin-bottom:14px}.cine .about{max-width:70ch;margin:-12px 0 26px}.cine .about+#changed,.cine #changed+.about{margin-top:-14px}
+
+/* Solid cards */
+.lift{position:relative;display:block}.lift svg{display:block}.lift canvas{position:absolute;inset:-14% -4%;width:108%;height:128%;pointer-events:none;opacity:0;transition:opacity .5s}.lift.solid canvas{opacity:1}.lift.solid svg{opacity:0;transition:opacity .4s .1s}
+.solid3d .model-pic{overflow:hidden}.solid3d .band .lift canvas{inset:-30% -4%;width:108%;height:160%}
+.cine .model,.cine .deal,.cine .panel,.cine .add{--glowsize:340px}.cine .model::before,.cine .deal::before,.cine .band::before{content:"";position:absolute;inset:0;z-index:0;pointer-events:none;opacity:0;transition:opacity .3s;background:radial-gradient(340px circle at var(--mx,50%) var(--my,50%),color-mix(in srgb,var(--c) 17%,transparent),transparent 70%)}.cine .deal{position:relative}.cine .band::before{inset:0 calc(var(--pad)*-1);background:radial-gradient(560px circle at calc(var(--mx,50%) + var(--pad)) var(--my,50%),color-mix(in srgb,var(--c) 13%,transparent),transparent 70%)}
+.cine .band>*,.cine .deal>*{position:relative;z-index:1}.cine .band h3{position:static}.cine .band>div:first-child{position:static}
+@media(hover:hover){.cine .model:hover::before,.cine .deal:hover::before,.cine .band:hover::before{opacity:1}.cine .model{transition:border-color .25s,box-shadow .35s,translate .45s cubic-bezier(.16,1,.3,1)}.cine .model:hover{translate:0 -5px;box-shadow:0 18px 50px -14px color-mix(in srgb,var(--c) 42%,transparent)}}
+
+/* The shot */
+.shot-film{position:relative;margin:0 calc(var(--pad)*-1) 34px;background:#05060a;border-block:1px solid var(--line);overflow:hidden;isolation:isolate}
+.shot-film canvas{display:block;width:100%;height:min(70svh,740px);min-height:420px}.cine .shot-film::before{height:100%}
+.shot-film i.bar,.shot-film::after{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;border-block:0 solid #000;transition:border-width .6s cubic-bezier(.16,1,.3,1)}.shot-film.rolling::after,.shot-film.landed::after{border-block-width:clamp(20px,6svh,58px)}
+.shot-top{position:absolute;z-index:2;left:var(--pad);top:clamp(20px,4vh,36px);transition:opacity .4s}.shot-top .credit{padding:0}.shot-load{margin-top:8px;font-size:clamp(17px,1.5vw,21px);color:var(--ink-2);text-shadow:0 1px 10px #05060a}.rolling .shot-top,.landed .shot-top{opacity:0}
+.hud{position:absolute;z-index:2;left:var(--pad);right:var(--pad);top:clamp(34px,9svh,84px);display:flex;flex-wrap:wrap;gap:8px clamp(20px,4vw,64px)}.hud dt{color:var(--ink-2);font-size:15px;text-shadow:0 1px 8px #05060a}.hud dd{font-size:clamp(22px,2.7vw,40px);line-height:1.1;min-width:4.6em;text-shadow:0 0 24px color-mix(in srgb,var(--c) 60%,transparent),0 1px 8px #05060a}.hud div:first-child dd{color:#fff}
+.shot-bar{position:absolute;z-index:3;left:var(--pad);right:var(--pad);bottom:clamp(30px,7.6svh,76px);display:flex;align-items:end;justify-content:space-between;gap:16px 28px}.shot-bar p{max-width:52ch;font-size:17px;text-shadow:0 1px 10px #05060a,0 0 3px #05060a}.shot-bar .btn{padding:13px 24px;font-size:17px;flex:none}.rolling .shot-bar .btn{opacity:0;transition:opacity .3s}
+
+@media(max-width:1000px){
+  .cine .hero.film{min-height:min(88svh,820px)}.cine .hero.film::before{background:linear-gradient(transparent 32%,rgb(5 6 10/.72) 62%,rgb(5 6 10/.9))}
+  .cine .reel{max-width:100vw}.cine .reel h2{font-size:clamp(44px,12vw,84px)}
+}
+@media(max-width:760px){
+  .cine .deep canvas.solid,.cine .deep:not(.flat)::before{height:52svh;min-height:350px}.cine .deep .stage-bar{flex-wrap:wrap}.cine .deep:not(.flat) .stage-bar{margin-top:-8px}.cine .credit p{font-size:15px}
+  .cine .deep.photo,.cine .deep.photo .x,.cine .deep.photo canvas.solid{height:auto;min-height:62svh}.cine .deep.photo .x,.cine .deep.photo canvas.solid{height:62svh}
+  .shot-film canvas{height:calc(100svh - 320px);min-height:460px}.hud{gap:6px 18px}.hud dd{font-size:23px;min-width:4.4em}.shot-bar{flex-direction:column;align-items:stretch}.shot-bar .btn{justify-content:center}.shot-bar p{font-size:16px}
+  .cine .hero.film{min-height:max(610px,calc(100svh - 316px))}.cine .reel-nav .names{gap:0;margin-left:-14px}.cine .film .hero-in,.cine .reel{padding-bottom:104px}
+}
+@media(max-width:1000px){.cine.on-item .cat svg,.cine.on-item .cat span{display:none}.cine.on-item .cat{padding:9px 6px}.cine.on-item .cat b{font-size:15px;font-weight:500}.cine.on-item #cats{padding-top:8px;padding-bottom:8px;gap:6px}}
+.cine #view:focus{outline:0}
+/* Cuts between pages */
+@media(prefers-reduced-motion:no-preference){
+  .cine .reel.on>*{animation:credit .9s both cubic-bezier(.16,1,.3,1)}.cine .reel.on>:nth-child(1){animation-delay:.42s}.cine .reel.on>:nth-child(2){animation-delay:.56s}.cine .reel.on>:nth-child(3){animation-delay:.64s}.cine .reel.on>:nth-child(4){animation-delay:.72s}
+  @keyframes credit{from{opacity:0;translate:0 26px;filter:blur(10px)}}
+  ::view-transition-old(root){animation:cut-out .26s both ease-in}::view-transition-new(root){animation:cut-in .5s .06s both cubic-bezier(.16,1,.3,1)}
+  @keyframes cut-out{to{opacity:0;transform:scale(1.035);filter:brightness(.3)}}@keyframes cut-in{from{opacity:0;transform:scale(.975)}}
+  ::view-transition-group(item){animation-duration:.62s;animation-timing-function:cubic-bezier(.3,.9,.25,1)}::view-transition-old(item),::view-transition-new(item){height:100%;object-fit:cover;overflow:clip}::view-transition-old(item){object-fit:contain}
+  @supports(animation-timeline:view()){/* not .grp: its dropdowns are placed against their buttons, which must hold still */.cine .model,.cine .band,.cine .plot{animation:rise linear both;animation-timeline:view();animation-range:entry 0% entry 55%}@keyframes rise{from{opacity:.25;transform:translateY(46px)}}}
+}
+@media print{.cine .hero.film,.cine .deep canvas.solid,.shot-film{display:none}.cine svg.gun.stage[hidden]{display:block!important}}
