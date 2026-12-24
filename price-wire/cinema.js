@@ -6,7 +6,7 @@
   const html3 = document.documentElement; let on = !!(window.Show && window.Film && canDraw); html3.classList.add('cine'); html3.classList.toggle('solid3d', on); window.FILM_ON = on;
   const HEX = { heavy: '#ff2a4d', long: '#2cc8ff', whisper: '#a56bff', cold: '#2dffb5', follow: '#ff9a1f', custom: '#e3b34c', tactical: '#ff2a4d', pistols: '#2cc8ff', shotguns: '#ff9a1f', knives: '#a56bff', swords: '#d3deef', holsters: '#2dffb5', gear: '#ff74c8' };
   const own = new Map(), pageRender = render, pageStage = stage, pageGun = gun, pageFlap = flap, pageRange = rangePage, pagePhoto = photoAt, touch = matchMedia('(hover:none)').matches;
-  const up = document.currentScript?.getAttribute('src').replace(/price-wire\/cinema\.js.*$/, '') ?? ''; if (up) photoAt = (t, size) => { const u = pagePhoto(t, size); return /^https?:/.test(u) ? u : up + u; };   // the copy in ALTERNATE/ sits one folder down
+  const up = document.querySelector('script[src$="price-wire/feed.js"]')?.getAttribute('src').replace('price-wire/feed.js', '') ?? ''; if (up) photoAt = (t, size) => { const u = pagePhoto(t, size); return /^https?:/.test(u) ? u : up + u; };   // ALTERNATE is one folder down, and the photos are where the prices are
 
   /* ---------- sound ---------- */
   let kit = null, ear = null, level = 0; const bytes = new Uint8Array(64);
@@ -28,9 +28,11 @@
   /* ---------- what to show ---------- */
   const drawingOf = (b, a) => { if (!drawable(b)) return null; if (!isWhole(b)) return assemble(b, a.picks, a.length); outline(armSpot(b, a.picks[0].sku).shape); return assembleArm(b, a.picks); };
   const ownedIn = (b, g) => new Set(g ? g.items.filter(i => i.sku && S.owned[keyOf(b, i.sku)]).map(i => i.role) : []);
-  const sceneOf = (b, a, g = drawingOf(b, a)) => ({ id: b.id, key: `${b.id}|${g ? g.items.map(i => i.sku).join() + a.length : ''}`, g, acc: HEX[hue(b)] ?? '#e3b34c', owned: ownedIn(b, g), apart: UI.apart, blade: !!g?.knife, power, does: doesOf });
+  const sceneOf = (b, a, g = drawingOf(b, a)) => ({ id: b.id, key: `${b.id}|${g ? g.items.map(i => i.sku).join() + a.length : ''}`, g, acc: HEX[hue(b)] ?? '#e3b34c', owned: ownedIn(b, g), apart: UI.apart, blade: !!g?.knife, power, does: doesOf, off: offOf(b.id) });
   /** What is switched on: '' nothing, 'on' whatever can be seen by eye, 'night' the infrared kind, through night vision. */
   let power = ''; try { power = ['on', 'night'].find(k => localStorage.getItem('partsLedger.power') === k) ?? ''; } catch { /* not remembered */ }
+  /** Which ones are switched off on their own, by item: { id: [sku] }. The Power button clears it. */
+  let offs = {}; try { offs = JSON.parse(localStorage.getItem('partsLedger.off')) ?? {}; } catch { /* not remembered */ } const offOf = id => new Set(Array.isArray(offs[id]) ? offs[id] : []);
   const doesOf = p => window.Power?.of(p, F.parts[p.sku]) ?? [], switched = g => [...new Map((g?.items ?? []).filter(i => i.sku && F.parts[i.sku]).map(i => [i.sku, { id: i.sku, role: i.role, does: doesOf({ role: i.role, sku: i.sku, name: F.parts[i.sku].name }) }])).values()].filter(e => e.does.length);
   let flat = false; try { flat = localStorage.getItem('partsLedger.flat') === '1'; } catch { /* not remembered */ }
 
@@ -41,10 +43,13 @@
     });
     gun = (b, a, how) => { const r = pageGun(b, a, how); if (how.room || how === 'home') { const id = `m${own.size + 1}`; own.set(id, { b, g: r }); r.svg = new Safe(`<span class="lift" data-of="${esc(b.id)}">${r.svg.s.replace('<svg ', `<svg data-solid="${id}" `)}<canvas aria-hidden="true"></canvas></span>`); } return r; };
     const apart = act.apart; act.apart = el => { apart(el); const v = Film.shown(); if (v) { v.sc.apart = UI.apart; v.turn = v.spin = 0; v.asleep = false; Film.wake(); } cue(UI.apart ? 'lift' : 'clack', { size: .7 }); if (UI.apart) cue('whoosh', { dur: .6, gain: .6 }); };
-    const flip = to => {
-      power = to; try { localStorage.setItem('partsLedger.power', power); } catch { /* not remembered */ } const v = Film.shown(); if (v) { v.sc.power = power; v.asleep = false; Film.wake(); } tellPower(); cue('clack', { size: .12 }); cue('tick', { gain: power ? 1 : .6 });
+    const flip = (to, off) => {
+      const v = Film.shown(); power = to; if (v && off) { if (off.length) offs[v.sc.id] = off; else delete offs[v.sc.id]; } try { localStorage.setItem('partsLedger.power', power); localStorage.setItem('partsLedger.off', JSON.stringify(offs)); } catch { /* not remembered */ } if (v) { v.sc.power = power; v.sc.off = offOf(v.sc.id); v.asleep = false; Film.wake(); } tellPower(); cue('clack', { size: .12 }); cue('tick', { gain: power ? 1 : .6 });
     };
-    act.power = () => flip(power ? '' : 'on'); act.night = () => flip(power === 'night' ? 'on' : 'night');
+    act.power = () => flip(power ? '' : 'on', []);
+    /** One of them, on its own. Switching one on while the power is off leaves the rest off, and switching off the last one turns the power off. */
+    act.flick = el => { const v = Film.shown(); if (!v) return; const all = switched(v.sc.g).map(e => e.id), off = new Set(power ? all.filter(k => v.sc.off.has(k)) : all), k = el.dataset.sku; if (!off.delete(k)) off.add(k); if (off.size === all.length) flip('', []); else flip(power || 'on', [...off]); };
+    act.night = () => flip(power === 'night' ? 'on' : 'night');
     act.addpower = () => { const el = $$('.add,.slot').find(x => LIVE.has($('h4', x)?.textContent) && $('.pick', x)), pick = el && $('.pick', el); if (!el) return; el.scrollIntoView({ block: 'center', behavior: calm.matches ? 'auto' : 'smooth' }); pick.focus({ preventScroll: true }); };
     act.flat = () => { flat = !flat; try { localStorage.setItem('partsLedger.flat', flat ? '1' : '0'); } catch { /* not remembered */ } render(); };
   }
@@ -52,8 +57,10 @@
   /** The switch and what it says, for what is fitted now. */
   function tellPower() {
     const b = $('[data-act=power]'), n = $('[data-act=night]'), say = $('#lit'), v = Film.shown(); if (!b || !v) return; const list = switched(v.sc.g), ir = list.some(e => e.does.some(d => d.light === 'ir')); if (power === 'night' && !ir) v.sc.power = 'on'; const how = v.sc.power;
-    b.setAttribute('aria-pressed', !!how); n.hidden = !(ir && how); n.setAttribute('aria-pressed', how === 'night'); const on = how ? [...Power.on(list, how === 'night').keys()].map(k => F.parts[k].name.split(/,| with /)[0]) : [];
-    say.innerHTML = !how ? '' : on.length ? html`<b>${how === 'night' ? 'Through night vision' : 'Switched on'}:</b> ${on.join(', ')}.${how === 'night' ? ' Infrared can’t be seen without it.' : ''}`.s : html`Nothing fitted here has a switch yet. <button class="as-link" data-act="addpower">Add a light, laser or sight</button>`.s;
+    b.setAttribute('aria-pressed', !!how); n.hidden = !(ir && how); n.setAttribute('aria-pressed', how === 'night'); const short = k => F.parts[k].name.split(/,| with /)[0], on = how ? [...Power.on(list.map(e => ({ ...e, off: v.sc.off.has(e.id) })), how === 'night').keys()] : [], off = how === 'night' ? list.filter(e => e.does.some(d => d.dayOnly) && !v.sc.off.has(e.id)).map(e => short(e.id)) : [], row = $('.switches');
+    if (row) { row.hidden = list.length < 2; const keys = list.map(e => e.id).join(); if (row.dataset.of !== keys) { row.dataset.of = keys; row.innerHTML = html`${list.map(e => html`<button class="flick" data-act="flick" data-k="flick-${e.id}" data-sku="${e.id}" title="${e.role}"><i></i>${short(e.id)}</button>`)}`.s; } for (const x of $$('.flick', row)) { const is = !!how && !v.sc.off.has(x.dataset.sku); x.setAttribute('aria-pressed', is); x.classList.toggle('idle', is && !on.includes(x.dataset.sku)); } }
+    say.classList.toggle('quiet', how === 'on' && on.length > 0 && list.length > 1);   // the switches already say it, so this is only for screen readers
+    say.innerHTML = !how ? '' : on.length ? html`<b>${how === 'night' ? 'Through night vision' : 'Switched on'}:</b> ${on.map(short).join(', ')}.${how === 'night' ? ' Infrared can’t be seen without it.' : ''}${off.length ? ` ${off.join(' and ')} ${off.length > 1 ? 'aren’t' : 'isn’t'} rated for night vision, so ${off.length > 1 ? 'they are' : 'it is'} off.` : ''}`.s : list.length ? how === 'night' ? html`Nothing that is switched on shows through night vision.${off.length ? ` ${off.join(' and ')} ${off.length > 1 ? 'aren’t' : 'isn’t'} rated for it.` : ''}`.s : '' : html`Nothing fitted here has a switch yet. <button class="as-link" data-act="addpower">Add a light, laser or sight</button>`.s;
   }
   const hint = () => touch ? 'Drag to turn it. Tap a part for details.' : 'Drag to turn it. Point at a part to name it, click for details.';
 
@@ -63,7 +70,7 @@
     fig.classList.add('deep'); const more = $('#changed', head), text = $('p', head), first = text?.textContent.match(/^(.+?\.)\s+(?=[A-Z])(.+)$/s), shown = first?.[2].match(/^([^:.]{3,60}): /)?.[1]; if (more) fig.after(more); if (first && first[2].length > 60 && text !== more) { text.textContent = shown ? `${first[1]} ${shown}.` : first[1]; fig.insertAdjacentHTML('afterend', html`<p class="soft about">${first[2]}</p>`.s); } fig.prepend(head); head.classList.add('credit');
     const photo = fig.classList.contains('photo'), solid = on && (photo || !flat), svg = $('svg.gun.stage', fig), bar = $('.stage-bar', fig);
     if (on && !photo && bar) { const say = $('#named', bar); if (!flat && say) say.textContent = hint(); let row = $('button', bar)?.parentNode === bar ? document.createElement('div') : null; if (row) { row.className = 'row'; row.append($('button', bar)); bar.append(row); } else bar.append(row = Object.assign(document.createElement('div'), { className: 'row' })); row.insertAdjacentHTML('beforeend', html`<button class="btn" data-act="flat" data-k="flat">${flat ? 'See it in 3D' : 'See the drawing'}</button>`.s);
-      if (!flat && window.Power && b.slots?.some(s => LIVE.has(s.role))) { row.insertAdjacentHTML('afterbegin', html`<button class="btn power" data-act="power" data-k="power" aria-pressed="false"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" class="icon" aria-hidden="true"><path d="M8 1.8v6M4.4 4a5.3 5.3 0 1 0 7.2 0"/></svg>Power</button><button class="btn power night" data-act="night" data-k="night" aria-pressed="false" hidden>Night vision</button>`.s); bar.insertAdjacentHTML('beforeend', '<p id="lit" class="soft" role="status"></p>'); } }
+      if (!flat && window.Power && b.slots?.some(s => LIVE.has(s.role))) { row.insertAdjacentHTML('afterbegin', html`<button class="btn power" data-act="power" data-k="power" aria-pressed="false"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" class="icon" aria-hidden="true"><path d="M8 1.8v6M4.4 4a5.3 5.3 0 1 0 7.2 0"/></svg>Power</button><button class="btn power night" data-act="night" data-k="night" aria-pressed="false" hidden>Night vision</button>`.s); bar.insertAdjacentHTML('beforeend', '<div class="switches" role="group" aria-label="Fitted lights, lasers and sights" hidden></div><p id="lit" class="soft" role="status"></p>'); } }
     fig.classList.toggle('flat', !solid); if (!solid) return;
     const cv = document.createElement('canvas'); cv.className = 'solid'; if (photo) cv.setAttribute('aria-hidden', 'true'); else { cv.tabIndex = 0; cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', `${b.codename} in 3D. Use the arrow keys to turn it.`); svg.setAttribute('hidden', ''); }
     head.after(cv); const sc = { ...sceneOf(b, a, photo ? null : undefined), carried }; Film.stage(cv, sc); if (!photo) tellPower();

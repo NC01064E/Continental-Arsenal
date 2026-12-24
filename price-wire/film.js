@@ -56,13 +56,14 @@
   /** Works out what is on in this frame. sc.power: 'on', 'night' or nothing, and sc.does(part) what a part can do. Gives how far the room has darkened for it, 0 to 1. */
   function energise(v, sc, dt, still) {
     const how = v.model && root.Power && sc.power || '';
-    if (how !== v.how || v.wired !== v.model) {
-      if (how !== v.how) { v.since = still ? 9 : 0; v.said = false; } v.how = how; v.wired = v.model; v.lit = v.beams = false;
-      const on = how ? root.Power.on(v.model.parts.filter(p => p.glass?.length).map(p => ({ id: p, does: sc.does?.(p) ?? [] })), how === 'night') : new Map();
-      for (const p of v.model?.parts ?? []) { const does = on.get(p); p.lit = does ? does.map(d => ({ ...d, level: 0 })) : null; if (does) { v.lit = true; v.beams ||= does.some(d => d.kind !== 'reticle'); } }
+    const off = how ? [...sc.off ?? []].join() : '';   // sc.off: the ones switched off on their own, by sku
+    if (how !== v.how || v.wired !== v.model || v.offs !== off) {
+      const same = how === v.how, flick = same && v.wired === v.model; if (!same) { v.since = still ? 9 : 0; v.said = false; } v.how = how; v.wired = v.model; v.offs = off; v.lit = v.beams = false;
+      const on = how ? root.Power.on(v.model.parts.filter(p => p.glass?.length).map(p => ({ id: p, does: sc.does?.(p) ?? [], off: !!sc.off?.has(p.sku) })), how === 'night') : new Map();
+      for (const p of v.model?.parts ?? []) { const does = on.get(p); if (does && !(flick && p.lit)) p.from = flick && !still ? v.since : 0; p.lit = does ? does.map(d => ({ ...d, level: 0 })) : null; if (does) { v.lit = true; v.beams ||= does.some(d => d.kind !== 'reticle'); } }
     }
     const night = how === 'night' ? 1 : 0, dark = v.lit ? v.beams ? 1 : .35 : 0; v.night = still ? night : near(v.night ?? 0, night, 9, dt); if (Math.abs(v.night - night) < .004) v.night = night; v.dark = still ? dark : near(v.dark ?? 0, dark, 5, dt); if (Math.abs(v.dark - dark) < .002) v.dark = dark;
-    if (v.lit) { v.since += dt; for (const p of v.model.parts) if (p.lit) for (const d of p.lit) d.level = catching(d.kind, v.since) * clamp(p.in * 8 - 7); if (v.beams && !v.said && v.since > DELAY.laser) { v.said = true; if (!still) play('neon', { gain: .35 }); } }
+    if (v.lit) { v.since += dt; for (const p of v.model.parts) if (p.lit) for (const d of p.lit) d.level = catching(d.kind, v.since - (p.from ?? 0)) * clamp(p.in * 8 - 7); if (v.beams && !v.said && v.since > DELAY.laser) { v.said = true; if (!still) play('neon', { gain: .35 }); } }
     return v.dark;
   }
 

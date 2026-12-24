@@ -205,7 +205,7 @@
     const holo = fit('Holographic sight'), hasHolo = by('Holographic sight');
     if (hasHolo && by('Red dot')) say('extra', ['Holographic sight', 'Red dot'], 'Both sights want the same spot on the top rail. Confirm there\'s room for the two, or set one to None.');
     if (hasHolo && by('Scope')) say('extra', ['Holographic sight', 'Scope'], 'A scope usually leaves no room on the top rail for this sight. Plan to swap between them, or set one to None.');
-    if (holo.nightVision === false && by('IR laser')) say('extra', ['Holographic sight', 'IR laser'], 'This sight isn\'t made for night vision, and your IR laser needs it. The EXPS3 models work with both.');
+    for (const [role, what, more] of [['Holographic sight', 'sight', ' The EXPS3 models work with both.'], ['Red dot', 'sight', ''], ['Scope', 'scope', '']]) if (by(role) && fit(role).nightVision === false && by('IR laser')) say('extra', [role, 'IR laser'], `This ${what} isn't made for night vision, and your IR laser needs it.${more}`);
 
     // Lights, lasers and switches
     const light = fit('Weapon light'), ir = fit('IR light'), laser = fit('IR laser'), sw = fit('Remote switch');

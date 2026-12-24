@@ -241,7 +241,8 @@ void main(){vec2 at=gl_FragCoord.xy/uR,d=(at-.5)*uFringe;vec3 c;
   vec2 fp=(at*2.-1.-uC)*vec2(uR.x/uR.y,1.);fp.x+=fp.y*uLean;if(uVeil>0.)c+=uVeil*falling(fp)*(c*.7+vec3(.045,.055,.075));
   c=pow(1.-exp(-c*1.25),vec3(.92));c+=(hash(gl_FragCoord.xy+fract(uT))-.5)*.018;o=vec4(c+vec3(.012,.013,.02),1.);}`],
     /* The sight, over the hall as the eye sees it. uSort: 0 a scope, 1 holographic, 2 a red dot in a tube, 3 one in a pistol's window, 4 a rear ring and front post, 5 a notch and post. */
-    sight: [FLAT, `${HEAD}out vec4 o;uniform vec2 uR,uC,uMid,uMark;uniform vec4 uLook,uTrace;uniform vec3 uPupil,uHot,uGlow,uTail;uniform float uSort,uTime,uWarm,uSize,uBlow,uThin;uniform sampler2D uPic;
+    /* uMag: 0 a scope's cross, 1 a holographic ring seen through a magnifier, 2 a dot seen through one. */
+    sight: [FLAT, `${HEAD}out vec4 o;uniform vec2 uR,uC,uMid,uMark;uniform vec4 uLook,uTrace;uniform vec3 uPupil,uHot,uGlow,uTail;uniform float uSort,uTime,uWarm,uSize,uBlow,uThin,uLit,uMag;uniform sampler2D uPic;
 float hash(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
 vec3 pic(vec2 a){return texture(uPic,clamp(a,vec2(.002),vec2(.998))).rgb;}
@@ -259,7 +260,7 @@ void main(){vec2 at=gl_FragCoord.xy/uR,s0=(at*2.-1.-uC)*vec2(uR.x/uR.y,1.),p=s0/
       vec2 a=e/mil;float s=px/mil,w=max(mix(.022,.0135,uThin),s*.62),far=smoothstep(4.,18.,mil/px),ax=abs(a.x),ay=abs(a.y),hx=abs(fract(a.x+.5)-.5),hy=abs(fract(a.y+.5)-.5),hx2=abs(fract(a.x)-.5),hy2=abs(fract(a.y)-.5),gap=step(.22,max(ax,ay));
       float bars=max(on(ay-w,s)*step(.22,ax),on(ax-w,s)*step(.22,ay)),ticks=max(max(on(hx-w,s)*on(ay-.24,s)*step(.6,ax),on(hy-w,s)*on(ax-.24,s)*step(.6,ay)),max(on(hx2-w,s)*on(ay-.13,s),on(hy2-w,s)*on(ax-.13,s))*gap)*far;
       float row=floor(-a.y+.5),tree=row>=2.?on(length(vec2(hx,hy))-w*1.7,s)*step(ax,row*.62+.3)*step(.5,ax)*far:0.,post=max(on(ay-max(.12,s*1.6),s)*step(10.,ax),on(ax-max(.12,s*1.6),s)*step(10.,a.y)),dot0=on(length(a)-max(.045,s*1.1),s);
-      float lit=smoothstep(9.,3.,length(a)),line=max(max(bars,ticks),tree*.9);v=mix(v,vec3(.012),max(line,post)*.92);v=mix(v,vec3(1.,.07,.05),clamp(line*lit*.55+dot0,0.,1.))+vec3(1.,.10,.07)*(line*lit*.25+dot0*.5);v+=vec3(1.,.08,.05)*exp(-length(e)/(px*7.))*.10;
+      float lit=smoothstep(9.,3.,length(a)),line=max(max(bars,ticks),tree*.9);if(uMag>.5){float z=length(a),y=abs(z-9.9),t=on(min(ax,ay)-.14,s)*step(9.9,z)*on(z-12.0,s),m1=uMag>1.5?on(z-max(uLook.w,s*1.3),s)*1.5+exp(-max(z-uLook.w,0.)*mil/(px*3.))*.42:max(on(y-max(.13,s*.7),s),t)*(.62+.75*noise(gl_FragCoord.xy*.55+floor(uTime*12.)*vec2(3.1,1.7)))*.92+on(z-max(uLook.w,s*1.15),s)*1.35+exp(-y*mil/(px*3.))*.13+exp(-z*mil/(px*4.))*.38;m1*=uLit;v=mix(v,uHot,clamp(m1*.85,0.,.92))+uHot*m1*.35;}else{v=mix(v,vec3(.012),max(max(line,post),dot0*(1.-uLit))*.92);v=mix(v,vec3(1.,.07,.05),clamp(line*lit*.55+dot0,0.,1.)*uLit)+vec3(1.,.10,.07)*(line*lit*.25+dot0*.5)*uLit;v+=vec3(1.,.08,.05)*exp(-length(e)/(px*7.))*.10*uLit;}
       v*=on(length(l-uPupil.xy)-uPupil.z+.10,.13)*on(q-.955,.05);c=mix(v,c,smoothstep(1.-px/R,1.+px/R,q));}
   }else if(uSort<3.5){float w,b,s=uSort<2.5?.014:.011;
     if(uSort<1.5){vec2 h=vec2(1.26,.90)*R;w=box(d,h,.10*R);b=min(box(d-vec2(0.,.03*R),vec2(1.50,1.11)*R,.20*R),box(d-vec2(0.,-1.75*R),vec2(1.22,.86)*R,.10*R));}
@@ -267,7 +268,7 @@ void main(){vec2 at=gl_FragCoord.xy/uR,s0=(at*2.-1.-uC)*vec2(uR.x/uR.y,1.),p=s0/
     else{w=box(d,vec2(1.04,.74)*R,.20*R);b=min(box(d-vec2(0.,-.02*R),vec2(1.20,.90)*R,.30*R),box(d-vec2(0.,-1.95*R),vec2(1.28,1.15)*R,.08*R));}
     float in1=on(w,s*.5);c=pic(at);vec3 g=c*vec3(.86,.95,.98)+uGlow*.012+vec3(.05,.06,.07)*smoothstep(.10,.0,abs(d.x*.5+d.y-.35*R))*.35;vec2 a=e/mil;float s1=px/mil,m;
     if(uSort<1.5){float q=length(a),ring=abs(q-9.9),tick=on(min(abs(a.x),abs(a.y))-.16,s1)*step(9.9,q)*on(q-12.2,s1),wide=max(.15,s1*.75);m=max(on(ring-wide,s1),tick)*(.72+.5*noise(gl_FragCoord.xy*.9))+on(q-max(uLook.w,s1*1.15),s1)*1.3;m+=exp(-ring*mil/(px*3.))*.16+exp(-q*mil/(px*4.))*.4;}
-    else{float q=length(a)-max(uLook.w,s1*1.3);m=on(q,s1)*1.5+exp(-max(q,0.)*mil/(px*3.2))*.45;}
+    else{float q=length(a)-max(uLook.w,s1*1.3);m=on(q,s1)*1.5+exp(-max(q,0.)*mil/(px*3.2))*.45;}m*=uLit;
     g=mix(g,uHot,clamp(m*.85,0.,.92))+uHot*m*.35;g+=vec3(.30)*smoothstep(1.2,1.6,m);c=mix(c,g,in1);float body=on(b,s)*(1.-on(w,s));c=mix(c,metal(d,max(b,-w),s),body);
   }else{c=pic(at);float s=px*1.1;vec3 dark=vec3(.012,.013,.016);
     if(uSort<4.5){vec2 g=vec2(abs(e.x)-.125-max(0.,e.y+.20)*.22,e.y+.17);float ears=box(g,vec2(.013,.20),.010),base=box(e-vec2(0.,-.66),vec2(.17,.30),.03),post=box(e-vec2(0.,-.22),vec2(.0125,.22),.002),f=min(min(ears,base),post);c=mix(c,metal(e,f,.008),on(f,s*1.6));
@@ -279,7 +280,7 @@ void main(){vec2 at=gl_FragCoord.xy/uR,s0=(at*2.-1.-uC)*vec2(uR.x/uR.y,1.),p=s0/
     /* The aiming game's sights up close, one kind for every kind of gun, at the size they are from behind it. uForm: which kind, how wide, how round, how bright its steel is.
        0 a pistol with a striker, 1 one with a hammer, 2 a revolver, 3 an AK, 4 a lever gun, 5 a peep sight, 6 a shotgun's ghost ring, 7 holographic, 8 a red dot in a tube, 9 one in a pistol's window.
        uAct: the slide's travel, the hammer, the cylinder's turn, the notch's or window's half width. uCase, uBrass: the empty case in the air: where, which way it points, how long, how thick, how blurred, how much of it shows. */
-    front: [FLAT, `${HEAD}out vec4 o;uniform vec2 uR,uC,uMid,uMark;uniform vec4 uLook,uForm,uAct,uCase,uBrass;uniform vec3 uHot,uGlow;uniform float uTime,uSize,uFlash;uniform sampler2D uPic;
+    front: [FLAT, `${HEAD}out vec4 o;uniform vec2 uR,uC,uMid,uMark;uniform vec4 uLook,uForm,uAct,uCase,uBrass;uniform vec3 uHot,uGlow;uniform float uTime,uSize,uFlash,uLit;uniform sampler2D uPic;
 float hash(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
 float box(vec2 p,vec2 h,float r){vec2 q=abs(p)-h+r;return length(max(q,0.))+min(max(q.x,q.y),0.)-r;}
@@ -298,7 +299,7 @@ vec3 glove(vec2 q,vec2 g,float d,float bev){float e=smoothstep(-bev,0.,d),z=sqrt
 /* What is seen through the glass: a little darker and greener, with its coating's sheen, and the dot, or the ring and dot. w: how far outside the window. */
 vec3 glass(vec3 c,vec2 d,vec2 e,float w,float R,float px,bool ring0){float mil=uLook.y;vec3 g=c*vec3(.84,.94,.98)+uGlow*.010;float x=d.x*.62+d.y*.9,sheen=smoothstep(.30*R,.0,abs(x-.52*R-uMid.x*2.))*.55+smoothstep(.10*R,.0,abs(x-.20*R-uMid.x*2.6))*.25;g+=(vec3(.018,.024,.030)+uGlow*.030)*sheen;g+=vec3(.05,.03,.09)*smoothstep(-.06*R,.0,w)*.5;vec2 a=e/mil;float s1=px/mil,m;
   if(ring0){float q=length(a),ring=abs(q-9.9),tick=on(min(abs(a.x),abs(a.y))-.14,s1)*step(9.9,q)*on(q-12.0,s1),wide=max(.13,s1*.7),grain=.62+.75*noise(gl_FragCoord.xy*.55+floor(uTime*12.)*vec2(3.1,1.7));m=max(on(ring-wide,s1),tick)*grain*.92+on(q-max(uLook.w,s1*1.15),s1)*1.35;m+=exp(-ring*mil/(px*3.))*.13+exp(-q*mil/(px*4.))*.38;}
-  else{float q=length(a)-max(uLook.w,s1*1.3);m=on(q,s1)*1.5+exp(-max(q,0.)*mil/(px*3.))*.42+exp(-max(q,0.)*mil/(px*14.))*.05;}
+  else{float q=length(a)-max(uLook.w,s1*1.3);m=on(q,s1)*1.5+exp(-max(q,0.)*mil/(px*3.))*.42+exp(-max(q,0.)*mil/(px*14.))*.05;}m*=uLit;
   g=mix(g,uHot,clamp(m*.85,0.,.92))+uHot*m*.35;return g+vec3(.30)*smoothstep(1.2,1.6,m);}
 void main(){vec2 at=gl_FragCoord.xy/uR,s0=(at*2.-1.-uC)*vec2(uR.x/uR.y,1.),p=s0/uSize,d=p-uMid,e=p-uMark;float px=2./uR.y/uSize,mil=uLook.y,W=uForm.y,tone=uForm.w,s=max(px*1.2,.0022);vec3 c=texture(uPic,at).rgb;
   if(uForm.x<2.5){ /* handguns */
@@ -474,6 +475,19 @@ void main(){float s=float(gl_VertexID>>1)/80.,side=(gl_VertexID&1)>0?1.:-1.,x=s*
 void main(){float e=1.-vQ.x*vQ.x,fall=pow(1.-vQ.y,1.5)*smoothstep(0.,.02,vQ.y),n=noise(vec2(vFar*70.+uRun*9.,vQ.x*2.4+3.)),m=noise(vec2(vFar*26.+uRun*5.,vQ.x*1.3));if(uShape.z>0.){float a=e*e*fall*(.35+.65*m)*.55*uShow;vec3 c=vec3(.80,.88,1.)*(.45+.55*uLamp)*.75+uAcc*.35;o=vec4(c*a,a*.5);return;}
   float k=e*fall*uShow*vEnd*smoothstep(uShape.y*.6,uShape.y*4.,vFar);if(k<.004)discard;vec2 d=vec2(n-.5,m-.5)*.05*k;vec3 c=finish(texture(uPic,clamp(gl_FragCoord.xy/uR+d,vec2(.002),vec2(.998))).rgb)+vec3(.55,.66,.80)*k*n*.26;float a=clamp(k*1.6,0.,1.);o=vec4(c*a,a);}`],
     /* The glare of a flash in the lens. */
+    /* The gun's laser and light, in the hall before the sight is laid over it. uAt: where they point, how big the laser's spot is and how wide the light. uFrom: where the beam leaves the gun. uPart 0: what the light falls on gets brighter. 1: the spot and the beam. 2: the glow of the light in the rain. */
+    ir: [FLAT, `${HEAD}out vec4 o;uniform vec2 uR,uFrom;uniform vec3 uTint;uniform vec4 uAt;uniform float uPart,uTime,uShow;float hash(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+void main(){vec2 a=vec2(uR.x/uR.y,1.),s=(gl_FragCoord.xy/uR*2.-1.)*a,q=s-uAt.xy*a;float r=length(q);if(uPart<.5){o=vec4(uTint*exp(-r*r/(uAt.w*uAt.w))*uShow,0.);return;}if(uPart>1.5){float k=r/uAt.w;o=vec4(uTint*(exp(-k*k)*.050+exp(-k*1.6)*.020)*uShow,0.);return;}
+  float n=hash(floor(gl_FragCoord.xy*.5)+floor(uTime*24.)),b=0.,k=r/uAt.z;if(uFrom.y>-8.){vec2 f=uFrom*a-uAt.xy*a;float h=clamp(dot(q,f)/dot(f,f),0.,1.),w=mix(.0022,.011,h*h);b=exp(-pow(length(q-f*h)/w,2.))*smoothstep(1.,.80,h)*(.10+.16*h+.30*step(.90,n)*h);}
+  o=vec4(uTint*(exp(-k*k)*(1.5+.7*n)+.07/(1.+k*k*.30)*smoothstep(22.,4.,k)+b)*uShow,0.);}`],
+    /* Seen through a night vision tube, the last thing drawn: one colour, brighter, grainy, round, and anything too bright for it blooms. uBloom: a reticle that is, where it is and how far it spreads. Less than 0: one that isn't, which stands clear of what is behind it. uSoft: how blurred it is. uField: how wide the round picture is. */
+    tube: [FLAT, `${HEAD}out vec4 o;uniform vec2 uR,uC;uniform vec4 uBloom;uniform float uTime,uNight,uSoft,uField;uniform sampler2D uPic;float hash(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+float eye(vec3 c){return dot(c,vec3(.24,.42,.34));}
+void main(){vec2 at=gl_FragCoord.xy/uR,a=vec2(uR.x/uR.y,1.),px=vec2(1./a.x,1.);vec3 c=texture(uPic,at).rgb;float l=eye(c),glow=0.;
+  for(int i=0;i<12;i++){float g=float(i)*2.39996,s=sqrt((float(i)+.5)/12.);vec2 d=vec2(cos(g),sin(g))*px*s;if(uSoft>0.)l+=eye(texture(uPic,at+d*uSoft).rgb);glow+=max(0.,eye(texture(uPic,at+d*.020).rgb)-.34);}
+  if(uSoft>0.)l/=13.;l=.46*(1.-exp(-l*7.5))+.14*l+.44*pow(l,4.)+glow*.030;float r=length((at*2.-1.-uBloom.xy)*a)/uBloom.w;if(uBloom.z<0.)l*=1.-.50*exp(-r*r)*(1.-smoothstep(.90,.99,l));else l=l*(1.-.34*uBloom.z)+uBloom.z*(exp(-r*r)*1.25+.42*exp(-r*1.15));
+  l+=(hash(floor(gl_FragCoord.xy*.62)+fract(uTime*7.3)*91.)-.5)*.075*(1.-.55*l);l=clamp(l,0.,1.25);vec3 n=vec3(.10,.94,.30)*l+vec3(.62,.5,.55)*smoothstep(.93,1.04,l);
+  float d=length((at*2.-1.-uC)*a)-uField;n=n*smoothstep(.05,-.16,d)+vec3(.02,.10,.04)*exp(-pow((d-.012)/.022,2.));o=vec4(mix(c,n,uNight),1.);}`],
     flare: [FLAT, `${HEAD}out vec4 o;uniform vec2 uR,uAt;uniform vec3 uHot;uniform vec2 uKind;void main(){vec2 q=(gl_FragCoord.xy/uR*2.-1.-uAt)*vec2(uR.x/uR.y,1.);float r=length(q);vec3 c=uHot*(exp(-r*r*(26.*uKind.x))*1.5+.05/(r*r*22.*uKind.x+.05)+exp(-abs(q.y)*70.)*exp(-abs(q.x)*1.5)*.7)+uHot.bgr*exp(-abs(q.y)*26.)*exp(-abs(q.x)*1.1)*.10;vec2 g=(gl_FragCoord.xy/uR*2.-1.+uAt*.55)*vec2(uR.x/uR.y,1.);c+=uHot.gbr*smoothstep(.20,.17,length(g))*.035;o=vec4(1.-exp(-c),0.);}`],
   };
 
@@ -591,7 +605,7 @@ void main(){float e=1.-vQ.x*vQ.x,fall=pow(1.-vQ.y,1.5)*smoothstep(0.,.02,vQ.y),n
       const puffs = !G && !still && since > 0 && since < 1.6 && O < 12 ? { uPuff: [0, 0, .03 + .46 * loud * (1 - Math.exp(-since * 9)) - O, (.03 + .40 * (1 - Math.exp(-since * 11))) * mix(.7, 1.15, clamp(first / 2600)) * loud], uAge: [size.hush ? .34 + since * 9 : since * 5, (size.hush ? .5 : 1) * smooth(0, .012, since) * (1 - smooth(.5, 1.5, since)), 3.7, 0] } : !still && G && since > 0 && since < .7 && after < .05 ? gasOf(ahead, since, G, glass0) : !still && run && after > 0 && spark < 2.6 ? { uPuff: [H[0] + spark * (G?.wind ?? 0) * .02, (G && !G.hit ? G.dust[1] : H[1]) + spark * .10, (G && !G.hit ? G.dust[2] : Z - .06) - O - spark * .05, .05 + .36 * power * (1 - Math.exp(-spark * 3.2))], uAge: [.75 + spark * 1.9, .34 * smooth(0, .02, spark) * (1 - smooth(.2, 1.5, spark)), 9.1, 1] } : null;
       const gas = smokeOver(w, h, puffs, base, eye, basis, c, k.F, at, !alive); let pane = null;
       v.view = {
-        w, h, f: k.F, c, z: 900 + v.run - at[2], t: clock + 40, cam, hues: Film.huesFor(v.sc.acc), acc: v.sc.acc, glow: Array(5).fill(dark), beat: run ? 0 : Film.env.beat(), lamp: 1, things, fire,
+        w, h, f: k.F, c, z: 900 + v.run - at[2], t: clock + 40, cam, hues: Film.huesFor(v.sc.acc), acc: v.sc.acc, glow: Array(5).fill(dark * (1 - .62 * (G?.night?.on ?? 0))), beat: run ? 0 : Film.env.beat(), lamp: 1, things, fire,
         hall: {
           mirror: view => solids(view, 1),
           room: view => {
@@ -611,10 +625,12 @@ void main(){float e=1.-vQ.x*vQ.x,fall=pow(1.-vQ.y,1.5)*smoothstep(0.,.02,vQ.y),n
             if (after >= 0 && run && struck2 && spark < 1.7 && !still) { use('sparks', { ...see, uFrom: [H[0], H[1], Z - O - .012], uWhen: [spark + .004, mix(.007, .022, smooth(0, .08, spark)), power, 1], uWay: 0, uShow: mix(.28, 1, smooth(0, .11, spark)) }); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, Math.round((tall ? 300 : 560) * clamp(power, .4, 1))); }
             gl.bindVertexArray(null); over(); gl.depthMask(true); gas.lay(view, 1);
             if (fire && !still) { const f = fire.at.map((x, i) => x - at[i]), dot = a => f[0] * a[0] + f[1] * a[1] + f[2] * a[2], z = dot(eye.ahead); if (z > .02) { gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.bindVertexArray(view.tri); const m = Math.max(...fire.c) / .30; use('flare', { uR: [w, h], uAt: [dot(eye.right) * k.F / asp / z + c[0], dot(eye.up) * k.F / z + c[1]], uHot: fire.c.map(x => x / .30 * m * (run && after > 0 ? .7 : .5)), uKind: [after > 0 && run ? 1.6 : 1, 0] }); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindVertexArray(null); } }
-            if (look) { gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); grab(w, h); const sort = { scope: 0, holo: 1, dot: sight.small ? 3 : 2, peep: 4, notch: 5 }[sight.is], mil = EYE * (sight.fixed ? sight.high : look.times) / 1000; gl.bindVertexArray(view.tri); const both = { uR: [w, h], uC: c, uMid: look.mid, uMark: look.mark, uHot: v.sc.sight?.hot ?? [1, .10, .07], uGlow: Show.rgb(v.sc.acc), uTime: t, uSize: big, uPic: 0 }, dot0 = (sight.moa ?? 2) * MOA / 2;
-              if (G && !glass0) use('front', { ...both, ...look.hot && { uHot: look.hot }, uForm: look.form, uAct: look.act, uCase: G.brass?.at ?? [0, 0, 0, 0], uBrass: G.brass?.is ?? [0, 0, 0, 0], uFlash: still ? 0 : blast, uLook: [look.ring, mil, 0, dot0] });
-              else use('sight', { ...both, uPupil: look.pupil, uSort: sort, uWarm: still ? 0 : .0011 * Math.sqrt(look.times), uBlow: (G?.blown ?? 0) * 2.2, uThin: G ? 1 : 0, uTrace: G?.trace ?? [0, 0, 1, 0], uTail: G?.tail ?? [0, 0, 1], uLook: [[.80, .54, .52, .46, .50, .5][sort], mil, look.blur, dot0] });
-              gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindVertexArray(null); }
+            const nv = G?.night, lamp = G?.lamp;   // what the gun lights up goes into the hall before the sight does. Infrared is there for the tube to see
+            if (lamp) { gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.bindVertexArray(view.tri); for (const [part, show] of lamp.show.entries()) if (show > 0) { gl.blendFunc(part ? gl.ONE : gl.DST_COLOR, gl.ONE); use('ir', { uR: [w, h], uAt: lamp.at, uFrom: lamp.from ?? [0, -9], uTint: lamp.tints[part], uPart: part, uTime: still ? 0 : t, uShow: show }); gl.drawArrays(gl.TRIANGLES, 0, 3); } gl.bindVertexArray(null); }
+            if (look) { gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); grab(w, h); const tube = look.tube ?? 0, sort = tube ? 0 : { scope: 0, holo: 1, dot: sight.small ? 3 : 2, peep: 4, notch: 5 }[sight.is], mil = EYE * (sight.fixed ? sight.high : look.times) / 1000; gl.bindVertexArray(view.tri); const both = { uR: [w, h], uC: c, uMid: look.mid, uMark: look.mark, uHot: v.sc.sight?.hot ?? [1, .10, .07], uGlow: Show.rgb(v.sc.acc), uTime: still ? 0 : t, uLit: look.lit ?? 1, uSize: big, uPic: 0 }, dot0 = (sight.moa ?? 2) * MOA / 2;
+              if (G && !glass0 && !tube) use('front', { ...both, ...look.hot && { uHot: look.hot }, uForm: look.form, uAct: look.act, uCase: G.brass?.at ?? [0, 0, 0, 0], uBrass: G.brass?.is ?? [0, 0, 0, 0], uFlash: still ? 0 : blast, uLook: [look.ring, mil, 0, dot0] });
+              else use('sight', { ...both, ...tube && look.hot && { uHot: look.hot }, uMag: tube, uPupil: look.pupil, uSort: sort, uWarm: still ? 0 : .0011 * Math.sqrt(look.times), uBlow: (G?.blown ?? 0) * 2.2, uThin: G ? 1 : 0, uTrace: G?.trace ?? [0, 0, 1, 0], uTail: G?.tail ?? [0, 0, 1], uLook: [look.wide ?? [.80, .54, .52, .46, .50, .5][sort], mil, look.blur, dot0] });
+              gl.drawArrays(gl.TRIANGLES, 0, 3); if (nv) { grab(w, h); use('tube', { uR: [w, h], uC: c, uPic: 0, uTime: still ? 0 : t % 60, uNight: nv.on, uBloom: nv.bloom, uSoft: nv.soft, uField: tall ? Math.max(.80, asp * 1.62) : 1.12 }); gl.drawArrays(gl.TRIANGLES, 0, 3); } gl.bindVertexArray(null); }
             close(view, shut);
           },
         },
