@@ -1,0 +1,236 @@
+// The aiming game. You look through the gun's own sight, and the round lands where you aimed, moved by everything that would move it: the drop on the gun's chart
+// at the distance you set, the wind while it flies, the spread the gun has, and how steady you were. Nothing pulls a shot toward the steel.
+// The first half is plain math, checked by test/game.test.mjs. The second is the game itself: shot.js draws the hall through the sight, and the page has the rest.
+// Angles are in mils, a thousandth of the distance: 3.6 inches at 100 yards. On the steel, x is inches right of its middle and y is inches above it.
+(function (root) {
+  const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), mix = (a, b, t) => a + (b - a) * t, smooth = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); }, near = (v, to, rate, dt) => v + (to - v) * (1 - Math.exp(-rate * dt)), TAU = Math.PI * 2;
+
+  /** Numbers that look random but are the same every time for one seed, so a round can be checked. normal(): the bell curve, one standard deviation wide. */
+  function dice(seed = 1) { let a = seed >>> 0; const next = () => { a = a + 0x6d2b79f5 >>> 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; next.normal = () => Math.sqrt(-2 * Math.log(1 - next())) * Math.cos(TAU * next()); return next; }
+
+  /* ---------- the chart ---------- */
+  /** How many inches one mil covers at a distance. */
+  const perMil = yd => yd * .036;
+  /** The chart's row at a distance, every number in it, worked out between the two nearest. */
+  function rowIn(rows, yd) { let i = 1; while (i < rows.length - 1 && rows[i].yd < yd) i++; const a = rows[i - 1], b = rows[i], k = clamp((yd - a.yd) / (b.yd - a.yd || 1)), o = {}; for (const n of Object.keys(a)) if (typeof a[n] === 'number' && typeof b[n] === 'number') o[n] = mix(a[n], b[n], k); return o; }
+
+  /* ---------- the shooter ---------- */
+  /**
+   * How far a hold wanders, in mils (one standard deviation, any direction): breathing, and with the breath held. Estimates for a practiced shooter:
+   * on a bipod well under an inch at 100 yards, standing with a rifle about three, a pistol in two hands about an inch and a half at 25.
+   */
+  const HOLDS = { rifle: { rest: [.24, .055], kneel: [1, .36], stand: [2, .82] }, shotgun: { rest: [.7, .22], kneel: [1.4, .55], stand: [2.4, 1.05] }, pistol: { rest: [1.1, .42], stand: [3.4, 1.5] } };
+  /** A heavier gun moves less. */
+  const steadier = (kind, pounds) => clamp(((kind === 'pistol' ? 2.2 : 8) / Math.max(.5, pounds)) ** .33, .78, 1.3);
+  const AIR = 7.5, REFILL = 4.2, SPENT = 2.4;   // seconds: how long a breath lasts, how long it takes to get it back, how long you gasp after running out
+  const body = (seed = 1) => { const d = dice(seed); return { t: 0, breath: d() * TAU, air: 1, calm: 0, gasp: 0, rough: 0, pulse: 68, beat: 0, beats: 0, at: Array.from({ length: 10 }, () => d() * TAU) }; };
+  /** Moves the shooter on by dt seconds. Holding steadies the aim after half a second, and for as long as the air lasts. */
+  function live(s, dt, holding) {
+    s.t += dt; const can = holding && s.air > 0 && s.gasp <= 0; s.calm = near(s.calm, can ? 1 : 0, can ? 4.2 : 3, dt);
+    if (can) { s.air = Math.max(0, s.air - dt / AIR); if (!s.air) s.gasp = SPENT; } else { s.gasp = Math.max(0, s.gasp - dt); s.air = Math.min(1, s.air + dt / REFILL * (s.gasp > 0 ? .4 : 1)); }
+    s.rough = near(s.rough, s.gasp > 0 ? 1 : 0, 3.2, dt);
+    s.pulse = near(s.pulse, can ? 74 + (1 - s.air) * 34 : 68, can ? .5 : .16, dt); s.breath += dt * TAU * (.24 + .30 * s.rough) * (1 - s.calm); s.beat += dt * s.pulse / 60; if (s.beat >= 1) { s.beat -= 1; s.beats++; } return s;
+  }
+  /** How far the aim is wandering right now, in mils: one standard deviation. */
+  function sway(s, [free, held]) { const short = smooth(.42, 0, s.air) * s.calm; return mix(mix(free, held, s.calm), free * 1.15, short) * (1 + .45 * s.rough); }
+  const WAY = [[.13, .29, .61], [.17, .37, .73]];
+  /** Where that puts the aim, off from where it is being pointed: slow wandering, the chest rising, the heart, and the muscles' shake. */
+  function offset(s, hold) {
+    const size = sway(s, hold), a = s.at, sum = (w, k) => (Math.sin(s.t * TAU * w[0] + a[k]) * .62 + Math.sin(s.t * TAU * w[1] + a[k + 1]) * .60 + Math.sin(s.t * TAU * w[2] + a[k + 2]) * .34) * .76, shake = k => Math.sin(s.t * TAU * 7.3 + a[k]) * .05 + Math.sin(s.t * TAU * 9.7 + a[k + 1]) * .04, thump = Math.exp(-s.beat * 7) * Math.sin(s.beat * 21) * .30, chest = Math.sin(s.breath) * (1 - s.calm) * hold[0] * .75;
+    return [size * (sum(WAY[0], 0) + shake(6)) + thump * hold[1] * .4, size * (sum(WAY[1], 3) + shake(7)) + thump * hold[1] + chest];
+  }
+
+  /* ---------- the wind ---------- */
+  const WINDS = { calm: [0, 1.5, .3], breezy: [4, 9, .22], gusty: [8, 16, .4] };
+  /** A round's wind. from: where it blows from, clockwise from straight ahead. off: how much stronger or weaker it is down the hall than at the gun. */
+  function weather(kind, d) { const [lo, hi, gust] = WINDS[kind]; let from; do from = d() * TAU; while (Math.abs(Math.sin(from)) < .35); return { kind, base: mix(lo, hi, d()), gust, from, off: d.normal() * .07, at: [d() * TAU, d() * TAU, d() * TAU] }; }
+  /** The wind at the gun, t seconds into the round. across: the part that blows across the shot, more than 0 to the right. */
+  function windAt(w, t) { const g = Math.sin(t * .43 + w.at[0]) * .55 + Math.sin(t * .97 + w.at[1]) * .30 + Math.sin(t * 1.9 + w.at[2]) * .15, mph = Math.max(0, w.base * (1 + w.gust * g)), from = w.from + Math.sin(t * .31 + w.at[1]) * .14; return { mph, from, across: -Math.sin(from) * mph }; }
+  /** Its direction in words, and as an hour on a clock with the steel at 12. */
+  function clock(from) { const h = Math.round(((from % TAU) + TAU) % TAU / TAU * 12) % 12 || 12; return { hour: h, words: { 12: 'from ahead', 1: 'from ahead, a little right', 2: 'from the right, ahead', 3: 'from the right', 4: 'from the right, behind', 5: 'from behind, a little right', 6: 'from behind', 7: 'from behind, a little left', 8: 'from the left, behind', 9: 'from the left', 10: 'from the left, ahead', 11: 'from ahead, a little left' }[h] }; }
+
+  /* ---------- the shot ---------- */
+  /** Where to point, in mils from the middle of the steel, to hit the middle: against the drop and the drift, less what the scope is dialed for. */
+  function holdFor({ rows, yd, across, dial = [0, 0] }) { const r = rowIn(rows, yd), k = perMil(yd); return { mil: [-r.wind * across / 10 / k - dial[0], -r.path / k - dial[1]], drop: r.path, drift: r.wind * across / 10, row: r }; }
+  /**
+   * Where a round lands. mark: where the sight pointed when it left, in mils from the middle of the steel. dial: what the scope is dialed, in mils up and right.
+   * across: the wind on the meter, off: how wrong the meter is for the rest of the way. group: a five-shot group in MOA. fast, slow: flights at a speed one
+   * standard deviation above and below. you + wind + gun add up to x and y: your aim, given the wind you could see; the wind you couldn't; and the gun's own spread.
+   */
+  function land({ rows, fast = rows, slow = rows, yd, mark, dial = [0, 0], across = 0, off = 0, group = 1 }, d) {
+    const r = rowIn(rows, yd), k = perMil(yd), s = group * 1.047 * yd / 100 / 3.07, drift = r.wind * across / 10, you = [(mark[0] + dial[0]) * k + drift, (mark[1] + dial[1]) * k + r.path], wind = [drift * off, 0], gun = [d.normal() * s, d.normal() * s + d.normal() * (rowIn(fast, yd).path - rowIn(slow, yd).path) / 2];
+    return { x: you[0] + wind[0] + gun[0], y: you[1] + wind[1] + gun[1], you, wind, gun, row: r };
+  }
+  /** Whether a bullet of a given radius touches the steel. line: its outline, in inches. An edge hit counts. */
+  function touches(line, x, y, radius = 0) {
+    let inside = false, close = Infinity; for (let i = 0, j = line.length - 1; i < line.length; j = i++) { const [ax, ay] = line[i], [bx, by] = line[j]; if ((ay > y) !== (by > y) && x < (bx - ax) * (y - ay) / (by - ay) + ax) inside = !inside; const dx = bx - ax, dy = by - ay, t = clamp(((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)); close = Math.min(close, Math.hypot(x - ax - dx * t, y - ay - dy * t)); }
+    return inside || close <= radius;
+  }
+  /** 0 to 100. 100 within half an inch of the middle, then 9 points less for every inch. A miss is 0, and any hit is worth at least 1. */
+  const score = (x, y, hit) => hit ? Math.round(clamp(100 - 9 * Math.max(0, Math.hypot(x, y) - .5), 1, 100)) : 0;
+  /** How wide the hits are apart, middle to middle. */
+  const spread = shots => { let w = 0; for (const a of shots) for (const b of shots) w = Math.max(w, Math.hypot(a.x - b.x, a.y - b.y)); return w; };
+  /** Which way, in words: "3.2 in right, 1.1 in low". */
+  function off(x, y, least = .25) { const n = v => `${Math.abs(v) < 10 ? Math.abs(v).toFixed(1) : Math.round(Math.abs(v))} in`, l = []; if (Math.abs(x) >= least) l.push(`${n(x)} ${x > 0 ? 'right' : 'left'}`); if (Math.abs(y) >= least) l.push(`${n(y)} ${y > 0 ? 'high' : 'low'}`); return l.join(', ') || 'dead center'; }
+  /** What moved a shot most, in one short sentence. */
+  function because({ you, wind, gun, x, y }) { const far = Math.hypot(x, y); if (far <= 1) return ''; const [who, v] = [['Your aim', you], ['The wind changed down the hall', wind], ['The gun’s own spread', gun]].sort((a, b) => Math.hypot(...b[1]) - Math.hypot(...a[1]))[0]; return who === 'Your aim' ? `Your aim was ${off(...v)}.` : `${who}: ${off(...v)}.`; }
+
+  /* ---------- the gun ---------- */
+  /** How it loads the next round, from its own description. */
+  const actionOf = text => /bolt-action|bolt action/i.test(text) ? 'bolt' : /\bpump\b|\bKSG\b/i.test(text) ? 'pump' : /lever/i.test(text) ? 'lever' : /revolver/i.test(text) ? 'revolver' : 'self';
+  /** Seconds until it can fire again. */
+  const CYCLE = { bolt: 1.35, pump: .75, lever: .8, revolver: .42, self: .16 };
+  /** How far the sight jumps, in mils, from the recoil energy in ft-lb. */
+  const jump = (kind, stance, ftlb, hush) => (kind === 'pistol' ? 62 * Math.sqrt(ftlb / 5) : (stance === 'rest' ? 3.4 : 11) * Math.sqrt(ftlb / 14)) * (hush ? .72 : 1) * (kind === 'pistol' && stance === 'rest' ? .8 : 1);
+  /** That jump over time, 0 to 1 and back, with a little too far down at the end. s: seconds since the shot. */
+  const kick = s => s <= 0 ? 0 : s < .045 ? smooth(0, .045, s) : Math.exp(-(s - .045) * 6.5) * Math.cos((s - .045) * 5.2);
+  /** A pistol's slide, 0 closed to 1 all the way back. It is there and back in under a tenth of a second. */
+  const slide = s => s <= 0 || s > .088 ? 0 : s < .017 ? s / .017 : s < .034 ? 1 : 1 - smooth(.034, .088, s);
+  /** Empty cases by caliber: how long and how wide, in inches. neck: how much narrower they are at the mouth, and less than 0 for a plastic hull. */
+  const CASES = { p9: [.754, .39, 0], p380: [.68, .374, 0], p32: [.68, .336, 0], p45: [.898, .476, 0], p357: [1.29, .44, 0], p44: [1.285, .514, 0], p45c: [1.285, .512, 0], p454: [1.383, .512, 0], p500: [1.625, .56, 0], n556: [1.76, .378, 1], blk300: [1.368, .378, .6], x39: [1.524, .447, .8], soc458: [1.575, .541, .4], w308: [2.015, .473, .9], w243: [2.045, .473, 1], cm65: [1.92, .473, 1], cm6: [1.92, .473, 1], prc65: [2.03, .532, 1], g12: [2.75, .88, -1] };
+  /** Where an empty case is in the picture, s seconds after it is thrown, or null when it is out of it. how: 'pistol' | 'rifle' | 'lever'. d: its own luck, three numbers around 0. */
+  function thrown(s, [long, wide, neck], how, d) {
+    if (s < 0 || s > .5) return null; const big = how === 'pistol' ? .172 : .150, [x0, y0, vx, vy] = how === 'pistol' ? [.19, -.16, 5.2, 4.6] : how === 'lever' ? [.02, -.18, .9, 5.4] : [.34, -.40, 5.6, 3.9], near2 = 1 + s * 2.2;
+    return { at: [x0 + (vx + d[0]) * s, y0 + (vy + d[1]) * s - 11 * s * s, .5 + d[2] + (how === 'lever' ? 1 : -1) * (24 + d[0] * 5) * s, long * big * near2], is: [wide * big * near2, .010 + .016 * smooth(0, .08, s), smooth(0, .012, s) * (1 - smooth(.34, .5, s)), neck] };
+  }
+  /** Which way the first aim is off, so that whoever uses a mouse has room left on the desk, or the window, to bring it over. at: the pointer, 0 to 1 across and down. */
+  const startOff = (at, d) => at ? [at[0] > .5 ? 1 : -1, at[1] < .5 ? 1 : -1] : [d() < .5 ? -1 : 1, d() < .5 ? -1 : 1];
+  /** The scope's knobs turn in clicks of a tenth of a mil. */
+  const click = v => Math.round(v * 10) / 10;
+
+  const core = { dice, perMil, rowIn, HOLDS, steadier, body, live, sway, offset, WINDS, weather, windAt, clock, holdFor, land, touches, score, spread, off, because, actionOf, CYCLE, jump, kick, slide, CASES, thrown, startOff, click, AIR, SPENT };
+  if (typeof module === 'object') module.exports = core; root.GameCore = core;
+  const Film = root.Film, Shot = root.ShotCore; if (!Film?.shot) return;
+  /* ---------- what is remembered ---------- */
+  const KEY = 'partsLedger.range', ROUND = 5, EYE = 8, calm = Film.calm, G = core;
+  const memory = (() => { let m = {}; try { m = JSON.parse(localStorage.getItem(KEY)) ?? {}; } catch { /* starts empty */ } if (typeof m !== 'object' || Array.isArray(m)) m = {}; m.best = m.best && typeof m.best === 'object' ? m.best : {}; m.how = m.how && typeof m.how === 'object' ? m.how : {}; return m; })();
+  const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(memory)); } catch { /* only for this visit */ } };
+  /** The best round with a gun from one distance: { score, wind, stance }. */
+  const bestOf = (id, at) => { const b = memory.best[id]?.[at]; return b && Number.isFinite(b.score) ? b : null; };
+
+  /* ---------- the target, drawn ---------- */
+  const STEEL = Shot.silhouette().map(([x, y]) => [x / Shot.INCH, y / Shot.INCH]), OUTLINE = `M${STEEL.map(([x, y]) => `${x.toFixed(2)} ${(-y).toFixed(2)}`).join('L')}Z`;
+  /** The steel with its hits, numbered. Misses close by are shown beside it, and the ones farther off at the edge. */
+  function card(shots, big) {
+    const at = s => { const w = big ? 11.5 : 9.6, h = big ? 12.6 : 11.8, k = Math.min(1, w / Math.max(1e-6, Math.abs(s.x)), h / Math.max(1e-6, Math.abs(s.y))); return [s.x * k, -s.y * k]; };
+    return html`<svg viewBox="${big ? '-12.6 -13.6 25.2 27.2' : '-10.6 -12.8 21.2 25.6'}" class="card" role="img" aria-label="${shots.length ? shots.map(s => `Shot ${s.n}: ${s.hit ? `${s.score} points` : 'a miss'}, ${G.off(s.x, s.y)}`).join('. ') : 'The steel, not hit yet'}"><path class="steel" d="${OUTLINE}"/><circle r="1.88" class="ring"/><circle r="1.5" class="spot"/><circle r=".34" class="mid"/>${shots.map((s, i) => { const [x, y] = at(s); return html`<g class="${s.hit ? 'hit' : 'miss'} ${i === shots.length - 1 ? 'last' : ''}" transform="translate(${x.toFixed(2)} ${y.toFixed(2)})"><circle r="${big ? .82 : 1.15}"/><text y="${big ? .4 : .56}">${s.n}</text></g>`; })}</svg>`;
+  }
+
+  /* ---------- the game ---------- */
+  let game = null;
+  /**
+   * it: { b, a, take, name, hue, cue, up, back }. take: what the shot needs (rows, yd, sight, bullet, acc). up: how far the scope can dial, in mils, if known.
+   * back(changed): called on the way out; changed is whether the distance is a new one.
+   */
+  function open(it) {
+    if (game) return; const { b, a, take, cue } = it, sight = take.sight, glass = sight.is === 'scope', kind = b.kind === 'pistol' ? 'pistol' : b.kind === 'shotgun' ? 'shotgun' : 'rifle', hush = a.picks.some(p => /^Suppressor$/.test(p.role) && p.part && !p.none);
+    const loads = G.actionOf(`${b.title} ${b.codename}`), pounds = Math.max(1, heft(b, a.picks[0].part) / 16 + (isWhole(b) ? 0 : 1.2)) || 8, fast = flown(b, a.load, a.fps + SPREAD), slow = flown(b, a.load, a.fps - SPREAD), energy = recoil(a.load, a.fps, isWhole(b) ? pounds : Math.max(6.5, pounds)), bipod = a.picks.some(p => p.role === 'Bipod' && p.part && !p.none), steady = G.steadier(kind, isWhole(b) ? pounds : 9);
+    const face = Shot.faceOf({ kind, name: `${b.codename} ${b.title}`, action: loads, is: sight.is }), shell = G.CASES[a.caliber.id] ?? G.CASES[kind === 'pistol' ? 'p9' : kind === 'shotgun' ? 'g12' : 'n556'], flies = glass || loads === 'revolver' || loads === 'bolt' ? null : loads === 'self' ? .014 : .30, dot = kind === 'pistol' && sight.is === 'dot', LONG = kind === 'pistol' ? [2.25, .06] : [2.9, sight.is === 'holo' || sight.is === 'dot' || sight.is === 'peep' && kind === 'rifle' ? .18 : .08];
+    const beads = sight.hot && (sight.hot[0] !== .80) ? sight.hot : loads === 'lever' ? /Henry/i.test(b.codename) ? [1, .22, .08] : [.95, .70, .28] : kind === 'rifle' && !glass && sight.is !== 'holo' && sight.is !== 'dot' ? face.form === 3 ? [0, 0, 0] : [.30, 1, .42].map(x => x * .55) : null, bare = !glass && !['holo', 'dot'].includes(sight.is) && a.picks.some(p => p.role === 'Scope');
+    const STANCES = [['stand', 'Standing'], ...(kind === 'pistol' ? [] : [['kneel', 'Kneeling']]), ['rest', bipod ? 'On the bipod' : 'On a rest']], how = memory.how, first = dials(b).at;
+    const wears = `${a.load.name}${sight.name ? `, ${sight.name.replace(/^the /, '')}` : ', iron sights'}`, waits = []; const g = game = { it, phase: 'ready', yd: take.yd, stance: STANCES.some(s => s[0] === how[kind]) ? how[kind] : kind === 'rifle' ? bipod || b.range.max >= 800 ? 'rest' : 'kneel' : 'stand', wind: G.WINDS[how.wind] ? how.wind : 'breezy', shots: [], due: [], marks: new Float32Array(48), aim: [0, 0], push: [0, 0], dial: [0, 0], to: null, keys: new Set(), clock: 0, fired: -9, ready: 0, hits: [], zoom: 1, times: 1, person: G.body(1), dice: G.dice(1), weather: null, blown: 0, told: 0, held: 0, flung: null, mouse: null };
+    const row = () => G.rowIn(take.rows, g.yd), k = () => G.perMil(g.yd), hold = () => G.HOLDS[kind][g.stance].map(x => x * steady), kickBy = () => G.jump(kind, g.stance, energy, hush);
+    const range = () => { const zoom = Math.round(clamp(g.yd * .1, sight.low ?? 1, sight.high ?? 1)); g.zoom = g.times = glass ? zoom : sight.high ?? 1; };
+
+    /* the page's side of it */
+    const box = document.createElement('dialog'); box.className = 'game'; box.dataset.c = it.hue; box.setAttribute('aria-label', `${b.codename}: aim it yourself`);
+    const icon = d => html`<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon" aria-hidden="true"><path d="${d}"/></svg>`, PLUS = 'M8 3v10M3 8h10', MINUS = 'M3 8h10', knob = (say, k2, less, more) => html`<div class="knob k-${k2}" role="group" aria-label="${say}"><button data-do="${k2}-" aria-label="${less}" title="${less}">${icon(MINUS)}</button><span><small>${say}</small><b class="num" data-t="${k2}"></b></span><button data-do="${k2}+" aria-label="${more}" title="${more}">${icon(PLUS)}</button></div>`, line = (key, name, extra = '') => html`<div class="${key}"><dt>${name}</dt><dd>${extra}<b class="num" data-t="${key}"></b> <small data-t="${key}2"></small></dd></div>`;
+    box.innerHTML = html`<canvas class="solid" tabindex="0" role="application" aria-label="The view through ${sight.name ?? 'the sights'}. Arrow keys aim, Space holds your breath, Enter fires."></canvas>
+      <div class="game-top"><h2>${b.codename.split(' ').map(w => html`<span>${w}</span> `)}</h2><p>${wears}</p></div><button class="game-out" data-do="leave" aria-label="Leave the range" title="Leave the range (Esc)">${icon('M3.5 3.5l9 9M12.5 3.5l-9 9')}</button>
+      <dl class="tele" aria-label="Range readings">${line('far', 'Distance')}${line('wind', 'Wind', new Safe('<svg viewBox="-10 -10 20 20" class="vane" aria-hidden="true"><path d="M0 8V-7M-4.6-2.4 0-7.4 4.6-2.4"/></svg>'))}${line('drop', 'Drop')}${line('drift', 'Drift')}${line('aimat', 'Aim at')}${line('time', 'Flight')}${line('there', 'On arrival')}${line('sway', 'Your sway')}${line('heart', 'Pulse')}</dl>
+      <div class="game-card"><div data-t="card"></div><p class="num" data-t="tally"></p></div><p class="call" aria-hidden="true"></p><i class="lands" hidden></i>
+      <div class="pad"><div class="knobs">${glass ? html`${knob('Elevation', 'up', 'Dial down one click', 'Dial up one click')}${knob('Windage', 'side', 'Dial left one click', 'Dial right one click')}<button class="btn dope" data-do="dope">Dial the drop</button>${sight.high > sight.low ? knob('Zoom', 'zoom', 'Zoom out', 'Zoom in') : ''}` : ''}</div>
+        <button class="btn breath" data-do="breath" aria-pressed="false"><i></i><span>Hold breath</span></button><button class="btn gold fire" data-do="fire">Fire</button><p class="keys">Move the mouse to aim. <kbd>Space</kbd> holds your breath. Click to fire.</p></div>
+      <section class="sheet"></section><p class="hear" role="status"></p>`.s;
+    document.body.append(box); const el = s => $(s, box), cv = el('canvas.solid'), spot = el('.lands'), call = el('.call'), texts = Object.fromEntries($$('[data-t]', box).map(x => [x.dataset.t, x])), put = (key, v) => { const x = texts[key]; if (x && x.textContent !== v) x.textContent = v; }, hear = s => { el('.hear').textContent = s; };
+    const resting = [...Film.live]; for (const v of resting) Film.drop(v); g.others = new Set(resting); document.documentElement.classList.add('gaming');
+    const sayWind = w => { const c = G.clock(w.from); return w.mph < .8 ? 'almost still' : c.words; }, inches = v => `${Math.abs(v) < 10 ? Math.abs(v).toFixed(1) : whole(Math.abs(v))} in`;
+
+    /** The first page of it, and the last. */
+    function sheet(over) {
+      const s = el('.sheet'), at = Math.round(g.yd * 3), best = bestOf(b.id, at), seg = (key, list, now, label) => html`<div class="pickone"><span id="g-${key}">${label}</span><div class="seg" role="group" aria-labelledby="g-${key}">${list.map(([v, t]) => html`<button data-set="${key}" data-v="${v}" aria-pressed="${v === now}">${t}</button>`)}</div></div>`;
+      if (over) { const shots = g.shots, sum = Math.round(shots.reduce((n, x) => n + x.score, 0) / shots.length), hits = shots.filter(x => x.hit), wide = G.spread(hits), was = best?.score ?? -1; if (sum > was) { (memory.best[b.id] ??= {})[at] = { score: sum, wind: g.wind, stance: g.stance }; keep(); }
+        s.innerHTML = html`<div class="score"><p class="big"><b class="num">${sum}</b><span>out of 100</span></p><p class="soft">${was < 0 ? `${b.codename}: your first score from ${feet(g.yd)}.` : sum > was ? `${b.codename}: your best from ${feet(g.yd)}. It was ${was}.` : `${b.codename}: your best from ${feet(g.yd)} is ${was}.`} ${hits.length > 1 ? `${hits.length === 5 ? 'All five' : ['', '', 'Two', 'Three', 'Four'][hits.length]} hits within ${wide.toFixed(1)} in (${(wide / (g.yd * .01047)).toFixed(1)} MOA).` : ''}</p></div>${card(shots, true)}<ol class="shots">${shots.map(x => html`<li><b class="num">${x.score}</b><div><p>${x.hit ? '' : 'Missed, '}${G.off(x.x, x.y)}</p><p class="soft">${G.because(x)}</p></div></li>`)}</ol><div class="row"><button class="btn gold" data-do="again">Shoot again</button><button class="btn" data-do="setup">Change the setup</button><button class="btn" data-do="leave">Leave the range</button></div>`.s; hear(`Round over. ${sum} out of 100.`);
+      } else { const near2 = b.range.max <= 250; s.innerHTML = html`<h2>Aim it yourself</h2><p class="with">${b.codename}, ${wears}</p><p class="soft">Five shots at a steel silhouette, 12 by 20 inches. The round lands where the chart says it would: it drops, the wind pushes it, and your aim is never quite still. 100 is dead center, and a miss is 0.</p>
+        <div class="setup"><label>Distance <output class="num">${feet(g.yd)} (${yards(g.yd)})</output><input type="range" data-set="at" min="${near2 ? 15 : 75}" max="${b.range.max * 3}" step="${near2 ? 15 : 25}" value="${Math.round(g.yd * 3)}"></label>${seg('stance', STANCES, g.stance, 'Position')}${seg('wind', [['calm', 'Calm'], ['breezy', 'Breezy'], ['gusty', 'Gusty']], g.wind, 'Wind')}</div>
+        <ul class="tips"><li class="mouse">Move the mouse to aim, and click to fire.</li><li class="touch">Drag to aim, and press Fire.</li><li>Hold your breath to steady the sight. It lasts about seven seconds.</li><li>${glass ? 'Dial the drop, or hold over with the marks. One mark is one mil.' : '“Aim at” tells you where to point.'} The wind keeps changing, so check it before every shot.</li>${bare ? html`<li>No scope is fitted, so this is a plain peep sight. You can add a scope on its page.</li>` : ''}</ul><p class="best soft">${best ? html`Your best from here is <b class="num">${best.score}</b>.` : ''}</p><div class="row"><button class="btn gold" data-do="start">Start</button><button class="btn" data-do="leave">Not now</button></div>`.s; }
+      box.classList.toggle('over', !!over); box.classList.add('paused'); g.phase = over ? 'over' : 'ready'; $('.btn.gold', s).focus({ preventScroll: true });
+    }
+    function start() {
+      const seed = it.seed ?? Math.floor(Math.random() * 2 ** 31), d = g.dice = G.dice(seed); Object.assign(g, { phase: 'round', shots: [], due: [], hits: [], push: [0, 0], dial: [0, 0], to: null, clock: 0, fired: -9, ready: .3, person: G.body(seed + 1), weather: G.weather(g.wind, d), held: 0, latched: false, over: 0 }); waits.length = 0; g.marks.fill(0); range(); const mil = EYE * g.times / 1000, [sx, sy] = G.startOff(g.mouse && [g.mouse[0] / innerWidth, g.mouse[1] / innerHeight], d); g.aim = glass ? [sx * mix(.22, .40, d()) / mil, sy * mix(.08, .28, d()) / mil] : [sx * mix(9, 22, d()), sy * mix(3, 12, d())]; if (kind === 'pistol') g.aim = g.aim.map(x => x * 1.4); g.flung = null; g.inhaled = -9;
+      box.classList.remove('paused', 'over'); el('.sheet').textContent = ''; el('.dope') && (el('.dope').disabled = false); tally(); tell(true); call.textContent = ''; call.className = 'call'; cv.focus({ preventScroll: true }); hear(`${feet(g.yd)}. Wind ${Math.round(G.windAt(g.weather, 0).mph)} miles an hour ${sayWind(G.windAt(g.weather, 0))}.`);
+    }
+    const tally = () => { texts.card.innerHTML = card(g.shots.filter(s => s.down)).s; const l = g.shots.filter(s => s.down); put('tally', l.length ? `${Math.round(l.reduce((n, s) => n + s.score, 0) / l.length)} after ${l.length} of ${ROUND}` : `${ROUND} shots`); };
+
+    /** The readings. They come from the chart, the wind meter and the shooter, and are the same numbers the round will fly by. */
+    function tell(now) {
+      if (!now && g.clock - g.told < .12) return; g.told = g.clock; const w = G.windAt(g.weather, g.clock), h = G.holdFor({ rows: take.rows, yd: g.yd, across: w.across, dial: g.dial }), r = h.row, mil = v => `${Math.abs(v / k()).toFixed(1)} mil`, x = h.mil[0] * k(), y = h.mil[1] * k(), sw = G.sway(g.person, hold()) * k();
+      put('far', feet(g.yd)); put('far2', yards(g.yd)); put('wind', `${w.mph.toFixed(0)} mph`); put('wind2', sayWind(w)); el('.vane').style.rotate = `${w.from + Math.PI}rad`; put('drop', Math.abs(h.drop) < .05 ? 'None' : `${inches(h.drop)} ${h.drop < 0 ? 'low' : 'high'}`); put('drop2', Math.abs(h.drop) < .05 ? '' : mil(h.drop)); put('drift', `${inches(h.drift)} ${Math.abs(h.drift) < .05 ? '' : h.drift > 0 ? 'right' : 'left'}`); put('drift2', mil(h.drift));
+      const near2 = Math.max(Math.abs(x), Math.abs(y)) < .25; put('aimat', near2 ? 'The orange spot' : G.off(x, y).split(', ').join(', ')); put('aimat2', near2 || !glass ? '' : [Math.abs(x) >= .25 ? `${mil(x)} ${x > 0 ? 'right' : 'left'}` : '', Math.abs(y) >= .25 ? `${mil(y)} ${y > 0 ? 'up' : 'down'}` : ''].filter(Boolean).join(', ')); put('time', `${r.t.toFixed(2)} s`); put('there', `${whole(r.fps)} fps`); put('there2', `${whole(r.ftlb)} ft-lb`); put('sway', `±${sw.toFixed(1)} in`); put('sway2', g.person.gasp > 0 ? 'out of breath' : g.person.calm > .6 ? 'breath held' : 'breathing'); put('heart', `${Math.round(g.person.pulse)}`); put('heart2', 'bpm');
+      if (glass) { put('up', `${Math.abs(g.dial[1]).toFixed(1)}${g.dial[1] < 0 ? ' down' : ' up'}`); put('side', `${Math.abs(g.dial[0]).toFixed(1)}${Math.abs(g.dial[0]) < .05 ? '' : g.dial[0] < 0 ? ' left' : ' right'}`); put('zoom', `${Math.round(g.zoom)}×`); }
+    }
+
+    /* the shooter's hands */
+    const breathe = () => { if (g.clock - (g.inhaled ?? -9) > 2.5 && g.person.air > .3) { g.inhaled = g.clock; cue('inhale'); } }, holding = () => g.phase === 'round' && (g.keys.has('breath') || g.press || g.latched);
+    function turn(i, by, quiet) { const v = G.click(clamp(g.dial[i] + by, i ? -2 : -6, i ? it.up ?? 40 : 6)); if (v === g.dial[i]) return false; g.dial[i] = v; if (!quiet) cue('turret'); tell(true); return true; }
+    const DO = {
+      start, again: start, setup: () => { sheet(); }, leave: () => box.close(), fire,
+      'up-': () => turn(1, -.1), 'up+': () => turn(1, .1), 'side-': () => turn(0, -.1), 'side+': () => turn(0, .1), 'zoom-': () => zoom(1 / 1.2), 'zoom+': () => zoom(1.2),
+      dope: () => { g.to = G.click(clamp(-row().path / k(), -2, it.up ?? 40)); g.turned = 0; if (g.to > (it.up ?? 40) - .05) hear('That is all the scope can dial.'); }, breath: () => {},
+    };
+    function zoom(by) { if (!glass || g.phase !== 'round') return; g.zoom = clamp(by > 1 ? Math.max(g.zoom + 1, Math.round(g.zoom * by)) : Math.min(g.zoom - 1, Math.round(g.zoom * by)), sight.low, sight.high); tell(true); }
+    function fire() {
+      if (g.phase !== 'round' || g.clock < g.ready || g.shots.length >= ROUND) return; const s = { n: g.shots.length + 1, fired: g.clock }, w = G.windAt(g.weather, g.clock), at = G.land({ rows: take.rows, fast, slow, yd: g.yd, mark: g.mark, dial: g.dial, across: w.across, off: g.weather.off, group: dials(b).group }, g.dice), d = g.dice, big = kickBy();
+      Object.assign(s, at, { mark: [...g.mark], dial: [...g.dial], across: w.across, lands: g.clock + at.row.t }); s.hit = G.touches(STEEL, s.x, s.y, take.bullet.wide / 2); s.score = G.score(s.x, s.y, s.hit); g.shots.push(s); g.due.push(s); g.fired = g.clock; g.side = d.normal() * .22 + (kind === 'pistol' ? .10 : .06); g.big = big; g.ready = g.clock + Math.max(G.CYCLE[loads], .16); g.person.pulse += 5;
+      const settle = big * (kind === 'pistol' ? .06 : .09); g.push[0] += d.normal() * settle; g.push[1] += Math.abs(d.normal()) * settle + settle * .4; if (loads === 'bolt' || loads === 'pump' || loads === 'lever') g.push = g.push.map(v => v + d.normal() * (g.stance === 'rest' ? .45 : 1.6));
+      const weight = clamp(Math.log2(Math.max(take.rows[0].ftlb, 60) / 60) / 6), more = g.shots.length < ROUND; cue('trigger'); later(.008, () => cue('report', { size: weight, hush, part: 'game' })); if (flies != null && (more || loads === 'self')) g.flung = { at: g.clock + flies, d: [d.normal() * .45, d.normal() * .4, d.normal() * .5] }; if (loads === 'bolt') { if (more) later(.28, () => cue('bolt', { dur: 1.05 })); later(.95, () => cue('brass', { size: 1 })); } else if (loads === 'pump' || loads === 'lever') { if (more) later(.2, () => cue('pump', { dur: .5 })); later(.75, () => cue('brass', { size: .7 })); } else if (loads === 'self') later(.55, () => cue('brass', { size: kind === 'pistol' ? .1 : .5 }));
+      if (!calm.matches) navigator.vibrate?.(kind === 'pistol' ? 22 : 34); el('.fire').disabled = true;
+    }
+    const later = (s, f) => waits.push([g.clock + s, f]);
+    function land(s) {
+      s.down = true; const far = clamp(g.yd / 900, .08, 1), heard = g.yd * 3 / Shot.SOUND; if (s.hit) { g.hits.push(s); later(heard, () => cue('steel', { far, late: g.yd > 90, seed: s.fired * 1e4 + s.n, part: 'game' })); } else later(heard, () => cue('thud', { far: clamp(g.yd / 400, .15, 1) }));
+      g.last = s; tally(); call.innerHTML = html`<b class="num">${s.hit ? s.score : 'Miss'}</b><span>${G.off(s.x, s.y)}</span><small>${G.because(s)}</small>`.s; call.className = 'call'; void call.offsetWidth; call.classList.add('on'); hear(`Shot ${s.n}. ${s.hit ? `${s.score}` : 'Miss'}. ${G.off(s.x, s.y)}.`); if (g.shots.length === ROUND && !g.due.length) g.over = g.clock + Math.max(2.4, heard + 1.4);
+    }
+
+    /** One frame: the shooter breathes, the wind blows, rounds land, and the sight is wherever that leaves it. shot.js draws what this returns. */
+    function frame(dt, t, asp, p) {
+      dt = Math.min(dt, .05); const on = g.phase === 'round', person = g.person, H = hold(); g.clock += dt; const c = g.clock; if ((g.look2 = (g.look2 ?? 0) + dt) > 1) { g.look2 = 0; for (const v of [...Film.live]) if (v !== g.v) { Film.drop(v); g.others.add(v); } }
+      const w = g.weather ? G.windAt(g.weather, c) : { across: 0, mph: 0, from: 0 }, was = person.beats, gasped = person.gasp > 0; G.live(person, dt, holding()); if (on) { if (person.beats !== was && person.calm > .5) cue('heart', { gain: .5 + .5 * (1 - person.air) }); if (person.gasp > 0 && !gasped) { g.latched = false; g.press = null; cue('exhale'); hear('Out of breath.'); } }
+      for (let i = waits.length - 1; i >= 0; i--) if (c >= waits[i][0]) { const f = waits[i][1]; waits.splice(i, 1); f(); }
+      if (g.keys.size) { const speed = (person.calm > .5 ? .10 : .26) * (g.hurry = Math.min(3, (g.hurry ?? 1) + dt * 2.4)) / (EYE * g.times / 1000); for (const [key, x, y] of [['ArrowLeft', -1, 0], ['ArrowRight', 1, 0], ['ArrowUp', 0, 1], ['ArrowDown', 0, -1]]) if (g.keys.has(key)) { g.aim[0] += x * speed * dt; g.aim[1] += y * speed * dt; } } else g.hurry = .4;
+      if (on && g.mouse && g.mouseIn) { const [mx, my] = g.mouse, W2 = innerWidth, H2 = innerHeight, m = .34 / (EYE * g.times / 1000) * dt; g.aim[0] += (mx >= W2 - 6 ? m : mx <= 5 ? -m : 0); g.aim[1] += (my <= 5 ? m : my >= H2 - 6 ? -m : 0); }
+      if (g.to != null) { g.turned += dt * 13; let n = 0; while (g.turned >= 1 && g.to != null) { g.turned--; if (Math.abs(g.dial[1] - g.to) < .05 || !turn(1, Math.sign(g.to - g.dial[1]) * .1, n++ > 0)) g.to = null; } }
+      const ease = 1 - Math.exp(-dt * 5); for (const i of [0, 1]) { const m = g.push[i] * ease; g.push[i] -= m; g.aim[i] += m; }
+      const fit = Math.min(1, asp * (glass ? 1.2 : 1.1)), tall = asp < .85, lean = glass ? 1 : mix(1.15, 1.75, person.calm), size = fit * lean; g.times = glass ? near(g.times, g.zoom, 7, dt) : sight.high ?? 1; const mil = EYE * g.times / 1000, h0 = G.holdFor({ rows: take.rows, yd: g.yd, across: w.across, dial: g.dial }).mil, room = [1.5 / mil + Math.abs(h0[0]) + 8, 1.5 / mil + Math.abs(h0[1]) + 8]; g.aim = g.aim.map((v, i) => clamp(v, -room[i], room[i]));
+      const sway = G.offset(person, H), since = c - g.fired, still = calm.matches, up = still && since > .1 ? 0 : G.kick(since) * (g.big ?? 0) * (still ? .3 : 1), K = [up * (g.side ?? 0), up], busy = still || loads === 'self' || !g.shots.length || g.shots.length >= ROUND ? 0 : Math.sin(Math.PI * clamp((since - .22) / Math.max(.05, G.CYCLE[loads] - .30))) ** 2, work = [busy * 1.5, -busy * 2.6].map(x => x * (g.stance === 'rest' ? .4 : 1) * (kind === 'pistol' ? 2.2 : 1)); g.mark = [g.aim[0] + sway[0] + K[0] + work[0], g.aim[1] + sway[1] + K[1] + work[1]]; const share = glass ? 0 : .62, on2 = [g.mark[0] - K[0] * share, g.mark[1] - K[1] * share], jumped = clamp(Math.abs(up) / 5), rock = still ? 0 : 1;
+      for (const s of [...g.due]) if (c >= s.lands) { g.due.splice(g.due.indexOf(s), 1); land(s); }
+      if (on && g.over && c >= g.over) sheet(true); const steel = [-on2[0] * mil, -on2[1] * mil], L = g.hits.at(-1), latest = g.shots.filter(s => s.down).at(-1), after = latest ? c - latest.lands : -1, hit = !!latest?.hit; g.hits.slice(0, -1).forEach((s, i) => g.marks.set([s.x * Shot.INCH, s.y * Shot.INCH, clamp(p.D * 2.1, .032, .085), 5.3 + s.x * Shot.INCH * 31], i * 4)); if (L && !hit) g.marks.set([L.x * Shot.INCH, L.y * Shot.INCH, clamp(p.D * 2.1, .032, .085), 5.3 + L.x * Shot.INCH * 31], (g.hits.length - 1) * 4);
+      const swing = [0, 0, 0]; if (rock) for (const s of g.hits) { const e = c - s.lands, pow = clamp(Math.sqrt(s.row.ftlb / 1800), .22, 1.4); if (e > 9) continue; swing[0] += Math.sin(e * 3.1) * Math.exp(-e * .5) * .13 * pow; swing[1] -= Math.sin(e * 6.3) * Math.exp(-e * .7) * .075 * pow * s.x / 3; swing[2] -= Math.sin(e * 15) * Math.exp(-e * 2.4) * .17 * pow * clamp(.75 - s.y / 12, .1, 1.5); }
+      const blow = w.across; g.blown += blow * .27 * dt; let trace = null, tail = null; const fly = g.due.at(-1); if (fly && glass && !still && g.times >= 5) { const path = s => { let i = 1; const R = take.rows; while (i < R.length - 1 && R[i].t < s) i++; const r = G.rowIn(R, mix(R[i - 1].yd, R[i].yd, clamp((s - R[i - 1].t) / (R[i].t - R[i - 1].t || 1)))), m = G.perMil(Math.max(8, r.yd)); return [steel[0] + (fly.mark[0] + fly.dial[0] + r.wind * fly.across / 10 / m) * mil, steel[1] + (fly.mark[1] + fly.dial[1] + r.path / m) * mil, Math.max(.010, 1.1 / m * mil)]; }, e = c - fly.fired, a1 = path(e), a0 = path(Math.max(0, e - .055)); trace = [...a1, smooth(.05, .13, e)]; tail = a0; }
+      const eye = Math.min(.85, jumped * 1.1), lag = still ? 0 : 1, wob = [sway[0] * mil, sway[1] * mil], look = { times: g.times, size, from: p.Z / g.times, steel, c: tall ? [0, .30] : [0, .02], roll: K[0] * .004 * rock + busy * (glass ? .006 : .014), blur: glass ? .009 * eye + .0045 * smooth(.02, .25, Math.abs(g.times - g.zoom) / g.zoom) : 0, pupil: glass ? [clamp(-wob[0] * .5, -.12, .12) + .30 * eye + .10 * busy, clamp(-wob[1] * .5, -.12, .12) - .26 * eye + .13 * busy, mix(mix(1.14, .52, eye), .98, busy)] : [0, 0, 9], mid: glass ? [0, 0] : [clamp(wob[0] * .35 * lag, -.03, .03) + K[0] * mil * share * 1.0, clamp(wob[1] * .35 * lag, -.03, .03) + K[1] * mil * share * .86], mark: glass ? [0, 0] : [K[0] * mil * share, K[1] * mil * share], form: [face.form, face.wide, face.round, face.tone], ring: dot ? .185 : { 5: .5, 7: .54, 8: .52 }[face.form] ?? 0, hot: beads, act: null };
+      if (!glass) { const n = g.shots.length, cocks = Math.max(.12, G.CYCLE[loads] - .24), reset = still ? 1 : smooth(cocks, cocks + .17, since); look.act = [still || loads !== 'self' || kind !== 'pistol' ? 0 : G.slide(since), n && n < ROUND ? 1 - reset : n >= ROUND ? 1 : 0, loads === 'revolver' && n ? -TAU / face.round * (n - 1 + (n < ROUND ? reset : 0)) : 0, dot ? 0 : face.teeth]; }
+      const brass = still || !g.flung ? null : G.thrown(c - g.flung.at, shell, loads === 'lever' ? 'lever' : kind === 'pistol' ? 'pistol' : 'rifle', g.flung.d);
+      if (on) { tell(); el('.breath i').style.scale = `${person.air.toFixed(3)} 1`; const hot = holding(), b2 = el('.breath'); if (g.pressed !== hot) { g.pressed = hot; if (hot) breathe(); b2.setAttribute('aria-pressed', hot); $('span', b2).textContent = hot ? 'Holding' : 'Hold breath'; } b2.classList.toggle('low', person.gasp > 0 || person.air < .3); const can = c >= g.ready && g.shots.length < ROUND; if (el('.fire').disabled === can) el('.fire').disabled = !can; }
+      const show = latest && after >= 0 && after < 2.2 && on; if (spot.hidden === !!show) spot.hidden = !show; if (show) { const W = cv.clientWidth, HH = cv.clientHeight, x = steel[0] + latest.x / k() * mil, y = steel[1] + latest.y / k() * mil, px = [clamp((x * size / asp + look.c[0] + 1) / 2 * W, 14, W - 14), clamp((1 - y * size - look.c[1]) / 2 * HH, 14, HH - 14)]; spot.style.translate = `${px[0].toFixed(1)}px ${px[1].toFixed(1)}px`; spot.style.opacity = 1 - smooth(1.5, 2.2, after); spot.className = `lands ${hit ? 'hit' : ''}`; }
+      return { look, since: still ? -1 : since > 3 ? -1 : since, after: after < 0 ? -1 : after, hit, at: hit ? [latest.x * Shot.INCH, latest.y * Shot.INCH] : [clamp((latest?.x ?? 0) * Shot.INCH, -1.7, 1.7), 0], dust: [0, latest ? clamp(latest.y * Shot.INCH, -.98, 1.1) : 0, p.Z + 2.2], marks: g.marks, many: Math.min(12, g.hits.length - (hit ? 1 : 0)), swing, wind: still ? 0 : blow, blown: g.blown, shake: clamp((g.big ?? 0) / 40, .15, .8), trace, tail, gun: LONG, brass, shot: g.shots.length };
+    }
+
+    /* mouse, touch and keys */
+    const milPerPixel = () => 2 / cv.clientHeight / (EYE * g.times / 1000 * Math.min(1, cv.clientWidth / cv.clientHeight * (glass ? 1.2 : 1.1)) * (glass ? 1 : mix(1.15, 1.75, g.person.calm))); const at = new Map();
+    cv.addEventListener('pointermove', e => { if (g.phase !== 'round') return; const was = at.get(e.pointerId); at.set(e.pointerId, [e.clientX, e.clientY]); if (!was || (e.pointerType !== 'mouse' && !e.buttons)) return; const slow2 = (e.pointerType === 'mouse' ? .55 : .85) * mix(1, .5, g.person.calm) * milPerPixel(); g.aim[0] += (e.clientX - was[0]) * slow2; g.aim[1] -= (e.clientY - was[1]) * slow2; });
+    cv.addEventListener('pointerdown', e => { at.set(e.pointerId, [e.clientX, e.clientY]); if (e.pointerType !== 'mouse') { try { cv.setPointerCapture(e.pointerId); } catch { /* already gone */ } return; } if (e.button === 0) fire(); else if (e.button === 2) g.keys.add('breath'); });
+    box.addEventListener('pointermove', e => { if (e.pointerType === 'mouse') { g.mouse = [e.clientX, e.clientY]; g.mouseIn = true; } }); box.addEventListener('pointerdown', e => { g.mouse = e.pointerType === 'mouse' ? [e.clientX, e.clientY] : null; }); box.addEventListener('pointerleave', () => { g.mouseIn = false; });
+    const lift = e => { if (e.pointerType !== 'mouse' || e.type === 'pointerleave') at.delete(e.pointerId); if (e.button === 2 || e.type === 'pointerleave') g.keys.delete('breath'); }; for (const n of ['pointerup', 'pointercancel', 'pointerleave']) cv.addEventListener(n, lift); cv.addEventListener('contextmenu', e => e.preventDefault());
+    cv.addEventListener('wheel', e => { e.preventDefault(); if (Math.abs(g.rolled = (g.rolled ?? 0) + e.deltaY) > 40) { zoom(g.rolled < 0 ? 1.12 : 1 / 1.12); g.rolled = 0; } }, { passive: false });
+    const pad = el('.breath'); pad.addEventListener('pointerdown', e => { e.preventDefault(); if (g.latched) { g.latched = false; g.skip = true; return; } g.skip = false; g.press = performance.now(); try { pad.setPointerCapture(e.pointerId); } catch { /* already gone */ } }); for (const n of ['pointerup', 'pointercancel']) pad.addEventListener(n, () => { if (g.press && !g.skip) g.latched = performance.now() - g.press < 260 && g.person.gasp <= 0; g.press = null; });
+    const quick = el('.fire'); quick.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') { e.preventDefault(); g.tapped = performance.now(); fire(); } });
+    box.addEventListener('click', e => { const d = e.target.closest('[data-do]')?.dataset.do, s = e.target.closest('[data-set]'); if (d === 'fire' && performance.now() - (g.tapped ?? -1e4) < 700) return; if (d === 'breath') { if (e.detail === 0) g.latched = !g.latched; return; } if (d) { DO[d](); if (g.phase === 'round' && e.detail && /[+-]$|dope/.test(d)) cv.focus({ preventScroll: true }); } else if (s && s.dataset.v) { g[s.dataset.set] = s.dataset.v; memory.how[s.dataset.set === 'wind' ? 'wind' : kind] = s.dataset.v; keep(); for (const x of $$(`[data-set="${s.dataset.set}"]`, box)) x.setAttribute('aria-pressed', x === s); } });
+    box.addEventListener('input', e => { if (e.target.dataset.set !== 'at') return; const v = +e.target.value; g.yd = v / 3; S.range[b.id] = { ...S.range[b.id], at: v }; save(); $('output', e.target.parentNode).textContent = `${feet(g.yd)} (${yards(g.yd)})`; const best = bestOf(b.id, v); el('.best').innerHTML = best ? html`Your best from here is <b class="num">${best.score}</b>.`.s : ''; range(); g.v.update({ yd: g.yd }); });
+    box.addEventListener('keydown', e => { if (g.phase !== 'round' || e.metaKey || e.ctrlKey || e.altKey) return; const button = e.target.closest('button'); if (/^Arrow/.test(e.key)) { e.preventDefault(); g.keys.add(e.key); } else if (!button && (e.key === ' ' || e.key === 'Shift')) { e.preventDefault(); g.keys.add('breath'); } else if (!button && e.key === 'Enter') { e.preventDefault(); if (!e.repeat) fire(); } else if (e.key === '+' || e.key === '=') zoom(1.2); else if (e.key === '-') zoom(1 / 1.2); });
+    box.addEventListener('keyup', e => { g.keys.delete(e.key); if (e.key === ' ' || e.key === 'Shift') g.keys.delete('breath'); }); const drop = () => { g.keys.clear(); g.press = null; }, away = () => box.close(); addEventListener('blur', drop); addEventListener('hashchange', away);   // Back leaves the range
+    box.addEventListener('close', () => { removeEventListener('blur', drop); removeEventListener('hashchange', away); Film.play('hush', { part: 'game' }); Film.drop(g.v); game = null; document.documentElement.classList.remove('gaming'); box.remove(); for (const v of g.others) if (v.cv.isConnected) Film.add(v); it.back?.(dials(b).at !== first); });
+
+    range(); g.weather = G.weather('calm', G.dice(3)); box.showModal(); sheet(); g.v = Film.shot(cv, { ...take, g: null, hush, ink: null, onTick: () => {}, live: frame }); g.v.sc.live = frame; return g;
+  }
+  root.Game = { open, bestOf, now: () => game };
+})(globalThis);

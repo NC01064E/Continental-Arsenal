@@ -102,11 +102,17 @@
       word(say, done ? `${whole(n.ftlb)} ft-lb on steel after ${n.t.toFixed(2)} seconds.${Math.abs(n.path) < .3 ? '' : ` You would aim ${long(n.path).replace('−', '')} ${n.path > 0 ? 'low' : 'high'} to hit here.`}` : n.phase === 'hit' ? n.rung && n.facts.hear > .25 ? `Back at the gun, the ring arrives ${n.facts.hear.toFixed(2)} s after the hit.` : '' : n.crawling ? `Slowed ${near2(n.facts.crawl)} times` : '');
     };
   }
-  if (on) rangePage = (b, a) => !on ? pageRange(b, a) : html`<section class="shot-film" data-c="${hue(b)}" aria-label="Watch the shot"><div class="shot-top"><p class="shot-load">${a.load.name}${a.length ? ` from a ${inch(a.length)} barrel` : ''}</p></div>${overlay('id="shotsay"', html`<button class="btn gold" data-act="fire" data-k="fire">Take the shot</button>`)}</section>${pageRange(b, a)}`;
+  if (on) rangePage = (b, a) => !on ? pageRange(b, a) : html`<section class="shot-film" data-c="${hue(b)}" aria-label="Watch the shot"><div class="shot-top"><p class="shot-load">${a.load.name}${a.length ? ` from a ${inch(a.length)} barrel` : ''}</p></div>${overlay('id="shotsay"', html`<span class="shot-ends"><button class="btn gold" data-act="fire" data-k="fire">Take the shot</button><button class="btn" data-act="game" data-k="game">Aim it yourself</button></span>`)}</section>${pageRange(b, a)}`;
   function dressRange(b, a) {
     const box = $('.wrap .shot-film, main .shot-film:not(.over)'), head = $('.wrap > .head'); if (!box) { range = null; return; } if (head) { head.after(box); for (const p of $$('p', head)) p.hidden = true; head.classList.add('credit'); $('.shot-top', box).prepend(head); } const cv = $('canvas.solid', box), sc = { ...takeOf(b, a), ink: $('.ink', box) }; sc.onTick = teller(box, b, sc.yd, sc.sight);
     const sig = `${b.id}|${a.length}|${a.load.id}|${a.picks[0].sku}`; const kept = range && range.sig === sig && range.v.cv; if (kept) { cv.replaceWith(kept); range.v.update(sc); Film.add(range.v); } else range = { sig, v: Film.shot(cv, sc) }; const r = rowAt(a.rows, sc.yd); $('#shotsay').textContent = `${feet(sc.yd)} away. The bullet gets there in ${r.t.toFixed(2)} seconds.`; if (kept && range.v.phase !== 'ready') range.v.reset();
   }
+  /** The aiming game, for the gun on this page or on show in the carousel. game.js runs it. */
+  act.game = el => {
+    const inReel = !!el.closest('#reel'), b = inReel ? slides[reel?.at]?.b : route().b; if (!b || !on || firing || !window.Game || Game.now()) return; const a = aim(b); if (!a.rows?.length) return; if (range?.v?.phase !== 'ready') range?.v?.reset?.(); $('.wrap .shot-film')?.classList.remove('rolling', 'landed');
+    const fit = r => a.picks.find(p => p.role === r)?.fit ?? {}, up = upTravel(fit('Scope').travel, (fit('Action').cant ?? 0) + (fit('Scope mount').cant ?? 0) + (fit('Scope rings').cant ?? 0));
+    Game.open({ b, a, take: { ...takeOf(b, a), acc: HEX[hue(b)] }, hue: hue(b), cue, up, back: moved => { if (moved && !inReel) render(); const to = $(inReel ? '#reel [data-act=game]' : '[data-k=game]'); to?.focus({ preventScroll: true }); if (inReel && !hero.hidden && !Film.live.has(reel)) Film.add(reel); } });
+  };
   act.fire = el => {
     const box = el.closest('.shot-film'), v = box.classList.contains('over') ? firing?.v : range?.v; if (!v?.ready) return; if (box.classList.contains('rolling')) { v.skip(); return; } box.classList.add('rolling'); box.classList.remove('landed'); $('.shot-say', box).textContent = ''; clearTimeout(firing?.end);
     if (v === range?.v) { const r = box.getBoundingClientRect(); if (r.top < 60 || r.bottom > innerHeight) scrollBy({ top: r.top - Math.max(64, (innerHeight - r.height) / 2), behavior: calm.matches ? 'auto' : 'smooth' }); } v.fire();
@@ -155,7 +161,7 @@
   };
   function title(i, byHand) {
     const s = slides[i], card = $('#reel'), intro = $('.hero-in', hero); if (!s) return; const b = s.b; intro.classList.toggle('off', !!b); intro.inert = !!b; card.inert = !b; hero.dataset.c = b ? hue(b) : ''; if (byHand) { stopped ||= 'here'; reel.hush = true; }
-    card.classList.remove('on'); if (fires(b) && !warmed) setTimeout(warm, 900); if (b) { card.dataset.c = hue(b); card.innerHTML = html`<h2 class="${b.codename.length > 15 ? 'long' : ''}"><a href="#/build/${slug(b)}">${b.codename}</a></h2><p class="soft">${titleOf(b)}</p><p class="reel-price">${priceLine(s)}</p><p class="reel-do"><a class="btn gold" href="#/build/${slug(b)}">${s.t ? 'Open this build' : 'See every price'}</a>${fires(b) ? html`<button class="btn" data-act="shoot">Fire</button>` : ''}</p>`.s; void card.offsetWidth; card.classList.add('on'); }
+    card.classList.remove('on'); if (fires(b) && !warmed) setTimeout(warm, 900); if (b) { card.dataset.c = hue(b); card.innerHTML = html`<h2 class="${b.codename.length > 15 ? 'long' : ''}"><a href="#/build/${slug(b)}">${b.codename}</a></h2><p class="soft">${titleOf(b)}</p><p class="reel-price">${priceLine(s)}</p><p class="reel-do"><a class="btn gold" href="#/build/${slug(b)}">${s.t ? 'Open this build' : 'See every price'}</a>${fires(b) ? html`<button class="btn" data-act="shoot">Fire</button><button class="btn" data-act="game">Aim it yourself</button>` : ''}</p>`.s; void card.offsetWidth; card.classList.add('on'); }
     hang(s.sku); nav();
   }
   /** What has no drawing flies through as its product photo, in step with the camera: cinema.css moves it. White paper turns clear, so only the item is left. */

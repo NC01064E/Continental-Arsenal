@@ -151,6 +151,13 @@ globalThis.Foley = (() => {
           node.start(t + points[0][0], roll() * buffer.duration);
           node.stop(t + points.at(-1)[0]);
         },
+        // A breath, right here and not around us: a mouth of one channel, and air going through it from `low` to `high`.
+        mouth: () => v.add(GainNode, { channelCount: 1, channelCountMode: 'explicit' }, v.filter('lowpass', 1900, .5)),
+        breath(mouth, from, to, level, low, high, k) {
+          const shape = [[0, 0], [.2, .35], [.6, 1], [.85, .5], [1, 0]].map(([x, y]) => [mix(from, to, x), y * level]);
+          v.air(shape, v.filter('bandpass', [[from, low * k], [to, high * k]], 1.3, mouth));
+          v.air(shape.map(([s, y]) => [s, y * .5]), v.filter('bandpass', [[from, low * 2.3 * k], [to, high * 1.9 * k]], 2, mouth));
+        },
         // One heartbeat, heard from inside the chest: two knocks `gap` seconds apart, the second lighter.
         heart(beat, level, gap, to) {
           const chest = v.filter('lowpass', 240, .7, to), k = v.vary(1, .04);
@@ -337,15 +344,9 @@ globalThis.Foley = (() => {
       sight({ dur = 2.8, ...o } = {}) {
         dur = clamp(dur, 1, 10);
         const v = voice(o, dur, { fade: .003 }), k = v.vary(1, .05), at = x => x * dur;
-        // the breath is right here, not around us: one channel
-        const mouth = v.add(GainNode, { channelCount: 1, channelCountMode: 'explicit' }, v.filter('lowpass', 1900, .5));
-        const breathe = (from, to, level, low, high) => {
-          const shape = [[0, 0], [.2, .35], [.6, 1], [.85, .5], [1, 0]].map(([x, y]) => [at(mix(from, to, x)), y * level]);
-          v.air(shape, v.filter('bandpass', [[at(from), low * k], [at(to), high * k]], 1.3, mouth));
-          v.air(shape.map(([s, y]) => [s, y * .5]), v.filter('bandpass', [[at(from), low * 2.3 * k], [at(to), high * 1.9 * k]], 2, mouth));
-        };
-        breathe(.02, .33, .2, 420, 780);
-        breathe(.37, .54, .13, 560, 300);
+        const mouth = v.mouth();
+        v.breath(mouth, at(.02), at(.33), .2, 420, 780, k);
+        v.breath(mouth, at(.37), at(.54), .13, 560, 300, k);
         [.38, .58, .83].forEach((beat, i) => v.heart(at(beat), .085 - .01 * i, Math.min(.17, dur * .07)));
         const ring = v.metal([[1750 * k, .012, .022], [2600 * k, .008, .011]]);
         for (let i = 0, when = at(.62); i < 4; i++, when += v.vary(.07, .15)) v.hit(ring, when, v.vary(.8, .25), .3);
@@ -503,6 +504,123 @@ globalThis.Foley = (() => {
         // the air wanders: every so often it is somewhere else, a little nearer or farther
         const drift = (lo, hi) => Array.from({ length: Math.ceil(dur / .8) + 1 }, (_, i) => [Math.min(dur, i * .8), mix(lo, hi, v.roll())]);
         v.air(hush(.1), v.filter('bandpass', drift(240 * k, 560 * k), 1.8, v.level(drift(.25, 1), v.pan(drift(-.5, .5), floor))), .07);
+        return v.end;
+      },
+
+      // The range, played by hand, all in real time. First the trigger: the sear lets go, and the striker drops a moment later.
+      trigger(o = {}) {
+        const v = voice(o, .07, { fade: .012 }), k = v.vary(1, .04);
+        const sear = v.metal([[1020 * k, .016, .17], [1690 * k, .011, .13], [2480 * k, .007, .04]]);
+        v.hit(sear, 0, 1, .28);
+        v.hit(v.metal([[270 * k, .03, .12], [610 * k, .02, .08]]), v.vary(.009, .15), 1, .6);
+        return v.end;
+      },
+
+      // A rifle's bolt worked by hand: handle up, back to the stop, forward into the chamber, handle down. Steel on steel, with a
+      // soft, oily slide between. The four land at about .02, .31, .66 and .84 of `dur`.
+      bolt({ dur = 1.15, ...o } = {}) {
+        dur = clamp(dur, .5, 4);
+        const v = voice(o, dur, { fade: .04 }), k = v.vary(1, .04), at = x => dur * v.vary(x, .02);
+        const [up, back, home, down] = [.02, .31, .66, .84].map(at);
+        const handle = v.metal([[790 * k, .05, .09], [1340 * k, .035, .065], [2080 * k, .02, .024], [255 * k, .05, .07]]);
+        const body = v.metal([[165 * k, .07, .13], [410 * k, .09, .12], [735 * k, .07, .085], [1210 * k, .045, .05], [1930 * k, .02, .016]]);
+        const oil = v.filter('lowpass', 1700, .5);
+        const slide = (from, to, level, low, high) => v.air(
+          [[from, 0], [mix(from, to, .35), level * .55], [mix(from, to, .85), level], [to + .012, 0]],
+          v.filter('bandpass', [[from, low * k], [to, high * k]], 1.1, oil), .7);
+        // the handle cams the bolt loose: it knocks twice
+        v.hit(handle, up, .55, .4);
+        v.hit(handle, up + v.vary(.034, .15), .8, .35);
+        slide(up + .07, back, .115, 380, 820);
+        v.hit(body, back, 1, .6);
+        // the next round comes up out of the magazine on the way
+        slide(back + .1, home, .1, 760, 420);
+        v.hit(handle, mix(back, home, .55), .2, .5);
+        v.hit(body, home, .8, .7);
+        v.hit(handle, down, .9, .4);
+        v.hit(body, down + v.vary(.022, .15), .35, .6);
+        return v.end;
+      },
+
+      // A pump or a lever worked once, back and forward: heavier than a bolt, and hollow, because the tube under the barrel rings.
+      // It stops at about .3 of `dur` and is home at .68.
+      pump({ dur = .55, ...o } = {}) {
+        dur = clamp(dur, .3, 3);
+        const v = voice(o, dur, { fade: .04 }), k = v.vary(1, .04), back = dur * v.vary(.3, .03), home = dur * v.vary(.68, .02);
+        const tube = v.metal([[118 * k, .06, .17], [236 * k, .085, .2], [702 * k, .045, .08], [1165 * k, .025, .028]]);
+        // the slide is heard through the tube too
+        const rub = v.add(GainNode, {}), dark = v.filter('lowpass', 2000, .5);
+        for (const [hz, level] of [[236, 1.3], [702, .75]]) rub.connect(v.filter('bandpass', hz * k, 3, v.level(level, dark)));
+        for (const [from, to, level] of [[0, back, .2], [back + dur * .1, home, .23]])
+          v.air([[from, 0], [mix(from, to, .5), level * .6], [to - .006, level], [to + .02, 0]], rub, .7);
+        for (const [when, force] of [[back, .8], [home, 1]]) {
+          v.hit(tube, when, force * .5, .7);
+          v.hit(tube, when + v.vary(.013, .15), force, .9);
+        }
+        return v.end;
+      },
+
+      // An empty case landing on wet concrete: a few soft bounces, and a last roll against the floor. `size` goes from a pistol's
+      // case, 0, to a big rifle's, 1.
+      brass({ size = .5, ...o } = {}) {
+        size = clamp(size, 0, 1);
+        const v = voice(o, mix(.62, .85, size), { wet: .3, fade: .1 }), hz = v.vary(2250 * .55 ** size, .05);
+        const ring = mix(.07, .14, size);
+        const shell = v.metal([[hz, ring, .06], [hz * 1.007, ring * .9, .035], [hz * 1.58, ring * .5, .02]]);
+        // the floor takes most of it, and the water on it the rest
+        const floor = v.metal([[v.vary(310, .1), .02, .09], [v.vary(560, .1), .014, .065]]), wet = v.filter('lowpass', 850, .6);
+        const contact = v.level(1, shell);
+        contact.connect(floor);
+        let when = 0, force = 1;
+        for (let hop = v.vary(mix(.15, .2, size), .1); hop > .04; hop *= v.vary(.68, .08)) {
+          v.hit(contact, when, force, .42);
+          v.air([[when, 0], [when + .004, .11 * force], [when + .035, .01 * force], [when + .045, 0]], wet);
+          when += hop;
+          force *= v.vary(.66, .1);
+        }
+        return v.end;
+      },
+
+      // One breath in, and one breath out: the same breath as in the sight.
+      inhale(o = {}) {
+        const v = voice(o, .9);
+        v.breath(v.mouth(), 0, .89, .2, 420, 780, v.vary(1, .05));
+        return v.end;
+      },
+      exhale(o = {}) {
+        const v = voice(o, 1.1);
+        v.breath(v.mouth(), 0, 1.09, .16, 560, 300, v.vary(1, .05));
+        return v.end;
+      },
+
+      // One heartbeat, the same as in the sight. Call it once a beat.
+      heart(o = {}) {
+        const v = voice(o, .34);
+        v.heart(0, .085, .17);
+        return v.end;
+      },
+
+      // A miss: the bullet slaps the concrete down the hall, crumbs fall, and the hall answers. Farther is quieter, duller, and more
+      // echo than slap.
+      thud({ far = .3, ...o } = {}) {
+        far = clamp(far, 0, 1);
+        const v = voice(o, .55, { wet: mix(1.4, 4, far), fade: .15 }), k = v.vary(1, .08), wall = v.vary(.19, .1);
+        const haze = v.filter('lowpass', 1900 * .2 ** far ** .7, .5, v.level(.72 * .32 ** far));
+        v.tone('sine', [[0, 150 * k], [.08, 62 * k]], [[0, 0], [.004, .1], [.1, .004], [.12, 0]], haze);
+        v.air([[0, 0], [.002, .65], [.025, .22], [.12, .004], [.14, 0]], v.filter('lowpass', [[0, 1300 * k], [.12, 260 * k]], .7, haze));
+        // the far wall gives it back once, before the rest of the hall does
+        v.air([[wall, 0], [wall + .015, .13], [wall + .13, .01], [wall + .17, 0]], v.filter('lowpass', 430, .6, haze));
+        const crumbs = v.metal([[v.vary(620, .1), .012, .03], [v.vary(980, .1), .008, .02]], haze);
+        for (let i = 0, when = .09; i < 5; i++, when += v.vary(.075, .5)) v.hit(crumbs, when, v.vary(.6, .5) * .75 ** i, .6);
+        return v.end;
+      },
+
+      // One click of a scope's knob: the detent gives, and seats.
+      turret(o = {}) {
+        const v = voice(o, .034, { fade: .008 }), k = v.vary(1, .02);
+        const knob = v.metal([[590 * k, .014, .035], [1480 * k, .011, .045], [2190 * k, .007, .018]]);
+        v.hit(knob, 0, .35, .3);
+        v.hit(knob, .006, v.vary(1, .08), .28);
         return v.end;
       },
 
