@@ -538,6 +538,25 @@ void main(){vec2 at=gl_FragCoord.xy/uR,a=vec2(uR.x/uR.y,1.),px=vec2(1./a.x,1.);v
   /** A small picture for the gas. Four numbers a pixel, because it is laid over what is there. */
   const smalls = []; function haze(w, h, i = 0) { const small = smalls[i]; if (small?.w === w && small.h === h) return small; if (small) { gl.deleteTexture(small.t); gl.deleteFramebuffer(small.f); } const t = gl.createTexture(), f = gl.createFramebuffer(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); return smalls[i] = { t, f, w, h }; }
 
+  /**
+   * Lays a sight over the picture that is already there, then night vision over both. The hall and the training rooms use it.
+   * look: where the sight is and which one (game.js says what is in it). sight: what the gun is aimed with. eye: how much the lens enlarges at 1x. night: { on, bloom, soft }, or null.
+   */
+  function sighted({ w, h, c, t, look, sight, acc, eye: lens, live, brass, flash = 0, still, night, trace, tail, blown = 0 }) {
+    const bind = (unit, tex) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tex); }, asp = w / h, tall = asp < 1.25, big = look?.size ?? 1, glass0 = sight?.is === 'scope'; gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); bind(0, null); ready3d();
+    if (look) {
+      grab(w, h); const tube = look.tube ?? 0, sort = tube ? 0 : { scope: 0, holo: 1, dot: sight.small ? 3 : 2, peep: 4, notch: 5 }[sight.is], pattern = sort > 3 && !tube ? null : sight.reticles?.[look.pattern ?? 0] ?? sight.reticles?.[0] ?? (sight.plain ??= Reticle.plain(sight)), mil = lens * (glass0 && (pattern?.plane ? pattern.plane === 'sfp' : sight.fixed) ? pattern?.at ?? sight.high : look.times) / 1000, wide2 = look.wide ?? [.80, .54, .52, .46, .50, .5][sort], etch0 = pattern ? etch(pattern, mil * big * h / 2, wide2 * 1.25 / mil) : null;
+      if (etch0) bind(1, etch0.t); gl.activeTexture(gl.TEXTURE0); gl.bindVertexArray(flat()); const both = { uRet: 1, uRetK: etch0?.per ?? 0, uR: [w, h], uC: c, uMid: look.mid, uMark: look.mark, uHot: sight?.hot ?? [1, .10, .07], uGlow: Show.rgb(acc), uTime: t, uLit: look.lit ?? 1, uSize: big, uPic: 0 }, dot0 = (sight.moa ?? 2) * MOA / 2;
+      if (live && !glass0 && !tube) use('front', { ...both, ...look.hot && { uHot: look.hot }, uForm: look.form, uAct: look.act, uCase: brass?.at ?? [0, 0, 0, 0], uBrass: brass?.is ?? [0, 0, 0, 0], uFlash: flash, uLook: [look.ring, mil, 0, dot0] });
+      else use('sight', { ...both, ...tube && look.hot && { uHot: look.hot }, uMag: tube, uPupil: look.pupil, uSort: sort, uWarm: still ? 0 : .0011 * Math.sqrt(look.times), uBlow: blown * 2.2, uTrace: trace ?? [0, 0, 1, 0], uTail: tail ?? [0, 0, 1], uLook: [wide2, mil, look.blur, dot0] });
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+    if (night) { grab(w, h); gl.bindVertexArray(flat()); use('tube', { uR: [w, h], uC: c, uPic: 0, uTime: t % 60, uNight: night.on, uBloom: night.bloom, uSoft: night.soft, uField: night.field ?? (tall ? Math.max(.80, asp * 1.62) : 1.12) }); gl.drawArrays(gl.TRIANGLES, 0, 3); }
+    gl.bindVertexArray(null);
+  }
+  /** One triangle that covers the picture. */
+  let whole1 = null; const flat = () => { if (whole1) return whole1; whole1 = gl.createVertexArray(); gl.bindVertexArray(whole1); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); gl.bindVertexArray(null); return whole1; };
+
   /* ---------- the scene ---------- */
   const calm = Film.calm, PLASTIC = { '#a8202c': [.42, .018, .022], '#2f63b8': [.02, .075, .36], '': [.10, .10, .11] };
   /** How far a gun is from its middle to its muzzle, and how big it is. Lights and lasers can stick out past the barrel, so they don't count. */
@@ -636,10 +655,7 @@ void main(){vec2 at=gl_FragCoord.xy/uR,a=vec2(uR.x/uR.y,1.),px=vec2(1./a.x,1.);v
             if (fire && !still) { const f = fire.at.map((x, i) => x - at[i]), dot = a => f[0] * a[0] + f[1] * a[1] + f[2] * a[2], z = dot(eye.ahead); if (z > .02) { gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.bindVertexArray(view.tri); const m = Math.max(...fire.c) / .30; use('flare', { uR: [w, h], uAt: [dot(eye.right) * k.F / asp / z + c[0], dot(eye.up) * k.F / z + c[1]], uHot: fire.c.map(x => x / .30 * m * (run && after > 0 ? .7 : .5)), uKind: [after > 0 && run ? 1.6 : 1, 0] }); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindVertexArray(null); } }
             const nv = G?.night, lamp = G?.lamp;   // what the gun lights up goes into the hall before the sight does. Infrared is there for the tube to see
             if (lamp) { gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.bindVertexArray(view.tri); for (const [part, show] of lamp.show.entries()) if (show > 0) { gl.blendFunc(part ? gl.ONE : gl.DST_COLOR, gl.ONE); use('ir', { uR: [w, h], uAt: lamp.at, uFrom: lamp.from ?? [0, -9], uTint: lamp.tints[part], uPart: part, uTime: still ? 0 : t, uShow: show }); gl.drawArrays(gl.TRIANGLES, 0, 3); } gl.bindVertexArray(null); }
-            if (look) { gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); grab(w, h); const tube = look.tube ?? 0, sort = tube ? 0 : { scope: 0, holo: 1, dot: sight.small ? 3 : 2, peep: 4, notch: 5 }[sight.is], pattern = sort > 3 && !tube ? null : sight.reticles?.[look.pattern ?? 0] ?? sight.reticles?.[0] ?? (sight.plain ??= Reticle.plain(sight)), mil = EYE * (sight.is === 'scope' && (pattern?.plane ? pattern.plane === 'sfp' : sight.fixed) ? pattern?.at ?? sight.high : look.times) / 1000, wide2 = look.wide ?? [.80, .54, .52, .46, .50, .5][sort], etch0 = pattern ? etch(pattern, mil * big * h / 2, wide2 * 1.25 / mil) : null; if (etch0) bind(1, etch0.t); gl.activeTexture(gl.TEXTURE0); gl.bindVertexArray(view.tri); const both = { uRet: 1, uRetK: etch0?.per ?? 0, uR: [w, h], uC: c, uMid: look.mid, uMark: look.mark, uHot: v.sc.sight?.hot ?? [1, .10, .07], uGlow: Show.rgb(v.sc.acc), uTime: still ? 0 : t, uLit: look.lit ?? 1, uSize: big, uPic: 0 }, dot0 = (sight.moa ?? 2) * MOA / 2;
-              if (G && !glass0 && !tube) use('front', { ...both, ...look.hot && { uHot: look.hot }, uForm: look.form, uAct: look.act, uCase: G.brass?.at ?? [0, 0, 0, 0], uBrass: G.brass?.is ?? [0, 0, 0, 0], uFlash: still ? 0 : blast, uLook: [look.ring, mil, 0, dot0] });
-              else use('sight', { ...both, ...tube && look.hot && { uHot: look.hot }, uMag: tube, uPupil: look.pupil, uSort: sort, uWarm: still ? 0 : .0011 * Math.sqrt(look.times), uBlow: (G?.blown ?? 0) * 2.2, uTrace: G?.trace ?? [0, 0, 1, 0], uTail: G?.tail ?? [0, 0, 1], uLook: [wide2, mil, look.blur, dot0] });
-              gl.drawArrays(gl.TRIANGLES, 0, 3); if (nv) { grab(w, h); use('tube', { uR: [w, h], uC: c, uPic: 0, uTime: still ? 0 : t % 60, uNight: nv.on, uBloom: nv.bloom, uSoft: nv.soft, uField: tall ? Math.max(.80, asp * 1.62) : 1.12 }); gl.drawArrays(gl.TRIANGLES, 0, 3); } gl.bindVertexArray(null); }
+            if (look) sighted({ w, h, c, t: still ? 0 : t, look, sight, acc: v.sc.acc, eye: EYE, live: !!G, brass: G?.brass, flash: still ? 0 : blast, still, night: nv, trace: G?.trace, tail: G?.tail, blown: G?.blown });
             close(view, shut);
           },
         },
@@ -694,5 +710,5 @@ void main(){vec2 at=gl_FragCoord.xy/uR,a=vec2(uR.x/uR.y,1.),px=vec2(1./a.x,1.);v
     }
     cv.addEventListener('pointermove', e => { const r = cv.getBoundingClientRect(); v.aim = [(e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2]; }); return Film.add(v);
   }
-  Film.shot = shot; Film.shotPlan = plan; Film.shotFacts = facts; Film.shotWarm = ask;
+  Film.sighted = sighted; Film.lay = use; Film.shot = shot; Film.shotPlan = plan; Film.shotFacts = facts; Film.shotWarm = ask;
 })(globalThis);

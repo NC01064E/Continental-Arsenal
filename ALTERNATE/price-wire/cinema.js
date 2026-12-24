@@ -69,6 +69,7 @@
     const fig = $('figure.stage'), head = $('.wrap > .head'); if (!fig || !head) return; fig.dataset.c = hue(b);
     fig.classList.add('deep'); const more = $('#changed', head), text = $('p', head), first = text?.textContent.match(/^(.+?\.)\s+(?=[A-Z])(.+)$/s), shown = first?.[2].match(/^([^:.]{3,60}): /)?.[1]; if (more) fig.after(more); if (first && first[2].length > 60 && text !== more) { text.textContent = shown ? `${first[1]} ${shown}.` : first[1]; fig.insertAdjacentHTML('afterend', html`<p class="soft about">${first[2]}</p>`.s); } fig.prepend(head); head.classList.add('credit');
     if (on && window.Game && fires(b)) { head.insertAdjacentHTML('beforeend', html`<div class="to-range"><button class="btn gold" data-act="game" data-k="game"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" class="icon" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="M10 1.5v4.2M10 14.3v4.2M1.5 10h4.2M14.3 10h4.2"/></svg>Go to the Range</button></div>`.s); if (!warmed) setTimeout(warm, 900); }
+    if (trains(b)) { let row = $('.to-range', head); if (!row) { row = document.createElement('div'); row.className = 'to-range'; head.append(row); } row.insertAdjacentHTML('beforeend', html`<button class="btn ${fires(b) ? '' : 'gold'}" data-act="train" data-k="train">${new Safe(ROOMS)}Training Rooms</button>`.s); }
     const photo = fig.classList.contains('photo'), solid = on && (photo || !flat), svg = $('svg.gun.stage', fig), bar = $('.stage-bar', fig);
     if (on && !photo && bar) { const say = $('#named', bar); if (!flat && say) say.textContent = hint(); let row = $('button', bar)?.parentNode === bar ? document.createElement('div') : null; if (row) { row.className = 'row'; row.append($('button', bar)); bar.append(row); } else bar.append(row = Object.assign(document.createElement('div'), { className: 'row' })); row.insertAdjacentHTML('beforeend', html`<button class="btn" data-act="flat" data-k="flat">${flat ? 'See it in 3D' : 'See the drawing'}</button>`.s);
       if (!flat && window.Power && b.slots?.some(s => LIVE.has(s.role))) { row.insertAdjacentHTML('afterbegin', html`<button class="btn power" data-act="power" data-k="power" aria-pressed="false"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" class="icon" aria-hidden="true"><path d="M8 1.8v6M4.4 4a5.3 5.3 0 1 0 7.2 0"/></svg>Power</button><button class="btn power night" data-act="night" data-k="night" aria-pressed="false" hidden>Night vision</button>`.s); bar.insertAdjacentHTML('beforeend', '<div class="switches" role="group" aria-label="Fitted lights, lasers and sights" hidden></div><p id="lit" class="soft" role="status"></p>'); } }
@@ -78,6 +79,8 @@
     if (photo) tilt($('.x', fig), fig);
     const cap = $('figcaption', fig); if (cap && !photo) cap.insertAdjacentHTML('beforeend', b.kind === 'sword' ? ' The 3D view is modelled from those sizes, not scanned.' : ' The 3D view reads its surface from the product photos. Widths are estimated, and the far side copies the near one.');
   }
+  /** The training rooms take any gun, knife or sword that has a model. */
+  const trains = b => on && !!window.Train?.tools && !!window.House && !!b && drawable(b) && ['custom', 'tactical', 'pistols', 'shotguns', 'knives', 'swords'].includes(catOf(b)), ROOMS = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="icon" aria-hidden="true"><path d="M3 17V3h14v14M7.5 17V7.5h5V17M1.5 17h17"/></svg>';
   /** Photos lean toward the pointer, like a print held up to the light. */
   function tilt(el, area) { if (!el || touch || calm.matches) return; area.addEventListener('pointermove', e => { const r = area.getBoundingClientRect(); el.style.setProperty('--ry', `${((e.clientX - r.left) / r.width - .5) * 26}deg`); el.style.setProperty('--rx', `${(.5 - (e.clientY - r.top) / r.height) * 18}deg`); }); area.addEventListener('pointerleave', () => { el.style.removeProperty('--ry'); el.style.removeProperty('--rx'); }); }
 
@@ -91,6 +94,7 @@
   const overlay = (say, buttons) => html`<canvas class="solid" aria-hidden="true"></canvas><canvas class="ink" aria-hidden="true"></canvas><dl class="hud" hidden>${[['far', 'Distance'], ['fps', 'Speed'], ['ftlb', 'Energy'], ['drop', 'Drop'], ['time', 'Time']].map(([k, t]) => html`<div><dt>${t}</dt><dd class="num" data-hud="${k}"></dd></div>`)}</dl>
     <div class="lab" hidden><p class="lab-name"></p><dl class="hud"></dl><p class="lab-clock" aria-hidden="true"><b class="num"></b></p></div><figure class="arc" hidden><svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><path class="way"/><path class="gone"/></svg><i></i><figcaption></figcaption></figure>
     <div class="shot-bar"><p class="shot-say" ${new Safe(say)} role="status"></p>${buttons}</div>`;
+  if (window.Train) Train.tools = { drawingOf, takeOf: (b, a) => takeOf(b, a), sceneOf, doesOf, hue, HEX, fires: b => fires(b), cue, warm: () => warm() };   // what the training rooms need of this file
   const takeOf = (b, a) => ({ id: b.id, g: drawingOf(b, a), acc: HEX[hue(b)], rows: a.rows, yd: dials(b).at / 3, bullet: slugOf(a), sight: sightOf(b, a) });
   /** Keeps what's over the picture in step with the film. Gives the shot's onTick. */
   function teller(box, b, yd, seen) {
@@ -120,6 +124,10 @@
     const inReel = !!el.closest('#reel'), b = inReel ? slides[reel?.at]?.b : route().b; if (!b || !on || firing || !window.Game || Game.now()) return; const a = aim(b); if (!a.rows?.length) return; if (range?.v?.phase !== 'ready') range?.v?.reset?.(); $('.wrap .shot-film')?.classList.remove('rolling', 'landed');
     const fit = r => a.picks.find(p => p.role === r)?.fit ?? {}, up = upTravel(fit('Scope').travel, (fit('Action').cant ?? 0) + (fit('Scope mount').cant ?? 0) + (fit('Scope rings').cant ?? 0));
     Game.open({ b, a, take: { ...takeOf(b, a), acc: HEX[hue(b)] }, hue: hue(b), cue, up, back: moved => { if (moved && !inReel) render(); const to = $(inReel ? '#reel [data-act=game]' : '[data-k=game]'); to?.focus({ preventScroll: true }); if (inReel && !hero.hidden && !Film.live.has(reel)) Film.add(reel); } });
+  };
+  act.train = el => {
+    const inReel = !!el.closest('#reel'), b = inReel ? slides[reel?.at]?.b : route().b; if (!trains(b) || firing || Train.now() || window.Game?.now()) return; if (range?.v?.phase !== 'ready') range?.v?.reset?.();
+    Train.open({ b, back: () => { $(inReel ? '#reel [data-act=train]' : '[data-k=train]')?.focus({ preventScroll: true }); if (inReel && !hero.hidden && !Film.live.has(reel)) Film.add(reel); } });
   };
   act.fire = el => {
     const box = el.closest('.shot-film'), v = box.classList.contains('over') ? firing?.v : range?.v; if (!v?.ready) return; if (box.classList.contains('rolling')) { v.skip(); return; } box.classList.add('rolling'); box.classList.remove('landed'); $('.shot-say', box).textContent = ''; clearTimeout(firing?.end);
@@ -169,7 +177,7 @@
   };
   function title(i, byHand) {
     const s = slides[i], card = $('#reel'), intro = $('.hero-in', hero); if (!s) return; const b = s.b; intro.classList.toggle('off', !!b); intro.inert = !!b; card.inert = !b; hero.dataset.c = b ? hue(b) : ''; if (byHand) { stopped ||= 'here'; reel.hush = true; }
-    card.classList.remove('on'); if (fires(b) && !warmed) setTimeout(warm, 900); if (b) { card.dataset.c = hue(b); card.innerHTML = html`<h2 class="${b.codename.length > 15 ? 'long' : ''}"><a href="#/build/${slug(b)}">${b.codename}</a></h2><p class="soft">${titleOf(b)}</p><p class="reel-price">${priceLine(s)}</p><p class="reel-do"><a class="btn gold" href="#/build/${slug(b)}">${s.t ? 'Open this build' : 'See every price'}</a>${fires(b) ? html`<button class="btn" data-act="shoot">Fire</button><button class="btn" data-act="game">Go to the Range</button>` : ''}</p>`.s; void card.offsetWidth; card.classList.add('on'); }
+    card.classList.remove('on'); if (fires(b) && !warmed) setTimeout(warm, 900); if (b) { card.dataset.c = hue(b); card.innerHTML = html`<h2 class="${b.codename.length > 15 ? 'long' : ''}"><a href="#/build/${slug(b)}">${b.codename}</a></h2><p class="soft">${titleOf(b)}</p><p class="reel-price">${priceLine(s)}</p><p class="reel-do"><a class="btn gold" href="#/build/${slug(b)}">${s.t ? 'Open this build' : 'See every price'}</a>${fires(b) ? html`<button class="btn" data-act="shoot">Fire</button><button class="btn" data-act="game">Go to the Range</button>` : ''}${trains(b) ? html`<button class="btn" data-act="train">Training Rooms</button>` : ''}</p>`.s; void card.offsetWidth; card.classList.add('on'); }
     hang(s.sku); nav();
   }
   /** What has no drawing flies through as its product photo, in step with the camera: cinema.css moves it. White paper turns clear, so only the item is left. */

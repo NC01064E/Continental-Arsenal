@@ -25,9 +25,11 @@
   /* The aim is 60 frames a second. When they come slower, the next ones get fewer pixels, a step at a time; a step that doesn't help is taken back,
      as something else is holding the page up then. Once all is well they return bit by bit, and more cautiously each time that proves too much. */
   let quality = 1, tried = null, until = 0, calmFor = 0, wait = 5, raised = false; const gaps = [];
+  /* A view can ask for more than that (v.brisk): as many frames as the screen shows, up to 120 a second. fastest is how far apart they are at best. */
+  let fastest = 1; const goal = () => [...live].some(v => v.brisk && v.seen) ? Math.max(1 / 114, Math.min(1 / 55, fastest * 1.1)) : 1 / 55;
   function steer(gap) {
     gaps.push(gap); if (gaps.length < 40) return; const g = gaps.splice(0).sort((a, b) => a - b).slice(0, 36), pace = g.reduce((a, b) => a + b, 0) / g.length;   // a hitch while a model loads says nothing about the chip
-    if (pace < 1 / 55) { tried = null; if (++calmFor >= wait && quality < 1) { quality = Math.min(1, quality * 1.12); calmFor = 0; raised = true; } return; }
+    fastest = Math.min(fastest * 1.02, Math.max(1 / 122, g[4])); if (pace < goal()) { tried = null; if (++calmFor >= wait && quality < 1) { quality = Math.min(1, quality * 1.12); calmFor = 0; raised = true; } return; }
     calmFor = 0; if (raised) { wait = Math.min(60, wait * 2); raised = false; }
     if (tried && pace > tried.pace * .96) { quality = tried.quality; tried = null; until = clock + 20; } else if (quality > .5 && clock > until) { tried = { quality, pace }; quality = Math.max(.5, quality * .85); }
   }
