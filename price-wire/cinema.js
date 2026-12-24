@@ -6,7 +6,7 @@
   const html3 = document.documentElement; let on = !!(window.Show && window.Film && canDraw); html3.classList.add('cine'); html3.classList.toggle('solid3d', on); window.FILM_ON = on;
   const HEX = { heavy: '#ff2a4d', long: '#2cc8ff', whisper: '#a56bff', cold: '#2dffb5', follow: '#ff9a1f', custom: '#e3b34c', tactical: '#ff2a4d', pistols: '#2cc8ff', shotguns: '#ff9a1f', knives: '#a56bff', swords: '#d3deef', holsters: '#2dffb5', gear: '#ff74c8' };
   const own = new Map(), pageRender = render, pageStage = stage, pageGun = gun, pageFlap = flap, pageRange = rangePage, pagePhoto = photoAt, touch = matchMedia('(hover:none)').matches;
-  photoAt = (t, size) => { const u = pagePhoto(t, size); return /^https?:/.test(u) ? u : `../${u}`; };   // this page sits one folder down
+  const up = document.currentScript?.getAttribute('src').replace(/price-wire\/cinema\.js.*$/, '') ?? ''; if (up) photoAt = (t, size) => { const u = pagePhoto(t, size); return /^https?:/.test(u) ? u : up + u; };   // the copy in ALTERNATE/ sits one folder down
 
   /* ---------- sound ---------- */
   let kit = null, ear = null, level = 0; const bytes = new Uint8Array(64);
