@@ -262,7 +262,7 @@
     if (bolt) {
       const [shape, , , handle] = act, ch = sku('Chassis');
       add('Action', trace(shape, 0, 0), [0, -300]);
-      const tr = sku('Trigger'); if (tr) add('Trigger', trace(tr, -735, 285), [0, 1060]);
+      const tr = sku('Trigger'); if (tr) add('Trigger', trace(tr, -735, 285, tr === '517-V2' ? { sx: -1 } : {}), [tr === '517-V2' ? -150 : 0, 1060]);   // this one's photo faces the other way, so it needs more room beside the magazine
       const mg = sku('Magazine'); if (mg) { const [drop, key, sy] = AICS[mg] ?? [145, null, .8]; add('Magazine', trace(key ?? '104979-BLK', C.mag, C.rest + drop, { sy }), [55, 1000]); }
       add('Chassis', trace(ch, 0, 0), [0, 330]);
       // The bolt handle hangs in front of the stock.

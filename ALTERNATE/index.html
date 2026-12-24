@@ -1605,6 +1605,10 @@ function proofPage(b, a) {
     <div>${told(p).some(f => f.kind !== 'ask') ? findings(told(p).filter(f => f.kind !== 'ask')) : html`<p class="muted">No maker fit note or test found for this part.</p>`}${rest.length ? html`<details data-k="rest-${slug(b)}-${p.role}"><summary>How the other choices tested (${rest.length})</summary>${rest.map(k => html`<h5>${F.parts[k].name}</h5>${findings(about(b, k).filter(f => ['test', 'use'].includes(f.kind)))}`)}</details>` : ''}</div></article>`; })}</div></section>`;
 }
 </script>
+<script src="../price-wire/forms.js"></script>
+<script src="../price-wire/kit.js"></script>
+<script src="../price-wire/kitparts.js"></script>
+<script src="../price-wire/swords.js"></script>
 <script src="../price-wire/show.js"></script>
 <script src="../price-wire/film.js"></script>
 <script src="../price-wire/foley.js"></script>

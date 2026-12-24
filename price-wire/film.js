@@ -67,7 +67,7 @@
     if (!v.held) { v.turn += v.spin * dt; v.spin *= Math.exp(-dt * 1.9); v.idle += dt; if (v.idle > 5 && Math.abs(v.spin) < .02) { v.turn = near(v.turn, Math.round(v.turn / (Math.PI * 2)) * Math.PI * 2, .9, dt); v.tip = near(v.tip, 0, .9, dt); } } else v.idle = 0;
     v.eye[0] = near(v.eye[0], v.aim[0], 3, dt); v.eye[1] = near(v.eye[1], v.aim[1], 3, dt);
     if (v.model?.gone) { v.model = null; Show.model(sc.g, grain(sc)).then(m => { v.model = m; plate(m, sc, 0, true); wake(); }); }
-    const F = 2.3, d = 3.5, fr = !sc.g ? { s: 1, turn: 0 } : framing(sc.g, asp, F, d, { apart: v.apart, fill: narrow ? .9 : mix(.72, .84, v.apart), tall: narrow ? .5 : mix(.56, .8, v.apart) }), sway = still ? 0 : Math.sin(t * .42) * .16 * clamp(v.idle / 2) * (1 - v.apart), c = out(v.come, 4), things = [];
+    const F = 2.3, d = 3.5, fr = !sc.g ? { s: 1, turn: 0 } : framing(sc.g, asp, F, d, { apart: v.apart, fill: narrow ? mix(.9, .8, v.apart) : mix(.72, .84, v.apart), tall: narrow ? .43 : mix(.56, .8, v.apart) }), sway = still ? 0 : Math.sin(t * .42) * .16 * clamp(v.idle / 2) * (1 - v.apart), c = out(v.come, 4), things = [];
     v.s = still || !v.s || !v.entered ? fr.s : near(v.s, fr.s, 6, dt); v.shiftX = still || !v.entered ? fr.x ?? 0 : near(v.shiftX, Math.abs(v.turn) > .3 ? 0 : fr.x ?? 0, 5, dt); v.entered = true;
     if (v.model) {
       let landed = 0;
@@ -76,7 +76,7 @@
         p.flash = Math.max(0, p.flash - dt * 2.6); p.hot = near(p.hot, v.hot && (v.hot.role ? p.role === v.hot.role : p.sku && p.sku === v.hot.sku) ? 1 : 0, 14, dt);
       }
       if (landed) play('clack', { size: clamp(landed) }); plate(v.model, sc, dt);
-      const ease = p => out(p.in, 3); things.push({ model: { ...v.model, parts: v.model.parts.map(p => p.in < 1 ? { ...p, in: ease(p) } : p) }, s: v.s, yaw: mix(-1.5, fr.turn * (1 - v.apart * .72) + sway, c) + v.turn, pitch: .07 + v.tip + (1 - c) * .2, roll: (1 - c) * -.1, pos: [v.shiftX, narrow ? .06 : -.02, mix(11, d, c)], apart: v.apart, fade: 1 });
+      const ease = p => out(p.in, 3); things.push({ model: { ...v.model, parts: v.model.parts.map(p => p.in < 1 ? { ...p, in: ease(p) } : p) }, s: v.s, yaw: mix(-1.5, fr.turn * (1 - v.apart * .72) + sway, c) + v.turn, pitch: .07 + v.tip + (1 - c) * .2, roll: (1 - c) * -.1, pos: [v.shiftX, narrow ? -.2 : -.02, mix(11, d, c)], apart: v.apart, fade: 1 });
     }
     v.view = { w, h, f: F, c: narrow ? [0, .1] : [mix(.05, .08, v.apart), mix(-.02, .06, v.apart)], z: v.z, t, eye: v.eye, hues: huesFor(sc.acc), acc: sc.acc, glow: Array(5).fill(mix(1.7, .8, c)), beat: env.beat(), rain: 1, dim: mix(1, .72, c), lamp: mix(.1, 1.3, inout(v.come * 1.2 - .2)), things };
     Show.draw(v.cv, v.view); return !still || v.come < 1 || things[0]?.model.parts.some(p => p.in < 1 || p.flash > 0) || (v.asleep = !!v.model || !sc.g, false);

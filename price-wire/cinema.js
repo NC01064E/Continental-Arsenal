@@ -52,7 +52,7 @@
     const cv = document.createElement('canvas'); cv.className = 'solid'; if (photo) cv.setAttribute('aria-hidden', 'true'); else { cv.tabIndex = 0; cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', `${b.codename} in 3D. Use the arrow keys to turn it.`); svg.setAttribute('hidden', ''); }
     head.after(cv); const sc = { ...sceneOf(b, a, photo ? null : undefined), carried }; Film.stage(cv, sc);
     if (photo) tilt($('.x', fig), fig);
-    const cap = $('figcaption', fig); if (cap && !photo) cap.insertAdjacentHTML('beforeend', ' The 3D view gives that drawing an approximate thickness, and its far side copies the near one.');
+    const cap = $('figcaption', fig); if (cap && !photo) cap.insertAdjacentHTML('beforeend', b.kind === 'sword' ? ' The 3D view is modelled from those sizes, not scanned.' : ' The 3D view reads its surface from the product photos. Widths are estimated, and the far side copies the near one.');
   }
   /** Photos lean toward the pointer, like a print held up to the light. */
   function tilt(el, area) { if (!el || touch || calm.matches) return; area.addEventListener('pointermove', e => { const r = area.getBoundingClientRect(); el.style.setProperty('--ry', `${((e.clientX - r.left) / r.width - .5) * 26}deg`); el.style.setProperty('--rx', `${(.5 - (e.clientY - r.top) / r.height) * 18}deg`); }); area.addEventListener('pointerleave', () => { el.style.removeProperty('--ry'); el.style.removeProperty('--rx'); }); }

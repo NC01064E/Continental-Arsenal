@@ -1,7 +1,8 @@
 // The showroom: turns the side views from draw.js into solid 3D models and shows them in a neon corridor.
-// Every shape starts as the same drawing the page already has. Its outline is measured, given a thickness that suits the
-// part (round for a barrel, flat with soft edges for a receiver, thin for a blade), and lit. Nothing here knows how a gun
-// works or is made: the solids are blank inside, the far side copies the near one, and they exist only on screen.
+// Every shape starts as the same outline the page already draws. forms.js says how wide each area is, how its edges are
+// finished and what it is made of; relief/ holds the surface detail read off its product photo, which is carved into the
+// solid. kit.js and swords.js build a few things from measurements instead. Nothing here knows how a gun works or is
+// made: the solids are blank inside, the far side copies the near one, and they exist only on screen.
 //
 // Units are the drawings' own: hundredths of an inch, y down. The page works without this file (it shows the drawings).
 (function (root) {
@@ -107,7 +108,7 @@
      * One part, from its picture to everything the graphics chip needs. job: { data (RGBA), w, h, pad, px, py, box, half, soft (by column,
      * in pixels), turn, teeth, art, step }. Returns { v: x y z, normal, surface position; idx; tone; bump }, or null for an empty picture.
      */
-    function forge({ data: a, w, h, pad, px, py, box, half, soft, turn, teeth, art, step }) {
+    function forge({ data: a, w, h, pad, px, py, box, half, soft, turn, teeth, art, step, paint }) {
       let edge = new Float32Array(w * h), any = 0; const mask = new Uint8Array(w * h), cover = new Uint8Array(w * h); for (let i = 0; i < edge.length; i++) { edge[i] = a[i * 4 + 3]; if (edge[i] > 127) any++; } if (!any) return null;
       step = step ?? Math.max(2, Math.round(Math.sqrt(any / 9000)));
       if (!turn && !art) for (let n = 0; n < 2; n++) edge = soften(edge, w, h);   // rounds off the tracing's stair steps
@@ -121,9 +122,80 @@
       const bump = new Uint8Array(w * h * 4), deep = (art ? 1.2 : 2.6) * px, calm = soften(L, w, h), up = (x, y) => { const i = clamp(y, 0, h - 1) * w + clamp(x, 0, w - 1); return (H ? H[i] : 0) + deep * calm[i]; };
       for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const gx = -(up(x + 1, y) - up(x - 1, y)) / 2, gy = -(up(x, y + 1) - up(x, y - 1)) / 2, l = Math.hypot(gx, gy, 1), i = (y * w + x) * 4; bump[i] = (gx / l * .5 + .5) * 255; bump[i + 1] = (gy / l * .5 + .5) * 255; bump[i + 2] = bump[i + 3] = 255; }
       const n = mesh.pos.length / 3, v = new Float32Array(n * 8); for (let i = 0; i < n; i++) { v[i * 8] = (mesh.pos[i * 3] - pad) / px + box[0]; v[i * 8 + 1] = (mesh.pos[i * 3 + 1] - pad) / py + box[1]; v[i * 8 + 2] = mesh.pos[i * 3 + 2] / px; v[i * 8 + 3] = mesh.nor?.[i * 3] ?? 0; v[i * 8 + 4] = mesh.nor?.[i * 3 + 1] ?? 0; v[i * 8 + 5] = mesh.nor?.[i * 3 + 2] ?? 1; v[i * 8 + 6] = mesh.uv[i * 2]; v[i * 8 + 7] = mesh.uv[i * 2 + 1]; }
+      if (paint) for (let i = 0; i < w * h; i++) { const l = a[i * 4] / 255, s = Math.pow(Math.max(l, .03) / .4, 1.1); for (let c = 0; c < 3; c++) a[i * 4 + c] = clamp(Math.sqrt(paint[c] * s)) * 255; a[i * 4 + 3] = l < .1 ? 120 : 255; bump[i * 4 + 2] = paint[3] * 255; bump[i * 4 + 3] = paint[4] * 255; }
       return { v, idx: new Uint32Array(mesh.idx), tone: a, bump, w, h };
     }
-    return { distance, girth, raise, sheet, turned, soften, forge };
+
+    /** A blur by three running averages: quick at any size. */
+    function blur(v, w, h, r) {
+      let a = v; r = Math.max(1, Math.round(r));
+      for (let n = 0; n < 2; n++) for (const [len, rows, sx, sy] of [[w, h, 1, w], [h, w, w, 1]]) { const o = new Float32Array(a.length); for (let j = 0; j < rows; j++) { let s = 0; const at = i => a[j * sy + clamp(i, 0, len - 1) * sx]; for (let i = -r; i <= r; i++) s += at(i); for (let i = 0; i < len; i++) { o[j * sy + i * sx] = s / (2 * r + 1); s += at(i + r + 1) - at(i - r); } } a = o; }
+      return a;
+    }
+    /** The pixels inside a polygon, as [first, last) runs on each row. */
+    function within(p, w, h, each) {
+      const n = p.length / 2; let lo = h, hi = 0; for (let i = 0; i < n; i++) { lo = Math.min(lo, p[i * 2 + 1]); hi = Math.max(hi, p[i * 2 + 1]); }
+      for (let y = Math.max(0, Math.floor(lo)); y < Math.min(h, Math.ceil(hi) + 1); y++) { const c = [], q = y + .5; for (let i = 0; i < n; i++) { const j = (i + 1) % n, [x1, y1, x2, y2] = [p[i * 2], p[i * 2 + 1], p[j * 2], p[j * 2 + 1]]; if ((y1 <= q) !== (y2 <= q)) c.push(x1 + (q - y1) / (y2 - y1) * (x2 - x1)); } c.sort((a, b) => a - b); for (let i = 0; i + 1 < c.length; i += 2) for (let x = Math.max(0, Math.ceil(c[i] - .5)); x < Math.min(w, c[i + 1] - .5); x++) each(y * w + x, x, y); }
+    }
+    /**
+     * One item, from its outline, its regions and its surface map. job: { data (RGBA outline), tone, rise (a byte per pixel), w, h, pad, px, py, box,
+     * regions, finish, step }. Every region is a solid of its own width; together they are the item, and the relief is cut into that.
+     */
+    function carve({ data, tone, rise, w, h, pad, px, py, box, regions, finish, step }) {
+      const n = w * h, mask = new Uint8Array(n), cover = new Uint8Array(n); let any = 0; const gap = i => { if (rise[i] >= 6) return false; let c = 0; for (const y of [-w, 0, w]) for (let x = -1; x < 2; x++) if (rise[i + y + x] < 6) c++; return c > 4; }, level = i => { if (rise[i] >= 6) return rise[i]; let s = 0, c = 0; for (const y of [-w, 0, w]) for (let x = -1; x < 2; x++) if (rise[i + y + x] >= 6) { s += rise[i + y + x]; c++; } return c ? s / c : 128; };   // a real opening, not a speck left by the picture's compression
+      for (let i = 0; i < n; i++) { cover[i] = gap(i) ? 0 : data[i * 4 + 3]; if (cover[i] > 127) { mask[i] = 1; any++; } } if (!any) return null;
+      step = step ?? clamp(Math.sqrt(any / 42000), 1.6, 5); const Z = new Float32Array(n), own = new Uint8Array(n), X = x => (x - box[0]) * px + pad, Y = y => (y - box[1]) * py + pad;
+      const D = distance(mask, w, h), polys = regions.map(({ p: q }) => (q.length === 4 ? [q[0], q[1], q[2], q[1], q[2], q[3], q[0], q[3]] : q).map((v, i) => i % 2 ? Y(v) : X(v)));
+      let still = null, off = null; const calm = () => { if (!still) { const m = Uint8Array.from(blur(Float32Array.from(mask), w, h, 4 * px), (v, i) => mask[i] && v > .5 ? 1 : 0); still = distance(m, w, h); off = distance(m.map(v => 1 - v), w, h); } return still; };   // the outline without its small teeth: grips round off evenly
+      const whose = new Uint8Array(n); regions.forEach((r, k) => { if (r.cut == null) within(polys[k], w, h, i => { if (mask[i]) whose[i] = k + 1; }); }); const stray = new Uint8Array(n);
+      { let q = []; for (let i = 0; i < n; i++) if (whose[i]) { const x = i % w; if ((x && mask[i - 1] && !whose[i - 1]) || (x < w - 1 && mask[i + 1] && !whose[i + 1]) || (i >= w && mask[i - w] && !whose[i - w]) || (i < n - w && mask[i + w] && !whose[i + w])) q.push(i); }
+        while (q.length) { const next = []; for (const i of q) { const x = i % w; for (const j of [x ? i - 1 : i, x < w - 1 ? i + 1 : i, i >= w ? i - w : i, i < n - w ? i + w : i]) if (mask[j] && !whose[j]) { whose[j] = stray[j] = whose[i]; next.push(j); } } q = next; } }
+      regions.forEach((r, k) => {
+        const poly = polys[k]; let x0 = w, x1 = 0, y0 = h, y1 = 0; const each = f => { within(poly, w, h, f); for (let i = 0; i < n; i++) if (stray[i] === k + 1) f(i, i % w, i / w | 0); };
+        each((i, x, y) => { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }); if (x1 < x0) return; x0 = Math.max(0, x0 - 2); y0 = Math.max(0, y0 - 2); x1 = Math.min(w - 1, x1 + 2); y1 = Math.min(h - 1, y1 + 2);
+        const cw = x1 - x0 + 1, ch = y1 - y0 + 1, m = new Uint8Array(cw * ch); each((i, x, y) => { if (mask[i]) m[(y - y0) * cw + x - x0] = 1; });
+        const [t0, t1] = Array.isArray(r.t) ? r.t : [r.t, r.t], T = x => mix(t0, t1, clamp((x + .5) / cw)) * px, put = (i, x, z) => { const o = (y0 + (i / cw | 0)) * w + x0 + x; if (r.cut != null) { if (m[i]) { Z[o] = Math.min(Z[o], z); own[o] = k + 1; } } else if (z > Z[o]) { Z[o] = z; own[o] = k + 1; } };
+        if (r.as === 'blade') {   // ground steel: full thickness at the back, falling to nothing along each cutting edge
+          const E = r.edges.map(e => ({ q: e.p.map((v, i) => i % 2 ? Y(v) : X(v)), g: e.g * px, b: (e.b ?? 3) * px }));
+          for (let i = 0; i < m.length; i++) { if (!m[i]) continue; const x = i % cw, H = T(x), cx = x0 + x + .5, cy = y0 + (i / cw | 0) + .5; let z = H; for (const { q, g, b } of E) { let d = 1e9; for (let j = 0; j + 3 < q.length; j += 2) { const ax = q[j], ay = q[j + 1], vx = q[j + 2] - ax, vy = q[j + 3] - ay, t = clamp(((cx - ax) * vx + (cy - ay) * vy) / (vx * vx + vy * vy || 1)); d = Math.min(d, Math.hypot(cx - ax - t * vx, cy - ay - t * vy)); } const at = v => H * (.10 + .90 * clamp(v / g)); z = Math.min(z, d < b ? at(b) * (.12 + .88 * d / b) : at(d)); } put(i, x, z); }
+          return;
+        }
+        if (r.as === 'round') { for (let x = 0; x < cw; x++) for (let y = 0; y < ch; y++) { if (!m[y * cw + x]) continue; let e = y; while (e < ch && m[e * cw + x]) e++; const R = (e - y) / 2, mid = (y + e - 1) / 2, H = r.t == null ? R : T(x), s = r.e ?? 2; for (let j = y; j < e; j++) put(j * cw + x, x, H * Math.pow(Math.max(0, 1 - Math.pow(Math.abs(j - mid) / R, s)), 1 / s)); y = e; } return; }
+        const d = distance(m, cw, ch), soft = r.as === 'soft', rim = soft ? Float32Array.from(d, (v, i) => { if (!m[i]) return 0; const j = (y0 + (i / cw | 0)) * w + x0 + i % cw; return Math.min(Math.max(calm()[j], D[j] * .5), 1e5); }) : null, G = soft ? girth(Float32Array.from(d, (v, i) => m[i] && calm()[(y0 + (i / cw | 0)) * w + x0 + i % cw] ? v : m[i] && off[(y0 + (i / cw | 0)) * w + x0 + i % cw] > 9 * px ? v : 0), cw, ch) : null, b = (r.e ?? 5) * px;
+        for (let i = 0; i < d.length; i++) { if (!m[i]) continue; const x = i % cw, H = T(x), c = d[i] - .5; if (G) { const j = (y0 + (i / cw | 0)) * w + x0 + x; if (!still[j] && off[j] <= 9 * px) { put(i, x, H * .3 * clamp(1 - off[j] / (9 * px))); continue; } const R = Math.max(2, G.at(x, i / cw | 0)), u = 1 - clamp((rim[i] - .5) / R), q = 1 - clamp(d[i] / (22 * px)); put(i, x, H * Math.pow(1 - Math.pow(u, r.e), 1 / r.e) - (rim[i] > d[i] + 1 ? 9 * px * q * q : 0)); } else { const k = 1 - clamp(c / b); put(i, x, H - b + b * Math.sqrt(1 - k * k)); } }
+      });
+      // Anything no region names keeps the width around it, so nothing is left paper thin.
+      for (let i = 0; i < n; i++) if (mask[i] && !own[i]) Z[i] = 6 * px;
+      const at = i => regions[own[i] - 1] ?? regions[0], base = Z.slice(), near = blur(base, w, h, 5 * px), far = blur(base, w, h, 22 * px), out = new Uint8Array(n * 4), bump = new Uint8Array(n * 4);
+      for (let i = 0; i < n; i++) if (mask[i]) Z[i] += (level(i) / 255 - .5) * 2 * (at(i).up ?? 2) * px * clamp((D[i] - 1) / (4 * px));
+      // Right at the outline a steep curve jumps from pixel to pixel; evened out there, the side wall gets a clean top edge.
+      { const lip = 7 * px, sum = blur(Z, w, h, 3 * px), all = blur(Float32Array.from(mask), w, h, 3 * px); for (let i = 0; i < n; i++) if (mask[i] && D[i] < lip) { const k = clamp((D[i] - 1.5) / (lip - 1.5)); Z[i] = mix(sum[i] / Math.max(all[i], .05), Z[i], k * k * (3 - 2 * k)); } }
+      const cut = blur(Z, w, h, 2.2 * px);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const i = y * w + x, f = finish[at(i).m] ?? finish.alloy, z = (a, b) => { const j = clamp(b, 0, h - 1) * w + clamp(a, 0, w - 1); return mask[j] ? Z[j] : Z[i]; }, gx = clamp(-(z(x + 1, y) - z(x - 1, y)) / 2, -3, 3), gy = clamp(-(z(x, y + 1) - z(x, y - 1)) / 2, -3, 3), l = Math.hypot(gx, gy, 1);
+        const v = tone[i] / 255, proud = clamp((Z[i] - cut[i]) / (1.5 * px) - .12) * clamp(D[i] / 2), s = Math.pow(v / .42, f[5] ?? 1.5) * (1 + 1.5 * proud), o = clamp(1 - Math.max(0, cut[i] - Z[i]) / (2.6 * px)) * clamp(1 - Math.max(0, near[i] - base[i]) / (34 * px) - Math.max(0, far[i] - base[i]) / (120 * px), .25, 1);
+        for (let c = 0; c < 3; c++) out[i * 4 + c] = clamp(Math.sqrt(f[c] * s)) * 255; out[i * 4 + 3] = clamp(.25 + .75 * o) * 255;
+        bump[i * 4] = (gx / l * .5 + .5) * 255; bump[i * 4 + 1] = (gy / l * .5 + .5) * 255; bump[i * 4 + 2] = clamp(f[3] + (.42 - v) * .35 - .16 * proud, .08, 1) * 255; bump[i * 4 + 3] = f[4] * 255;
+      }
+      const mesh = hull(mask, D, Z, w, h, step, cover), c = mesh.pos.length / 3, v = new Float32Array(c * 8);
+      for (let i = 0; i < c; i++) { v[i * 8] = (mesh.pos[i * 3] - pad) / px + box[0]; v[i * 8 + 1] = (mesh.pos[i * 3 + 1] - pad) / py + box[1]; v[i * 8 + 2] = mesh.pos[i * 3 + 2] / px; for (let k = 0; k < 3; k++) v[i * 8 + 3 + k] = mesh.nor[i * 3 + k]; v[i * 8 + 6] = mesh.uv[i * 2]; v[i * 8 + 7] = mesh.uv[i * 2 + 1]; }
+      return { v, idx: new Uint32Array(mesh.idx), tone: out, bump, w, h };
+    }
+    /** Like sheet, but the surface runs at full height to the outline and a straight wall closes it, as a milled edge does. */
+    function hull(mask, D, H, w, h, step, cover) {
+      const m = sheet(mask, D, H, w, h, step, cover), n = m.pos.length / 3, nor = new Float32Array(n * 3), seen = new Map(), idx = m.idx, sd = (x, y) => { const i = clamp(Math.round(y), 0, h - 1) * w + clamp(Math.round(x), 0, w - 1); return mask[i] ? D[i] : 0; };
+      for (let i = 0; i < n; i++) nor[i * 3 + 2] = 1;
+      for (let i = 0; i < idx.length; i += 3) for (let k = 0; k < 3; k++) { const a = idx[i + k], b = idx[i + (k + 1) % 3], key = a < b ? a * n + b : b * n + a; if (seen.has(key)) seen.set(key, null); else seen.set(key, [a, b]); }
+      const smoothD = blur(Float32Array.from(D, (v, i) => mask[i] ? Math.min(v, 12) : 0), w, h, 2), g = (x, y) => smoothD[clamp(Math.round(y), 0, h - 1) * w + clamp(Math.round(x), 0, w - 1)], rim = new Map(), pos = [...m.pos], uv = [...m.uv], nn = [...nor], all = [...idx];
+      const beside = (x, y) => { let z = 0, d = 9; for (let j = Math.floor(y) - 2; j <= y + 2; j++) for (let i = Math.floor(x) - 2; i <= x + 2; i++) { if (i < 0 || j < 0 || i >= w || j >= h || !mask[j * w + i]) continue; const r = Math.hypot(i - x, j - y); if (r < d) { d = r; z = H[j * w + i]; } } return z; };   // a sliver thinner than those steps
+      const edge = a => { let r = rim.get(a); if (r) return r; const x = pos[a * 3], y = pos[a * 3 + 1]; let gx = g(x + 2, y) - g(x - 2, y), gy = g(x, y + 2) - g(x, y - 2); const l = Math.hypot(gx, gy) || 1; gx /= l; gy /= l; let z = 0; for (const s of [1.5, 3, 4.5]) { const X = clamp(Math.round(x + gx * s), 0, w - 1), Y = clamp(Math.round(y + gy * s), 0, h - 1); if (mask[Y * w + X]) { z = H[Y * w + X]; break; } } pos[a * 3 + 2] = z || beside(x, y); const deep = [9, 7, 5].find(s => sd(x + gx * s, y + gy * s) > s * .6) ?? 3, u = [clamp((x + gx * deep) / w), clamp((y + gy * deep) / h)], k = pos.length / 3;   // coloured from well inside: a photo's edge is pale from its backdrop
+      for (const q of [z, 0]) { pos.push(x, y, q); uv.push(...u); nn.push(-gx, -gy, 0); } rim.set(a, r = [k, k + 1]); return r; };
+      // Corners pulled onto the outline that no wall uses still belong at the top of it, or a flap would hang down inside.
+      for (let a = 0; a < n; a++) if (pos[a * 3 + 2] === 0) { const x = pos[a * 3], y = pos[a * 3 + 1]; let gx = g(x + 2, y) - g(x - 2, y), gy = g(x, y + 2) - g(x, y - 2); const l = Math.hypot(gx, gy) || 1; for (const s of [1.5, 3, 4.5, 6.5, 9]) { const X = clamp(Math.round(x + gx / l * s), 0, w - 1), Y = clamp(Math.round(y + gy / l * s), 0, h - 1); if (mask[Y * w + X]) { pos[a * 3 + 2] = H[Y * w + X]; break; } } if (!pos[a * 3 + 2]) pos[a * 3 + 2] = beside(x, y); }
+      for (const e of seen.values()) { if (!e) continue; const [a, b] = e.map(edge); all.push(a[0], a[1], b[1], a[0], b[1], b[0]); }
+      return { pos, uv, idx: all, nor: nn };
+    }
+    return { distance, girth, raise, sheet, hull, turned, soften, forge, carve };
   }
   const shapes = geometry(), core = { ...shapes, TURN, HALF, WHOLE };
   if (typeof module === 'object') module.exports = core; root.ShowCore = core;
@@ -193,14 +265,29 @@ void main(){
   o=vec4(col+vec3(.012,.013,.02),1.);}`;
   const VS = `#version 300 es
 layout(location=0)in vec3 p;layout(location=1)in vec3 n;layout(location=2)in vec2 t;
-uniform mat4 uP,uW;uniform vec3 uOff;uniform float uSide;out vec3 vP,vN;out vec2 vT;
-void main(){vec4 w=uW*vec4(p.xy+uOff.xy,p.z*uSide+uOff.z,1.);vP=w.xyz;vN=vec3(n.xy,n.z*uSide);vT=t;gl_Position=uP*w;}`;
+uniform mat4 uP,uW;uniform vec3 uOff;uniform float uSide;out vec3 vP,vN,vL;out vec2 vT;
+void main(){vL=vec3(p.xy,p.z*uSide);vec4 w=uW*vec4(p.xy+uOff.xy,p.z*uSide+uOff.z,1.);vP=w.xyz;vN=vec3(n.xy,n.z*uSide);vT=t;gl_Position=uP*w;}`;
   const FS = `#version 300 es
 precision highp float;in vec3 vP,vN;in vec2 vT;out vec4 o;
-uniform sampler2D uTone,uBump;uniform mat4 uW;uniform vec3 uEye,uAcc;uniform float uSide,uFull,uGold,uWave,uHot,uArt,uFade,uPick,uSteel,uFlash,uLamp;${LIGHT}
+uniform sampler2D uTone,uBump;uniform mat4 uW;uniform vec3 uEye,uAcc;uniform float uSide,uFull,uGold,uWave,uHot,uArt,uFade,uPick,uSteel,uFlash,uLamp,uForm;uniform vec4 uHole[8];in vec3 vL;${LIGHT}
+uniform highp sampler2DShadow uSh;uniform mat4 uSL;uniform float uShade;
+float lit(vec3 p,vec3 N,vec3 L){if(uShade<.5)return 1.;vec4 q=uSL*vec4(p+N*.006+L*.004,1.);vec3 s=q.xyz*.5+.5;if(s.x<0.||s.y<0.||s.x>1.||s.y>1.)return 1.;float a=0.;for(int i=-1;i<2;i++)for(int j=-1;j<2;j++)a+=texture(uSh,vec3(s.xy+vec2(i,j)*.00095,s.z-.0012));return a/9.;}
+float ggx(vec3 N,vec3 V,vec3 L,float r){vec3 H=normalize(V+L);float a=r*r,a2=a*a,nh=max(dot(N,H),0.),nl=max(dot(N,L),0.),nv=max(dot(N,V),.05),d=nh*nh*(a2-1.)+1.,k=(r+1.)*(r+1.)/8.;return a2/(3.1416*d*d)*nl/((nl*(1.-k)+k)*(nv*(1.-k)+k)*4.);}
+vec3 made(vec4 tone,vec4 b,bool wall){
+  vec2 g=b.xy*2.-1.;vec3 n=uForm>1.5?normalize(vN+vec3(g*.9,0.)*(1.-.6*abs(vN.y))):wall?vN:vec3(g,sqrt(max(0.,1.-dot(g,g)))*uSide);vec3 N=normalize(mat3(uW)*n),V=normalize(uEye-vP);if(dot(N,V)<0.)N=normalize(N-V*dot(N,V)*1.02);
+  float ao=tone.a,ro=b.z,me=b.w,nv=max(dot(N,V),0.),edge=uWave-vT.x,gold=uGold*smoothstep(0.,.02,edge);
+  vec3 al=tone.rgb*tone.rgb;al=mix(al,vec3(.95,.62,.2)*clamp(dot(al,vec3(6.)),.25,1.3),gold);ro=mix(ro,.24,gold);me=mix(me,1.,gold);
+  vec3 f0=mix(vec3(.04),al*1.25+.012,me),F=f0+(max(vec3(1.-ro),f0)-f0)*pow(1.-nv,5.),df=al*(1.-me*.93);vec3 c=vec3(0.);
+  if(wall&&uForm<1.5)ro=max(ro,.5);vec3 K=normalize(vec3(-.42,.78,-.5)),L2=normalize(vec3(.75,.35,-.6)),L3=normalize(vec3(.35,.5,.8)),kc=vec3(1.,.95,.88)*2.8*uLamp,fc=mix(vec3(.62,.78,1.),uAcc,.3)*.6*uLamp;
+  c+=(df+ggx(N,V,K,ro)*F*3.1416)*max(dot(N,K),0.)*kc*lit(vP,N*sign(dot(N,V)),K);c+=(df+ggx(N,V,L2,ro)*F*3.1416)*max(dot(N,L2),0.)*fc;c+=(df+ggx(N,V,L3,ro)*F*3.1416)*max(dot(N,L3),0.)*uAcc*1.6;
+  vec3 R=reflect(-V,N),amb=mix(vec3(.02,.022,.03),vec3(.17,.20,.26),smoothstep(-.5,1.,N.y))*uLamp+uAcc*.14*smoothstep(.2,-1.,N.y);
+  float bl=.12+ro*.8;vec3 studio=(vec3(1.,.98,.95)*smoothstep(.35+bl,.0,abs(R.z+.25))*smoothstep(.25-bl*.5,.8,R.y)*2.2+vec3(.75,.85,1.)*smoothstep(.35+bl,.05,abs(atan(R.x,-R.z)+1.1))*smoothstep(-.5-bl,.3,R.y)*1.1)*uLamp;
+  c+=df*amb*ao+F*(studio*mix(1.,.22,smoothstep(.25,.65,ro))+min(neon(vP,R,99.,ro*ro*2.),vec3(2.))*mix(.8,.3,ro)+amb*.35)*ao;c+=mix(vec3(.55,.7,1.),uAcc,.55)*pow(1.-nv,3.5)*smoothstep(-.15,.7,N.y+abs(N.x)*.5)*.24*ao*uLamp*(1.-.5*ro);
+  c+=vec3(1.,.8,.4)*uGold*exp(-abs(edge)*42.)*1.6*step(edge,.4)*step(-.1,edge)*(1.-step(1.2,uWave));c+=uAcc*uHot*(.10+.8*pow(1.-nv,2.))+vec3(1.)*uFlash*(.35+pow(1.-nv,2.));return c;}
 void main(){
   if(uPick>0.){o=vec4(uPick/255.,0.,0.,1.);return;}
-  bool cap=vT.x<-.5;vec2 uv=cap?vec2(.5):vT;vec4 tone=texture(uTone,uv);vec4 b=texture(uBump,uv);vec2 g=(b.xy*2.-1.);
+  bool cap=vT.x<-.5;vec2 uv=cap?vec2(.5):vT;bool flank=uForm>.5&&uForm<1.5&&abs(vN.z)<.5;if(flank)for(int i=0;i<8;i++)if(uHole[i].z>0.&&(vL.x-uHole[i].x)*uHole[i].w>-40.&&distance(vL.yz,vec2(uHole[i].y,0.))<uHole[i].z)discard;vec4 tone=texture(uTone,uv,flank?3.:0.);vec4 b=texture(uBump,uv,flank?3.:0.);
+  if(uForm>.5){if(cap){tone=vec4(.13,.13,.14,.5);b=vec4(.5,.5,.6,.5);}vec3 c=made(tone,b,cap||abs(vN.z)<.5);c*=1.16;c=clamp(c*(2.51*c+.03)/(c*(2.43*c+.59)+.14),0.,1.);o=vec4(pow(c,vec3(1./2.2)),1.)*uFade;return;}vec2 g=(b.xy*2.-1.);
   vec3 n;if(cap)n=vN;else if(uFull>.5){n=vec3(g,sqrt(max(0.,1.-dot(g,g))));n.z*=uSide;vec3 fn=normalize(cross(dFdx(vP),dFdy(vP)));}
   else n=normalize(vN+vec3(g*.9,0.)*(1.-.6*abs(vN.y)));
   vec3 N=normalize(mat3(uW)*n);
@@ -234,6 +321,11 @@ void main(){
     const u = {}; for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) { const a = gl.getActiveUniform(p, i); u[a.name.replace('[0]', '')] = gl.getUniformLocation(p, a.name); } return { p, u };
   }
   let room, solid; try { room = program('#version 300 es\nin vec2 p;void main(){gl_Position=vec4(p,0.,1.);}', ROOM); solid = program(VS, FS); } catch (e) { console.warn('The 3D view is off:', e.message); root.Show = null; return; }
+  const shade = program(`#version 300 es
+layout(location=0)in vec3 p;uniform mat4 uSL,uW;uniform vec3 uOff;uniform float uSide;void main(){gl_Position=uSL*uW*vec4(p.xy+uOff.xy,p.z*uSide+uOff.z,1.);}`, '#version 300 es\nprecision lowp float;void main(){}'), DARK = 1536, KEY = (v => v.map(x => x / Math.hypot(...v)))([-.42, .78, -.5]); let dark = null;
+  /** The key light's own view of one model, for its shadows. */
+  function sun(pos, r) { const [a, b, c] = KEY, l = Math.hypot(c, a), R = [c / l, 0, -a / l], U = [b * R[2], c * R[0] - a * R[2], -b * R[0]], M = new Float32Array(16); [R, U, [-a, -b, -c]].forEach((v, i) => { for (let k = 0; k < 3; k++) M[k * 4 + i] = v[k] / r; M[12 + i] = -(v[0] * pos[0] + v[1] * pos[1] + v[2] * pos[2]) / r; }); M[15] = 1; return M; }
+  function darkroom() { if (dark) return dark; const t = gl.createTexture(), f = gl.createFramebuffer(); gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, DARK, DARK); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE], [gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL]]) gl.texParameteri(gl.TEXTURE_2D, k, v); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, t, 0); gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.activeTexture(gl.TEXTURE0); return dark = { t, f }; }
   const tri = gl.createVertexArray(), tb = gl.createBuffer(); gl.bindVertexArray(tri); gl.bindBuffer(gl.ARRAY_BUFFER, tb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); { const l = gl.getAttribLocation(room.p, 'p'); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, 2, gl.FLOAT, false, 0, 0); } gl.bindVertexArray(null);
   const texture = (src, w, h, mip = true) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); if (src instanceof Uint8Array) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, src); else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src); for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE); if (mip) gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mip ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR); return t; };
 
@@ -248,22 +340,66 @@ void main(){
   /** Shapes are worked out on other processor cores, so nothing on screen stutters meanwhile. Without workers it happens here. */
   const crew = []; let calls = 0; const waiting = new Map();
   try {
-    const url = URL.createObjectURL(new Blob([`const { forge } = (${geometry})(); onmessage = ({ data: { id, job } }) => { try { const r = forge(job); postMessage({ id, r }, r ? [r.v.buffer, r.idx.buffer, r.tone.buffer, r.bump.buffer] : []); } catch (e) { postMessage({ id, e: String(e) }); } };`], { type: 'text/javascript' }));
+    const url = URL.createObjectURL(new Blob([`const { forge, carve } = (${geometry})(); onmessage = ({ data: { id, job } }) => { try { const r = job.regions ? carve(job) : forge(job); postMessage({ id, r }, r ? [r.v.buffer, r.idx.buffer, r.tone.buffer, r.bump.buffer] : []); } catch (e) { postMessage({ id, e: String(e) }); } };`], { type: 'text/javascript' }));
     for (let i = 0, n = clamp((navigator.hardwareConcurrency || 4) - 2, 1, 4); i < n; i++) { const w = new Worker(url); w.load = 0; w.onmessage = ({ data: { id, r, e } }) => { const c = waiting.get(id); waiting.delete(id); w.load--; if (e) c.no(new Error(e)); else c.ok(r); }; w.onerror = () => { w.dead = true; for (const [id, c] of waiting) if (c.w === w) { waiting.delete(id); c.no(new Error('worker')); } }; crew.push(w); }
   } catch { crew.length = 0; }
-  const forge = job => { const able = crew.filter(w => !w.dead).sort((a, b) => a.load - b.load)[0]; if (!able) return shapes.forge(job); const copy = job.data.slice(); return new Promise((ok, no) => { const id = ++calls; waiting.set(id, { ok, no, w: able }); able.load++; able.postMessage({ id, job }, [job.data.buffer]); }).catch(() => shapes.forge({ ...job, data: copy })); };
+  const forge = job => { const able = crew.filter(w => !w.dead).sort((a, b) => a.load - b.load)[0]; const here = j => j.regions ? shapes.carve(j) : shapes.forge(j); if (!able) return here(job); const copy = job.data.slice(); return new Promise((ok, no) => { const id = ++calls; waiting.set(id, { ok, no, w: able }); able.load++; able.postMessage({ id, job }, [job.data.buffer]); }).catch(() => here({ ...job, data: copy })); };
+  /** Finishes: colour (linear), roughness, how metallic, how strongly the photo's tone shows. */
+  const FINISH = { polymer: [.0105, .0108, .0118, .60, 0, 1.5], steel: [.034, .035, .038, .40, .75, 1.35], alloy: [.021, .0215, .0235, .50, .55, 1.5], bright: [.235, .24, .252, .34, 1, .8], rubber: [.007, .007, .0075, .8, 0, 1.3], wood: [.16, .058, .020, .42, 0, 1.8], tan: [.118, .084, .050, .58, 0, 1.2], bronze: [.13, .078, .050, .42, .7, 1.3], glass: [.01, .03, .04, .06, .2, 1],
+    satin: [.155, .159, .168, .38, 1, .8], stone: [.17, .174, .185, .46, .95, 1.1], coated: [.020, .021, .024, .42, .45, 1.4], leather: [.115, .038, .017, .56, 0, 1.6], sand: [.15, .108, .066, .6, 0, 1.2], olive: [.040, .044, .025, .6, 0, 1.3], umber: [.056, .040, .031, .5, .35, 1.4], taupe: [.105, .092, .075, .6, 0, 1.2], blue: [.018, .062, .19, .42, .5, 1.3], navy: [.024, .026, .085, .55, .2, 1.3], slate: [.085, .087, .094, .46, .85, 1.1], laminate: [.058, .056, .061, .5, 0, 1.9], clear: [.115, .12, .125, .2, .12, .5], green: [.022, .046, .028, .22, .08, .7] };
+  /** An item's surface map, fetched the first time it is wanted. A script, because the page also has to work opened from a folder. */
+  const maps = new Map(), base = document.currentScript?.src.replace(/show\.js.*$/, '') ?? 'price-wire/'; root.Relief = (key, data) => { maps.get(key)?.ok(data); };
+  function surface(key) {
+    let m = maps.get(key); if (m) return m.p; m = {}; m.p = new Promise((ok, no) => { m.ok = ok; const s = document.createElement('script'); s.src = `${base}relief/${encodeURIComponent(key)}.js`; s.onerror = no; s.onload = () => { s.remove(); no(); }; document.head.append(s); }).then(async d => { const i = new Image(); i.src = d; await i.decode(); return i; }).catch(() => { maps.delete(key); return null; }); maps.set(key, m); m.p.then(() => { m.done = true; for (const [k, e] of maps) if (maps.size > 12 && e.done) maps.delete(k); }); return m.p;   // decoded pictures are big, and the browser keeps the files
+  }
 
-  const cache = new Map(), ROOM_FOR = 7e7; let held = 0;                // surface pixels kept on the graphics chip
+  const cache = new Map(), ROOM_FOR = navigator.maxTouchPoints > 1 && Math.min(screen.width, screen.height) < 900 ? 1.6e7 : 5e7; let held = 0;   // surface pixels kept on the graphics chip, about 11 bytes each: 180 MB on a phone
+  /** The two halves of a surface map (tone over height), at the size wanted. */
+  function spread(map, w, h, pad, flip) { if (map === 'plain') return { tone: new Uint8Array(w * h).fill(107), rise: new Uint8Array(w * h).fill(128) };   // no photo to go by, or it didn't arrive: a clean surface
+    const c = new OffscreenCanvas(w, h), x = c.getContext('2d', { willReadFrequently: true }), W = map.naturalWidth, H = map.naturalHeight / 2; x.imageSmoothingQuality = 'high'; if (flip) x.setTransform(-1, 0, 0, 1, w, 0); const get = n => { x.drawImage(map, 0, n * H, W, H, pad, pad, w - pad * 2, h - pad * 2); const d = x.getImageData(0, 0, w, h).data, o = new Uint8Array(w * h); for (let i = 0; i < o.length; i++) o[i] = d[i * 4]; return o; }; return { tone: get(0), rise: get(1) }; }
+  /** A part from kit.js: real geometry, one row of the picture for each finish. */
+  const made = new Map(); let kinds = null;
+  function built(id, make) {
+    if (made.has(id)) return made.get(id); const r = make(); if (!r) { made.set(id, null); return null; } const F = root.KIT.FINISHES.map(f => root.KIT.FINISH[f] ?? FINISH[f]), px = g => new Uint8Array(F.flatMap(f => [...g(f), ...g(f)]));
+    kinds ??= [texture(px(f => [...f.slice(0, 3).map(c => Math.sqrt(c) * 255), 255]), 2, F.length, false), texture(px(f => [128, 128, f[3] * 255, f[4] * 255]), 2, F.length, false)]; for (const k of kinds) { gl.bindTexture(gl.TEXTURE_2D, k); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST); }
+    const vao = gl.createVertexArray(), vb = gl.createBuffer(), ib = gl.createBuffer(); gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, r.v, gl.STATIC_DRAW); [[0, 3, 0], [1, 3, 12], [2, 2, 24]].forEach(([l, c, o]) => { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, c, gl.FLOAT, false, 32, o); }); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, r.idx, gl.STATIC_DRAW); gl.bindVertexArray(null);
+    const mesh = { id, vao, vb, ib, n: r.idx.length, tone: kinds[0], bump: kinds[1], turn: true, form: 2, art: 0, steel: 0, px: 0, used: 0 }; made.set(id, mesh); return mesh;
+  }
+  /** What kit.js can build for this item, if anything. */
+  function kitFor(i) {
+    if (!root.KIT) return null; const near = v => Math.round(v), B = i.box.map(near);
+    if ((i.role === 'Sword' && root.KIT.sword) || (i.role === 'Knife' && root.KIT.knife)) { const k = i.svg.match(/#s-([^"]+)/)?.[1], s = i.svg.match(/translate\((-?[\d.]+) (-?[\d.]+)\)/), art = (i.role === 'Sword' ? root.SWORD_ART : root.KNIFE_ART)?.[k]; if (!art) return null; const m = built(`blade:${k}`, () => i.role === 'Sword' ? root.KIT.sword(art, k) : root.KIT.knife(art, k, root.ARM_SHAPES[k])); return m && Object.assign(m, { at: s ? [+s[1], +s[2]] : [0, 0] }); }
+    if (i.role === 'Action' && i.again) return built(`handle:${i.sku}`, () => root.KIT.handle(i.sku));   // it sticks out to one side, which a copied half can't
+    if (i.role === 'Bipod') { const c = i.svg.match(/<circle class="h" cx="(-?[\d.]+)" cy="(-?[\d.]+)" r="17"/); if (!c) return null; const x = +c[1], y = c[2] - 66; return built(`bipod:${i.sku}:${x}:${y}`, () => root.KIT.bipod(i.sku, x, y)); }
+    if (i.role === 'Handguard') { const path = i.svg.match(/^<path class="b" fill-rule="evenodd" d="([^"]+)"/)?.[1], dark = i.svg.match(/<path class="d" d="([^"]*)"/)?.[1] ?? ''; if (!path) return null; const slots = [...(path + dark).matchAll(/M(-?[\d.]+) (-?[\d.]+)h([\d.]+)l([\d.]+) \4/g)].map(m => [m[1] - m[4], +m[2] + +m[4], +m[3] + 2 * m[4], 2 * m[4]]).filter(s => s[2] > 90); if (!slots.length) return null; const clamp = /r="15"/.test(i.svg); return built(`guard:${B}:${slots.length}:${slots[0]}`, () => root.KIT.handguard([B[0], B[1], B[2], B[3] - (clamp ? 26 : 0)], slots, { clamp })); }
+    const p = root.KIT.partFor?.(i), m = p && built(p.id, p.make); return m ? Object.assign(m, { at: p.at }) : null;
+  }
+  const bores = new Map();
+  /** The open ends a side view can't show: barrels, lenses and sight windows.
+   *  bore and lens: [x where it ends, y, outer radius, inner radius, facing 1 (muzzle) or -1]. pane: [x, top, bottom, half width, facing]. */
+  function ends(f) {
+    const list = [...(f.bore ? Array.isArray(f.bore[0]) ? f.bore : [f.bore] : []).map(b => ['bore', b]), ...(f.lens ?? []).map(b => ['lens', b]), ...(f.pane ?? []).map(b => ['pane', b])]; if (!list.length) return null; const id = JSON.stringify(list); if (bores.has(id)) return bores.get(id);
+    const N = 48, v = [], idx = [], put = (x, y, z, nx, ny, nz, u) => { const l = Math.hypot(nx, ny, nz) || 1; v.push(x, y, z, nx / l, ny / l, nz / l, u, .5); return v.length / 8 - 1; }, STEEL = 1 / 8, DARK = 3 / 8, GLASS = 5 / 8, FRAME = 7 / 8;
+    for (const [kind, b] of list) {
+      if (kind === 'pane') { const [x, y0, y1, z, s = 1] = b, m = 5, q = (X, a, c, w, u, n) => { const k = [[a, -w], [a, w], [c, w], [c, -w]].map(([y, Z]) => put(X, y, Z, ...n, u)); idx.push(k[0], k[1], k[2], k[0], k[2], k[3]); }; q(x + s * .6, y0, y1, z, FRAME, [s, 0, 0]); q(x + s * 1.1, y0 + m, y1 - m, z - m, GLASS, [s, -.12, .1]); continue; }
+      const [x, y, R, r, s = 1] = b, deep = kind === 'lens' ? Math.min(16, R * .4) : 60, rows = [[-8, R, 0, 1, STEEL], [-1.2, R, 0, 1, STEEL], [0, R - 1.4, 1, .6, STEEL], [0, r + 1.6, 1, 0, STEEL], [-1.4, r, .7, -.7, STEEL], [-1.6, r, 0, -1, DARK], [-deep, r, 0, -1, DARK], ...kind === 'lens' ? [[-deep, r, 1, .35, GLASS], [-deep + r * .12, r * .55, 1, .2, GLASS], [-deep + r * .16, 0, 1, 0, GLASS]] : [[-deep, 0, 1, 0, DARK]]], from = v.length / 8;
+      rows.forEach(([X, q, nx, nr, u]) => { for (let i = 0; i <= N; i++) { const a = i / N * Math.PI * 2, c = Math.cos(a), S = Math.sin(a); put(x + X * s, y + q * c, q * S, nx * s, nr * c, nr * S, u); } });
+      for (let j = 0; j + 1 < rows.length; j++) for (let i = 0; i < N; i++) { const a = from + j * (N + 1) + i, c = a + N + 1; idx.push(a, c, c + 1, a, c + 1, a + 1); }
+    }
+    const vao = gl.createVertexArray(), vb = gl.createBuffer(), ib = gl.createBuffer(); gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.STATIC_DRAW); [[0, 3, 0], [1, 3, 12], [2, 2, 24]].forEach(([l, c, o]) => { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, c, gl.FLOAT, false, 32, o); }); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(idx), gl.STATIC_DRAW); gl.bindVertexArray(null);
+    const near = k => { gl.bindTexture(gl.TEXTURE_2D, k); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST); return k; };
+    const mesh = { id, vao, vb, ib, n: idx.length, tone: near(texture(new Uint8Array([60, 61, 64, 255, 6, 6, 7, 40, 34, 30, 62, 255, 30, 30, 33, 255]), 4, 1, false)), bump: near(texture(new Uint8Array([128, 128, 90, 200, 128, 128, 230, 0, 128, 128, 22, 235, 128, 128, 130, 90]), 4, 1, false)), turn: true, form: 2, art: 0, steel: 0, px: 0, used: 0, open: list.filter(e => e[0] !== 'pane').map(e => e[1]).slice(0, 8) }; bores.set(id, mesh); return mesh;
+  }
   /** One part as a mesh with its surface. spec: { half(x), soft(x), turn, art, steel }, x in drawing units from the left of the box. */
   function part(svg, box, scale, spec, key) {
     const id = `${key ?? svg}|${scale.toFixed(3)}`; if (cache.has(id)) { const v = cache.get(id); cache.delete(id); cache.set(id, v); return v; }
     const job = (async () => {
       const pad = 3, w = Math.max(8, Math.min(2048, Math.round((box[2] - box[0]) * scale) + pad * 2)), h = Math.max(8, Math.min(1400, Math.round((box[3] - box[1]) * scale) + pad * 2)), px = (w - pad * 2) / (box[2] - box[0]), py = (h - pad * 2) / (box[3] - box[1]);
       const half = new Float32Array(w), soft = new Float32Array(w); for (let x = 0; x < w; x++) { half[x] = Math.max(1.2, spec.half((x - pad) / px) * px); soft[x] = Math.max(1.2, spec.soft((x - pad) / px) * px); }
-      const d = await paint(svg, [box[0] - pad / px, box[1] - pad / py, box[2] + pad / px, box[3] + pad / py], w, h), r = await forge({ data: d.data, w, h, pad, px, py, box, half, soft, turn: spec.turn, teeth: spec.teeth ? spec.teeth * px : 0, art: !!spec.art }); if (!r) return null;
+      const d = await paint(svg, [box[0] - pad / px, box[1] - pad / py, box[2] + pad / px, box[3] + pad / py], w, h), map = spec.form && (await surface(spec.form.key) ?? 'plain'), r = map ? await forge({ data: d.data, ...spread(map, w, h, pad, spec.form.flip), w, h, pad, px, py, box, regions: spec.form.r, finish: FINISH }) : await forge({ data: d.data, w, h, pad, px, py, box, half, soft, turn: spec.turn, teeth: spec.teeth ? spec.teeth * px : 0, art: !!spec.art, paint: spec.art || spec.plain ? null : FINISH[spec.m ?? 'alloy'] }); if (!r) return null;
       const teeth = spec.teeth ? await part(svg, box, scale, { half: () => 41, soft: () => 5 }, `${key ?? svg}~teeth`) : null;
       const vao = gl.createVertexArray(), vb = gl.createBuffer(), ib = gl.createBuffer(); gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, r.v, gl.STATIC_DRAW); [[0, 3, 0], [1, 3, 12], [2, 2, 24]].forEach(([l, c, o]) => { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, c, gl.FLOAT, false, 32, o); }); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, r.idx, gl.STATIC_DRAW); gl.bindVertexArray(null);
-      const mesh = { id, vao, vb, ib, n: r.idx.length, tone: texture(new Uint8Array(r.tone.buffer), w, h), bump: texture(r.bump, w, h), turn: !!spec.turn, art: spec.art ? 1 : 0, steel: spec.steel ?? 0, px: w * h, teeth, used: performance.now() };
+      const mesh = { id, vao, vb, ib, n: r.idx.length, tone: texture(new Uint8Array(r.tone.buffer), w, h), bump: texture(r.bump, w, h), turn: !!spec.turn && !map, form: map ? 1 : spec.art || spec.plain ? 0 : spec.turn ? 2 : 1, art: spec.art ? 1 : 0, steel: spec.steel ?? 0, px: w * h, teeth, used: performance.now() };
       held += mesh.px; tidy(); return mesh;
     })();
     cache.set(id, job); job.then(m => { if (!m) return; }, () => cache.delete(id)); return job;
@@ -277,7 +413,7 @@ void main(){
   /** How thick a drawn item is and how it is rounded, from what it is. Everything in hundredths of an inch. */
   function specFor(item, g, box) {
     const r = item.role, wide = box[2] - box[0], at = (h, s) => ({ half: () => h, soft: () => s }); if (item.solid) { const { half, soft, ...rest } = item.solid; return { ...at(half, soft), ...rest }; }   // props that say for themselves
-    if (TURN[r]) return { ...at(HALF[r] ?? 400, 10), turn: TURN[r], teeth: r === 'Handguard' ? 13 : 0, steel: /Gas tube|Buffer spring/.test(r) ? .8 : /Barrel|Muzzle/.test(r) ? .35 : 0 };
+    if (TURN[r]) return { ...at(HALF[r] ?? 400, 10), turn: TURN[r], teeth: r === 'Handguard' ? 13 : 0, m: MADE[r], steel: /Gas tube|Buffer spring/.test(r) ? .8 : /Barrel|Muzzle/.test(r) ? .35 : 0 };
     if (r === 'Knife' || r === 'Sword') {                              // a thin ground blade, and a handle you can hold
       const key = item.svg.match(/#s-([^"]+)/)?.[1], k = root.KNIFE_ART?.[key], s = root.SWORD_ART?.[key], heel = k ? k.heel * k.width / 1000 : s?.open ? (s.open - s.blade) * 100 : wide * .4, guard = s ? 34 : 0, slab = k ? 36 : 52;
       const near = x => smooth(clamp((x - heel + (k ? 10 : 6)) / (k ? 24 : 12)));
@@ -287,15 +423,30 @@ void main(){
     if (/scope|magnifier|holographic|red dot$/i.test(r)) return at(HALF[r] ?? (/scope/i.test(r) ? 105 : 70), 26);
     return at(HALF[r] ?? 45, { Stock: 34, 'Stock or brace': 34, Grip: 32, Magazine: 12, 'Recoil pad': 40, 'Upper receiver': 16, 'Lower receiver': 12, Sling: 8 }[r] ?? 12);
   }
+  const MADE = { Stock: 'polymer', 'Stock or brace': 'polymer', Grip: 'polymer', Magazine: 'polymer', 'Recoil pad': 'rubber', Foregrip: 'polymer', 'Hand stop': 'polymer', 'Rail covers': 'polymer', Barrel: 'steel', 'Threaded barrel': 'steel', 'Muzzle device': 'steel', Suppressor: 'steel', 'Bolt carrier': 'steel', Trigger: 'steel', Pistol: 'polymer', Bolt: 'steel' };
+  /** A part no one has described yet: one region, as wide and as rounded as its kind usually is. */
+  function plainForm(role, box) { const p = [box[0] - 9, box[1] - 9, box[2] + 9, box[3] + 9], m = MADE[role] ?? 'alloy'; if (TURN[role]) return { r: [{ p, as: 'round', e: TURN[role], m }] }; const soft = /Stock|Grip|Foregrip|pad/.test(role); return { r: [{ p, t: WHOLE[role.toLowerCase()] ?? HALF[role] ?? (/scope/i.test(role) ? 100 : 48), as: soft ? 'soft' : /scope|magnifier/i.test(role) ? 'round' : 'flat', e: soft ? 3.2 : /scope|magnifier/i.test(role) ? 2 : 6, m, up: 2 }] }; }
   /** The whole drawing as a model: every part solid, in place. scale is pixels per drawing unit for the surface. */
+  /** A drawn item that is one traced shape: which, where, and at what size. */
+  const traced = svg => { const m = svg?.match(/^<use href="#s-([^"]+)"(?: transform="translate\((-?[\d.]+) (-?[\d.]+)\)(?: scale\((-?[\d.]+) (-?[\d.]+)\))?")?\/>$/); return m && { key: m[1], off: [+(m[2] ?? 0), +(m[3] ?? 0)], sx: +(m[4] ?? 1), sy: +(m[5] ?? 1), form: root.FORMS?.[m[1]] }; };
+  /** A shape's description at another size, or facing the other way. */
+  function sized(f, sx, sy) {
+    if (!f || (sx === 1 && sy === 1)) return f; const s = sx < 0 ? -1 : 1, k = (Math.abs(sx) + Math.abs(sy)) / 2, end = b => [b[0] * sx, b[1] * sy, b[2] * k, b[3] * k, (b[4] ?? 1) * s, b[5] ?? 0], two = p => p.length === 4 ? [Math.min(p[0] * sx, p[2] * sx), p[1] * sy, Math.max(p[0] * sx, p[2] * sx), p[3] * sy] : p.map((v, i) => v * (i % 2 ? sy : sx));
+    return { ...f, r: f.r.map(r => ({ ...r, p: two(r.p) })), ...f.bore && { bore: Array.isArray(f.bore[0]) ? f.bore.map(end) : end(f.bore) }, ...f.lens && { lens: f.lens.map(end) }, ...f.pane && { pane: f.pane.map(b => [b[0] * sx, b[1] * sy, b[2] * sy, b[3], (b[4] ?? 1) * s]) }, ...f.box && { box: two(f.box) }, flip: s < 0 };
+  }
   async function model(g, scale) {
     const parts = await Promise.all(g.items.map(async (i, n) => {
       if (i.back || i.box.some(v => !Number.isFinite(v)) || i.box[2] - i.box[0] < 1) return null;   // back: what shows through the holes in a flat drawing
       // The same traced part in a new place is the same mesh, moved.
-      const m = i.svg.match(/^<use href="#s-([^"]+)" transform="translate\((-?[\d.]+) (-?[\d.]+)\)"\/>$/), off = m ? [+m[2], +m[3]] : [0, 0], box = m ? i.box.map((v, k) => v - off[k % 2]) : i.box, svg = m ? `<use href="#s-${m[1]}"/>` : i.svg;
-      const mesh = await part(svg, box, scale, specFor(i, g, box), `${i.role}:${svg}`).catch(() => null);
+      const m = traced(i.svg), known = m && sized(m.form, m.sx, m.sy), off = m ? m.off : [0, 0], box = known?.box ?? (m ? i.box.map((v, k) => v - off[k % 2]) : i.box), size = m && (m.sx !== 1 || m.sy !== 1) ? ` transform="scale(${m.sx} ${m.sy})"` : '', shape = known?.d ? `<path class="b" fill-rule="evenodd" d="${known.d}"${size}/>` : m ? `<use href="#s-${m.key}"${size}/>` : i.svg, svg = known?.cut ? `<mask id="cut"><rect x="-9999" y="-9999" width="19998" height="19998" fill="#fff"/><polygon points="${known.cut}" fill="#000"/></mask><g mask="url(#cut)">${shape}</g>` : shape;   // a form may bring a truer outline than the drawing's, or leave a piece to kit.js
+      let own = null; try { own = kitFor(i); } catch (e) { console.warn('3D part:', i.role, i.sku, e.message); } if (own) return { mesh: own, off: own.at ?? [0, 0], box: i.box, role: i.role, sku: i.sku, name: i.name, move: i.move, inside: !!i.inside, id: n + 1, in: 1, hot: 0, gold: 0, flash: 0 };
+      const form = known ?? (m && i.role !== 'Knife' && i.role !== 'Sword' ? plainForm(i.role, box) : null), mesh = await part(svg, box, scale, { ...specFor(i, g, box), ...form && { form: { key: m.key, ...form } } }, `${i.role}:${svg}`).catch(() => null);
       return mesh && { mesh, off, box: i.box, role: i.role, sku: i.sku, name: i.name, move: i.move, inside: !!i.inside, id: n + 1, in: 1, hot: 0, gold: 0, flash: 0 };
     }));
+    const long = Math.max(...g.items.map(i => i.box[2])) - Math.min(...g.items.map(i => i.box[0])) > 1500;
+    for (const p of parts) if (p && long && /^(Weapon|IR) light$/.test(p.role) && !root.KIT?.partFor?.(g.items[p.id - 1])) p.side = 138;   // on a long gun a light hangs beside the forend: the drawing can only show it in front
+    for (const [n, i] of g.items.entries()) { const k = !root.KIT?.partFor?.(i) && traced(i.svg), b = k && sized(k.form, k.sx, k.sy), host = b && parts.find(p => p?.id === n + 1), mesh = host && ends(b); if (!mesh) continue; const cuts = mesh.open.filter(e => !e[5]);   // one set back between prongs opens no outer wall
+      host.holes = Float32Array.from({ length: 32 }, (_, i) => { const e = cuts[i >> 2]; return e ? [e[0], e[1], e[3] + .8, e[4] ?? 1][i & 3] : 0; }); parts.push({ ...host, mesh, off: host.off }); }
     return { parts: parts.filter(Boolean), frame: g.frame, apart: g.apart, get gone() { return this.parts.some(p => p.mesh.gone); } };
   }
 
@@ -308,7 +459,7 @@ void main(){
     const o = new Float32Array(16); for (let k = 0; k < 3; k++) for (let r = 0; r < 3; r++) o[k * 4 + r] = R[r][k] * S[k];
     for (let r = 0; r < 3; r++) o[12 + r] = pos[r] - o[r] * cx - o[4 + r] * cy; o[15] = 1; return o;
   }
-  const FLOOR = -1; let refl = null, size = [0, 0];
+  const NONE = new Float32Array(32), FLOOR = -1; let refl = null, size = [0, 0];
   function fit(w, h) { if (glc.width < w || glc.height < h) { glc.width = Math.max(glc.width, w); glc.height = Math.max(glc.height, h); } size = [w, h]; }
   function mirror(w, h) { if (refl?.w === w && refl.h === h) return refl; if (refl) { gl.deleteTexture(refl.t); gl.deleteFramebuffer(refl.f); gl.deleteRenderbuffer(refl.d); } const t = texture(new Uint8Array(w * h * 4), w, h, false), f = gl.createFramebuffer(), d = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, d); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, w, h); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, d); gl.bindFramebuffer(gl.FRAMEBUFFER, null); return refl = { t, f, d, w, h }; }
   const rgb = c => [1, 3, 5].map(i => (parseInt(c.slice(i, i + 2), 16) / 255) ** 1.6);
@@ -322,15 +473,22 @@ void main(){
     const P = new Float32Array([F / asp, 0, 0, 0, 0, F, 0, 0, cx, cy, A, 1, -eye[0] * F / asp, -eye[1] * F, B, 0]), hues = (v.hues ?? NEON).flatMap(rgb), acc = rgb(v.acc ?? '#e3b34c');
     fit(w, h);
     const lights = u => { gl.uniform1f(u.uT, v.t ?? 0); gl.uniform1f(u.uZ, v.z ?? 0); gl.uniform1f(u.uBeat, v.beat ?? 0); gl.uniform1fv(u.uG, v.glow ?? [1, 1, 1, 1, 1]); gl.uniform3fv(u.uHue, hues); };
+    let L = null; const poses = g => { const k = g.apart ?? 0, F0 = g.model.frame, F1 = g.model.apart ?? F0, mid = [0, 1].map(i => mix((F0[i] + F0[i + 2]) / 2, (F1[i] + F1[i + 2]) / 2, k)); return { k, size: mix(Math.hypot(F0[2] - F0[0], F0[3] - F0[1]), Math.hypot(F1[2] - F1[0], F1[3] - F1[1]), k) * g.s, W: place(g.mid ?? mid, g.s, g.yaw ?? 0, g.pitch ?? 0, g.roll ?? 0, g.pos) }; };
+    if (!v.pick && v.things.some(g => g.model.parts.some(p => p.mesh.form))) {
+      const g = v.things.map(g => [g, poses(g)]).sort((a, b) => b[1].size - a[1].size)[0], d = darkroom(); L = sun(g[0].pos, g[1].size * .53 + .02);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, d.f); gl.viewport(0, 0, DARK, DARK); gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.clear(gl.DEPTH_BUFFER_BIT); gl.useProgram(shade.p); const u = shade.u; gl.uniformMatrix4fv(u.uSL, false, L); gl.uniformMatrix4fv(u.uW, false, g[1].W); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.5, 2);
+      for (const p of g[0].model.parts) for (const q of p.mesh.teeth ? [p.mesh, p.mesh.teeth] : [p.mesh]) { if (q.gone || p.hide || p.inside && g[1].k < .02 || p.in < .9) continue; const m = p.move ?? [0, 0], away = g[1].k + (1 - p.in) * .55; gl.uniform3f(u.uOff, p.off[0] + m[0] * away, p.off[1] + m[1] * away, p.side ?? 0); gl.bindVertexArray(q.vao); for (const s of q.turn ? [1] : [1, -1]) { gl.uniform1f(u.uSide, s); gl.drawElements(gl.TRIANGLES, q.n, gl.UNSIGNED_INT, 0); } }
+      gl.disable(gl.POLYGON_OFFSET_FILL); gl.bindVertexArray(null); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    }
     const now = performance.now(), things = (flip, H, only) => {
-      gl.useProgram(solid.p); const u = solid.u; lights(u); gl.uniform3fv(u.uEye, eye); gl.uniform3fv(u.uAcc, acc); gl.uniform1i(u.uTone, 0); gl.uniform1i(u.uBump, 1); gl.uniform1f(u.uLamp, v.lamp ?? 1); gl.uniformMatrix4fv(u.uP, false, P); gl.enable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);
+      gl.useProgram(solid.p); const u = solid.u; lights(u); darkroom(); gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, dark.t); gl.uniform1i(u.uSh, 2); gl.uniform1f(u.uShade, L && !flip && !only ? 1 : 0); if (L) gl.uniformMatrix4fv(u.uSL, false, L); gl.uniform3fv(u.uEye, eye); gl.uniform3fv(u.uAcc, acc); gl.uniform1i(u.uTone, 0); gl.uniform1i(u.uBump, 1); gl.uniform1f(u.uLamp, v.lamp ?? 1); gl.uniformMatrix4fv(u.uP, false, P); gl.enable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);
       for (const g of v.things) {
         const k = g.apart ?? 0, F0 = g.model.frame, F1 = g.model.apart ?? F0, mid = [0, 1].map(i => mix((F0[i] + F0[i + 2]) / 2, (F1[i] + F1[i + 2]) / 2, k)), W = place(g.mid ?? mid, g.s, g.yaw ?? 0, g.pitch ?? 0, g.roll ?? 0, g.pos); if (flip) for (let c = 0; c < 4; c++) W[c * 4 + 1] = (c === 3 ? 2 * FLOOR : 0) - W[c * 4 + 1];
         gl.uniformMatrix4fv(u.uW, false, W);
         for (const p of g.model.parts) for (const q of p.mesh.teeth ? [p.mesh, p.mesh.teeth] : [p.mesh]) {
           q.used = now; if (q.gone) continue;
           if (p.inside && k < .02 || p.hide) continue; const m = p.move ?? [0, 0], away = 1 - p.in, o = [p.off[0] + m[0] * (k + away * .55), p.off[1] + m[1] * (k + away * .55)];
-          gl.uniform3f(u.uOff, o[0], o[1], 0); gl.uniform1f(u.uFull, q.turn ? 0 : 1); gl.uniform1f(u.uArt, q.art); gl.uniform1f(u.uSteel, q.steel); gl.uniform1f(u.uGold, p.gold > 0 ? 1 : 0); gl.uniform1f(u.uWave, p.gold * 1.25); gl.uniform1f(u.uHot, p.hot); gl.uniform1f(u.uFlash, p.flash); gl.uniform1f(u.uFade, only ? 1 : (g.fade ?? 1) * clamp(p.in * 3)); gl.uniform1f(u.uPick, only ? p.id : 0);
+          gl.uniform3f(u.uOff, o[0], o[1], p.side ?? 0); gl.uniform1f(u.uFull, q.turn ? 0 : 1); gl.uniform1f(u.uArt, q.art); gl.uniform1f(u.uForm, q.form ?? 0); gl.uniform4fv(u.uHole, p.holes ?? NONE); gl.uniform1f(u.uSteel, q.steel); gl.uniform1f(u.uGold, p.gold > 0 ? 1 : 0); gl.uniform1f(u.uWave, p.gold * 1.25); gl.uniform1f(u.uHot, p.hot); gl.uniform1f(u.uFlash, p.flash); gl.uniform1f(u.uFade, only ? 1 : (g.fade ?? 1) * clamp(p.in * 3)); gl.uniform1f(u.uPick, only ? p.id : 0);
           gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, q.tone); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, q.bump); gl.bindVertexArray(q.vao);
           for (const s of q.turn ? [1] : [1, -1]) { gl.uniform1f(u.uSide, s); gl.drawElements(gl.TRIANGLES, q.n, gl.UNSIGNED_INT, 0); }
         }
