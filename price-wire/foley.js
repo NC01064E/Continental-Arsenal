@@ -4,10 +4,11 @@
    foley.clack({ size: .8 });
    foley.boom({ at: ctx.currentTime + 2, gain: .7 });
 
-   Every sound takes { at, gain, seed } on top of its own options:
+   Every sound takes { at, gain, seed, part } on top of its own options:
      at    start time in ctx seconds (default now; a time in the past means now)
      gain  loudness, 1 = as mixed
      seed  a number; the same seed always gives the same take
+     part  the scene it belongs to, by any name. hush({ part }) fades out whatever that scene still has playing
    Every sound is fully scheduled when the call returns, and returns the ctx time at which its last echo is over.
    At that moment it stops and disconnects every node it made.
 
@@ -24,6 +25,9 @@ globalThis.Foley = (() => {
     x = x + Math.imul(x ^ x >>> 7, 61 | x) ^ x;
     return ((x ^ x >>> 14) >>> 0) / 2 ** 32;
   };
+
+  // A soft limit for low notes: driven harder, they growl instead of getting louder.
+  const WARM = Float32Array.from({ length: 257 }, (_, i) => Math.tanh(1.6 * (i / 128 - 1)) / Math.tanh(1.6));
 
   // Two seconds of stereo white noise: the raw material for air, scrapes and dust.
   const makeNoise = ctx => {
@@ -78,7 +82,8 @@ globalThis.Foley = (() => {
 
     // One playing sound: `len` seconds long, plus the room's tail if `wet` sends some of it there.
     // Times inside a sound are seconds from its start. Parts connect to `main` unless told otherwise.
-    const voice = ({ at = 0, gain = 1, seed = deal() * 2 ** 32 }, len, { wet = 0, fade = .015 } = {}) => {
+    const playing = new Map();
+    const voice = ({ at = 0, gain = 1, seed = deal() * 2 ** 32, part }, len, { wet = 0, fade = .015 } = {}) => {
       const t = Math.max(at, ctx.currentTime), end = t + len + (wet && ROOM + .02), roll = dice(seed), nodes = [];
       const add = (Node, options, to) => {
         const node = new Node(ctx, options);
@@ -90,17 +95,20 @@ globalThis.Foley = (() => {
       const first = x => Array.isArray(x) ? x[0][1] : x;
       const move = (param, x) => { if (Array.isArray(x)) draw(param, t, x); };
 
-      const main = add(GainNode, { gain }, out);
+      // a sound that belongs to a scene leaves through one more tap, which hush() can shut
+      const tap = part ? add(GainNode, {}, out) : out, main = add(GainNode, { gain }, tap);
+      if (part) playing.set(tap, part);
       draw(main.gain, t, [[len - fade, gain], [len, 0]]);
       if (wet) {
         room ??= new ConvolverNode(ctx, { buffer: stock(ctx, 'plate', makePlate) });
         if (!inRoom++) room.connect(out);
-        main.connect(add(GainNode, { gain: wet }, room));
+        (part ? tap : main).connect(add(GainNode, { gain: wet }, room));
       }
       // A source far below hearing that outlasts everything else; when it ends, the sound is taken apart.
       // It must not be exactly 0: Chrome switches a ringing filter off soon after its input goes truly silent.
       const last = add(ConstantSourceNode, { offset: 1e-8 }, main);
       last.onended = () => {
+        playing.delete(tap);
         for (const node of nodes) node.disconnect();
         if (wet && !--inRoom) room.disconnect();
       };
@@ -121,19 +129,36 @@ globalThis.Foley = (() => {
           move(node.frequency, frequency);
           return node;
         },
+        // Where a part is heard, from -1 (left) to 1 (right).
+        pan(points, to = main) {
+          const node = add(StereoPannerNode, { pan: first(points) }, to);
+          move(node.pan, points);
+          return node;
+        },
         // An oscillator shaped by a loudness curve; it runs exactly as long as the curve.
         tone(type, frequency, points, to) {
           const node = add(OscillatorNode, { type, frequency: first(frequency) }, v.level(points, to));
           move(node.frequency, frequency);
           node.start(t + points[0][0]);
           node.stop(t + points.at(-1)[0]);
+          return node;
         },
-        // Noise shaped by a loudness curve, from a random spot in the loop.
-        air(points, to) {
+        // Noise shaped by a loudness curve, from a random spot in the loop. Played slower (`speed` under 1) it turns to rumble.
+        air(points, to, speed = 1) {
           const buffer = stock(ctx, 'noise', makeNoise);
-          const node = add(AudioBufferSourceNode, { buffer, loop: true }, v.level(points, to));
+          const node = add(AudioBufferSourceNode, { buffer, loop: true, playbackRate: first(speed) }, v.level(points, to));
+          move(node.playbackRate, speed);
           node.start(t + points[0][0], roll() * buffer.duration);
           node.stop(t + points.at(-1)[0]);
+        },
+        // One heartbeat, heard from inside the chest: two knocks `gap` seconds apart, the second lighter.
+        heart(beat, level, gap, to) {
+          const chest = v.filter('lowpass', 240, .7, to), k = v.vary(1, .04);
+          for (const [when, hz, loud] of [[beat, 78, level], [beat + gap, 96, level * .62]]) {
+            v.tone('sine', [[when, hz * k], [when + .12, hz * .6 * k]],
+              [[when, 0], [when + .014, loud], [when + .13, loud * .03], [when + .15, 0]], to);
+            v.air([[when, 0], [when + .012, loud * 2], [when + .07, loud * .1], [when + .08, 0]], chest, .3);
+          }
         },
         // A piece of metal: resonators tuned to [Hz, seconds to ring out, level], spread a little left and right.
         // Scaled so that a hit of strength 1 makes each one ring at its level.
@@ -160,6 +185,11 @@ globalThis.Foley = (() => {
     };
 
     return {
+      // Not a sound: a scene that ends early takes its sounds with it, quickly but without a click.
+      hush({ part }) {
+        for (const [tap, of] of playing) if (of === part) tap.gain.setTargetAtTime(0, ctx.currentTime, .04);
+      },
+
       // A machined part seating into another: touch, then home, about 25 ms apart. Bigger parts are lower and ring longer.
       clack({ size = .5, ...o } = {}) {
         size = clamp(size, 0, 1);
@@ -204,8 +234,7 @@ globalThis.Foley = (() => {
       // A trailer hit: the floor drops from 80 Hz to 30 Hz, and the room answers for a long time.
       boom(o = {}) {
         const v = voice(o, 1.45, { wet: 1.2, fade: .05 }), k = v.vary(1, .04);
-        const curve = Float32Array.from({ length: 257 }, (_, i) => Math.tanh(1.6 * (i / 128 - 1)) / Math.tanh(1.6));
-        const warm = v.add(WaveShaperNode, { curve, oversample: '2x' }, v.level(.215));
+        const warm = v.add(WaveShaperNode, { curve: WARM, oversample: '2x' }, v.level(.215));
         v.tone('sine', [[0, 82 * k], [.1, 66 * k], [.55, 34 * k], [1.4, 29 * k]],
           [[0, 0], [.006, .9], [.3, .6], [1.3, .01], [1.4, 0]], warm);
         // an octave up, so that small speakers have something to play
@@ -270,9 +299,17 @@ globalThis.Foley = (() => {
         return v.end;
       },
 
-      // A hanging steel plate, rung by a bullet. Farther is quieter, duller, and more echo than plate.
-      steel({ far = .3, ...o } = {}) {
+      // A hanging steel plate, rung by a bullet. Farther is quieter, duller, and more echo than plate. `late` is the same ring
+      // reaching the gun long after the hit: only its glow is left. Give both the same `seed` and it is the same plate.
+      steel({ far = .3, late = false, ...o } = {}) {
         far = clamp(far, 0, 1);
+        if (late) {
+          const v = voice(o, 2.8, { wet: 1.4, fade: 1.1 }), hz = v.vary(640, .06);
+          // it fades in after the strike is over, so there is no click to hear
+          const loud = .42 * .4 ** far, glow = v.filter('lowpass', 1050 * .7 ** far, .5, v.level([[0, 0], [.02, loud * .02], [.14, loud]]));
+          v.hit(v.metal([[hz, 3, .07], [hz * 1.006, 2.9, .05], [hz * 1.52, 2, .045], [hz * 2.27, 1.4, .03]], glow), 0, 1, .6);
+          return v.end;
+        }
         const v = voice(o, 1.65, { wet: mix(.2, 1.3, far), fade: .3 }), hz = v.vary(640, .06);
         const haze = v.filter('lowpass', 850 * 9 ** (1 - far) ** 2, .5, v.level(.2 ** far));
         const plate = v.metal([[hz, 2.2, .07], [hz * 1.006, 2.1, .05], [hz * 1.52, 1.6, .06], [hz * 2.27, 1.3, .07], [hz * 2.29, 1.2, .05],
@@ -291,6 +328,181 @@ globalThis.Foley = (() => {
         // the action cycling
         const slide = v.metal([[1900 * k, .03, .02], [3100 * k, .02, .015]], haze);
         v.hit(slide, v.vary(.052, .1), 1, .2);
+        return v.end;
+      },
+
+      // Following the bullet, 0: looking through the sight, close and quiet, with room above it for the riser. A slow breath in, half
+      // of it out, and hold; three heartbeats, each longer in coming; the magnification ring clicking round; and the trigger,
+      // which breaks 20 ms before `dur` so that it is over exactly then. The beats fall at .38, .58 and .83 of `dur`.
+      sight({ dur = 2.8, ...o } = {}) {
+        dur = clamp(dur, 1, 10);
+        const v = voice(o, dur, { fade: .003 }), k = v.vary(1, .05), at = x => x * dur;
+        // the breath is right here, not around us: one channel
+        const mouth = v.add(GainNode, { channelCount: 1, channelCountMode: 'explicit' }, v.filter('lowpass', 1900, .5));
+        const breathe = (from, to, level, low, high) => {
+          const shape = [[0, 0], [.2, .35], [.6, 1], [.85, .5], [1, 0]].map(([x, y]) => [at(mix(from, to, x)), y * level]);
+          v.air(shape, v.filter('bandpass', [[at(from), low * k], [at(to), high * k]], 1.3, mouth));
+          v.air(shape.map(([s, y]) => [s, y * .5]), v.filter('bandpass', [[at(from), low * 2.3 * k], [at(to), high * 1.9 * k]], 2, mouth));
+        };
+        breathe(.02, .33, .2, 420, 780);
+        breathe(.37, .54, .13, 560, 300);
+        [.38, .58, .83].forEach((beat, i) => v.heart(at(beat), .085 - .01 * i, Math.min(.17, dur * .07)));
+        const ring = v.metal([[1750 * k, .012, .022], [2600 * k, .008, .011]]);
+        for (let i = 0, when = at(.62); i < 4; i++, when += v.vary(.07, .15)) v.hit(ring, when, v.vary(.8, .25), .3);
+        const trigger = v.metal([[940 * k, .014, .19], [1580 * k, .01, .16], [2350 * k, .007, .06], [260 * k, .016, .1]]);
+        v.hit(trigger, dur - .02, 1, .3);
+        return v.end;
+      },
+
+      // Following the bullet, 1: the shot as time grinds to a halt. A hard, dry crack, then its body, slowed to a crawl: low thunder
+      // that rolls and sinks away. `size` is how heavy the round is, 0 to 1. `hush` is through a suppressor: a dull thump and
+      // a long breath of gas.
+      report({ size = .6, hush = false, ...o } = {}) {
+        size = clamp(size, 0, 1);
+        const len = mix(1.42, 1.72, size), v = voice(o, len, { fade: .25 }), k = v.vary(1.36 * .6 ** size, .04);
+        if (hush) {
+          v.tone('sine', [[0, 118 * k], [.12, 62 * k], [.4, 42 * k]],
+            [[0, 0], [.012, mix(.125, .165, size)], [.14, .04], [.38, .001], [.4, 0]]);
+          v.air([[0, 0], [.012, .3], [.09, .04], [.2, 0]], v.filter('lowpass', [[0, 620 * k], [.2, 200 * k]], .6));
+          // the gas takes its time: it swells just after the thump and thins out
+          const gas = v.filter('lowpass', [[0, 1700], [len, 500]], .5);
+          v.air([[0, 0], [.03, .08], [.2, .25], [.55, .17], [len, .025]],
+            v.filter('bandpass', [[0, 800 * k], [.2, 660 * k], [len, 230 * k]], .8, gas));
+          return v.end;
+        }
+        // the edge: one push of air, over before the ear can place it, and the grit in it. (A hit spreads its strength over its
+        // length, so a longer one needs more to be as tall.)
+        const edge = v.filter('highpass', 70, .7, v.level(mix(.58, .7, size))), push = mix(.5, .8, size);
+        v.hit(edge, 0, .315 * push / 1000 * rate, push);
+        v.air([[0, 0], [.001, .6], [.012, .3], [.06, .01], [.07, 0]],
+          v.filter('lowpass', [[0, 3000], [.06, 700]], .5, v.filter('lowpass', 3600, .5, edge)));
+        const warm = v.add(WaveShaperNode, { curve: WARM, oversample: '2x' }, v.level(mix(.25, .3, size), v.filter('highpass', 30, .7)));
+        v.tone('sine', [[0, 190 * k], [.05, 88 * k], [.3, 44 * k]], [[0, 0], [.006, .5], [.1, .3], [.3, .01], [.34, 0]], warm);
+        // the thunder: noise that is itself slowing down. It comes in uneven rolls, each lower and farther off than the last.
+        const rolls = [[0, 0], [.03, .9]], dark = [[0, 700 * k]];
+        for (let when = v.vary(.15, .2), level = 1.5, hz = 480 * k; when < len - .3; level *= v.vary(.72, .12), hz *= .78) {
+          const lull = when + v.vary(.15, .3);
+          rolls.push([when, level], [lull, level * v.vary(.45, .3)]);
+          dark.push([when, hz], [lull, hz * .62]);
+          when = lull + v.vary(.11, .35);
+        }
+        v.air([...rolls, [len, .01]], v.filter('lowpass', [...dark, [len, 70 * k]], .8, warm), [[0, 1], [.2, .35], [len, .12]]);
+        return v.end;
+      },
+
+      // 2: what the world sounds like while it barely moves. A bed that sags as time does, thick as water, with two heartbeats in it,
+      // at exactly .25 and .66 of `dur`.
+      slow({ dur = 1.2, ...o } = {}) {
+        dur = clamp(dur, .5, 10);
+        const v = voice(o, dur, { fade: Math.min(.3, dur * .3) }), k = v.vary(1, .04), sag = Math.min(.45, dur * .4);
+        const fall = hz => [[0, hz * 1.9 * k], [sag, hz * k], [dur, hz * .92 * k]];
+        const swell = level => [[0, 0], [Math.min(.12, dur * .15), level], [dur, level * .6]];
+        const floor = v.filter('highpass', 30, .7), water = v.filter('lowpass', [[0, 700], [sag, 250], [dur, 200]], 3, floor);
+        for (const [hz, level] of [[55, .046], [55.6, .018], [82.7, .022]]) v.tone('triangle', fall(hz), swell(level), water);
+        v.tone('sawtooth', fall(110.4), swell(.032), water);
+        v.air(swell(.085), water, [[0, .5], [sag, .16], [dur, .14]]);
+        for (const beat of [.25, .66]) v.heart(dur * beat, .17, Math.min(.17, dur * .15), floor);
+        return v.end;
+      },
+
+      // 3: riding along with the bullet. The wind winds up from nothing, the spin whirs in it, faster and faster, and as the camera
+      // swings around at `pass` (a fraction of `dur`) it all swoops by, from left to right. `sonic` adds the thin, tearing edge of
+      // something faster than sound; without it the ride is rounder and quieter. At the end it is swallowed.
+      fly({ dur = 2.5, pass = .5, sonic = true, ...o } = {}) {
+        dur = clamp(dur, .5, 20);
+        const v = voice(o, dur, { fade: .15 }), k = v.vary(sonic ? 1 : .8, .05), loud = sonic ? .64 : .5;
+        const by = clamp(pass, .1, .9) * dur, up = Math.min(.5, dur * .4), near = .13;
+        // Every curve below runs through the same moments, close together where things change fast. At each of them:
+        // `go` is how far the wind has wound up, `close` how near the camera is, `side` which side, `shift` the doppler shift.
+        const moments = [0, .15, .3, .5, .75, 1].map(x => x * up)
+          .concat([-7, -4, -2.4, -1.5, -1, -.6, -.3, 0, .3, .6, 1, 1.5, 2.4, 4, 7].map(x => by + x * near), dur)
+          .filter(s => s >= 0 && s <= dur).sort((a, b) => a - b).map(s => {
+            const u = Math.min(1, s / up), x = (s - by) / near;
+            return { s, go: u * u * (3 - 2 * u), close: 1 / (1 + x * x / 2), side: x / (1 + x * x), shift: 2 ** (-.7 * x / Math.hypot(1, x)) };
+          });
+        const path = f => moments.map(p => [p.s, f(p)]);
+        const open = sonic ? 3400 : 2200, gulp = v.level([[0, 1], [dur - .15, 1], [dur, .1]], v.pan(path(p => 1.1 * p.side)));
+        const swallow = v.filter('lowpass', [[0, open], [dur - .15, open], [dur, 140]], .6, gulp);
+        const whir = v.level(.6, v.filter('highpass', 50, .7, swallow));
+        v.tone('sine', path(p => 5 + (13 + 15 * p.s / dur) * p.go * p.shift ** .25), [[0, .42], [dur, .42]], whir.gain);
+        // a deep body of wind, the breath on top of it, and the howl of the bullet itself
+        v.air(path(p => loud * p.go * (.22 + .36 * p.close)), v.filter('lowpass', path(p => k * (90 + 330 * p.go) * p.shift), .7, whir));
+        v.air(path(p => loud * p.go * (.08 + .24 * p.close)),
+          v.filter('bandpass', path(p => k * (260 + 600 * p.go) * p.shift), .9, v.filter('lowpass', 2400, .5, whir)));
+        v.air(path(p => loud * p.go * (1 + 1.7 * p.close) / p.shift ** .5),
+          v.filter('bandpass', path(p => k * (110 + 210 * p.go) * p.shift), 14, whir));
+        if (sonic) {
+          // torn, not hissed: a narrow band of air whose loudness jumps about like cloth ripping
+          const tear = v.level(0, whir);
+          v.air(path(p => p.go * (.42 + .62 * p.close)), tear.gain, .007);
+          v.air([[0, .55], [dur, .55]], v.filter('bandpass', path(p => k * (900 + 1100 * p.go) * p.shift ** .6), 3, tear));
+        }
+        return v.end;
+      },
+
+      // 4: the breath before the hit. The hit itself, heard backwards: it swells out of nothing and is cut dead at exactly `dur`.
+      brace({ dur = .6, ...o } = {}) {
+        dur = clamp(dur, .15, 10);
+        const v = voice(o, dur, { fade: .006 }), k = v.vary(1, .05);
+        const swell = top => [[0, 0], [dur * .08, top * .012], [dur * .5, top * .11], [dur * .82, top * .45], [dur, top]];
+        const warm = v.add(WaveShaperNode, { curve: WARM, oversample: '2x' }, v.level(.125));
+        v.tone('sine', [[0, 31 * k], [dur * .6, 40 * k], [dur, 70 * k]], swell(.75), warm);
+        v.air(swell(.46), v.filter('lowpass', [[0, 140], [dur, 900]], .7, v.filter('highpass', 40, .7)), [[0, .2], [dur, 1]]);
+        v.air(swell(.28), v.filter('bandpass', [[0, 260], [dur, 1500]], 1, v.filter('lowpass', 2400, .5)));
+        // the steel, ringing the wrong way round
+        for (const [hz, level] of [[640, .022], [644, .018], [973, .014], [1453, .01]]) v.tone('sine', hz * k, swell(level));
+        return v.end;
+      },
+
+      // 5: contact. Metal flattening on steel, slowed until it groans: the strain climbs, and past the middle it gives way.
+      crush({ dur = .7, ...o } = {}) {
+        dur = clamp(dur, .2, 5);
+        const v = voice(o, dur, { fade: Math.min(.08, dur * .12) }), k = v.vary(1, .05), yields = dur * v.vary(.6, .05);
+        const bend = hz => [[0, hz * .8 * k], [yields, hz * 1.15 * k], [yields + dur * .12, hz * .74 * k], [dur, hz * .5 * k]];
+        const strain = top => [[0, 0], [dur * .05, top * .1], [yields * .6, top * .45], [yields, top],
+          [yields + dur * .07, top * .35], [yields + dur * .15, top * .5], [dur * .93, top * .08], [dur, top * .02]];
+        const warm = v.add(WaveShaperNode, { curve: WARM, oversample: '2x' }, v.level(.15, v.filter('highpass', 35, .7)));
+        const metal = v.metal([[124 * k, .16, .3], [207 * k, .13, .3], [338 * k, .1, .22], [561 * k, .07, .13], [905 * k, .04, .06]], warm);
+        // two edges sticking and slipping, never quite evenly
+        for (const [hz, level] of [[47, .05], [66, .034]]) {
+          const edge = v.tone('sawtooth', bend(hz), strain(level), metal);
+          v.air([[0, hz * .3], [dur, hz * .5]], edge.frequency, .004);
+        }
+        v.tone('sine', bend(44), strain(.22), warm);
+        // the grit: grains breaking off, not hiss
+        const grain = v.level(0, v.filter('lowpass', 2300, .6));
+        v.air(strain(1), grain.gain, .02);
+        v.air([[0, .36], [dur, .36]], v.filter('bandpass', bend(1350), 1.3, grain));
+        return v.end;
+      },
+
+      // The cut into the lab: a high-speed camera arming. A dry click, a chirp of its motor, and a second click.
+      shutter(o = {}) {
+        const v = voice(o, .25, { fade: .02 }), hz = v.vary(1120, .05), again = v.vary(.165, .04);
+        const part = v.metal([[hz, .035, .05], [hz * 1.7, .022, .035], [hz * 2.5, .012, .018], [v.vary(230, .06), .03, .05]]);
+        v.hit(part, 0, .8, .3);
+        v.tone('sawtooth', [[.035, 140], [.065, 330], [.12, 365], [.145, 190]], [[.035, 0], [.05, .05], [.12, .04], [.145, 0]],
+          v.filter('bandpass', 760, 1.2));
+        v.hit(part, again, 1, .28);
+        return v.end;
+      },
+
+      // The lab itself, for as long as the replay runs: a room with almost nothing in it. One slow, low pulse about every 1.15 s
+      // (always a whole number of them in `dur`), and air creeping past as if time had all but stopped.
+      lab({ dur = 4, ...o } = {}) {
+        dur = clamp(dur, .5, 60);
+        const v = voice(o, dur, { fade: Math.min(.4, dur * .3) }), k = v.vary(1, .04), floor = v.filter('highpass', 30, .7);
+        const n = Math.max(1, Math.round(dur / 1.15)), step = dur / n;
+        const hush = level => [[0, 0], [Math.min(.3, dur * .25), level], [dur, level]];
+        v.air(hush(.05), v.filter('lowpass', 210, .6, floor), .5);
+        const pulse = [[0, 0]];
+        for (let i = 0; i < n; i++) pulse.push([(i + .04) * step, .06], [(i + .32) * step, 1], [(i + .9) * step, .06]);
+        const swell = v.level([...pulse, [dur, .05]], floor);
+        v.tone('sine', 44 * k, [[0, .055], [dur, .055]], swell);
+        v.air([[0, .26], [dur, .26]], v.filter('lowpass', 170, .7, swell), .3);
+        // the air wanders: every so often it is somewhere else, a little nearer or farther
+        const drift = (lo, hi) => Array.from({ length: Math.ceil(dur / .8) + 1 }, (_, i) => [Math.min(dur, i * .8), mix(lo, hi, v.roll())]);
+        v.air(hush(.1), v.filter('bandpass', drift(240 * k, 560 * k), 1.8, v.level(drift(.25, 1), v.pan(drift(-.5, .5), floor))), .07);
         return v.end;
       },
 

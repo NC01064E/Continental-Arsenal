@@ -75,21 +75,56 @@
 
   /* ---------- ballistics: watch the shot ---------- */
   let range = null;
-  const slugOf = a => ({ wide: a.caliber.bullet ?? .3, grains: a.load.grains ?? 100, blunt: (a.caliber.bullet ?? 0) > .7 || a.fps < 1500 && a.load.grains / (a.caliber.bullet ** 3) < 6200, tip: /ELD|SST|FTX|LEVER|Critical Defense|Critical Duty/.test(a.load.name) ? '#a8202c' : /\bCX\b|TTSX/.test(a.load.name) ? '#2f63b8' : '' });
-  if (on) rangePage = (b, a) => !on ? pageRange(b, a) : html`<section class="shot-film" data-c="${hue(b)}" aria-label="Watch the shot"><canvas class="solid" aria-hidden="true"></canvas><div class="shot-top"><p class="shot-load">${a.load.name}${a.length ? ` from a ${inch(a.length)} barrel` : ''}</p></div>
-    <dl class="hud" hidden>${[['far', 'Distance'], ['fps', 'Speed'], ['ftlb', 'Energy'], ['drop', 'Drop'], ['time', 'Time']].map(([k, t]) => html`<div><dt>${t}</dt><dd class="num" data-hud="${k}"></dd></div>`)}</dl>
-    <div class="shot-bar"><p id="shotsay" role="status"></p><button class="btn gold" data-act="fire" data-k="fire">Take the shot</button></div></section>${pageRange(b, a)}`;
-  function dressRange(b, a) {
-    const box = $('.shot-film'), head = $('.wrap > .head'); if (!box) { range = null; return; } if (head) { head.after(box); for (const p of $$('p', head)) p.hidden = true; head.classList.add('credit'); $('.shot-top', box).prepend(head); } const cv = $('canvas', box), yd = dials(b).at / 3, sc = { id: b.id, g: drawingOf(b, a), acc: HEX[hue(b)], rows: a.rows, yd, bullet: slugOf(a) }, set = (k, v) => { const el = $(`[data-hud="${k}"]`, box); if (el && el.textContent !== v) el.textContent = v; };
-    const rest = () => { const r = rowAt(a.rows, yd); $('#shotsay').textContent = `${feet(yd)} away. The bullet gets there in ${r.t.toFixed(2)} seconds.`; };
-    sc.onTick = n => {
-      const hud = $('.hud', box), btn = $('[data-act=fire]', box); if (!hud) return; hud.hidden = false; box.classList.toggle('rolling', n.phase !== 'hit'); box.classList.toggle('landed', n.phase === 'hit');
-      set('far', feet(n.phase === 'hit' ? yd : n.yd)); set('fps', `${whole(n.fps)} fps`); set('ftlb', `${whole(n.ftlb)} ft-lb`); set('drop', Math.abs(n.path) < .3 ? '0 in' : `${long(n.path)} ${n.path > 0 ? 'high' : 'low'}`); set('time', `${n.t.toFixed(2)} s`);
-      if (n.phase === 'hit') { $('#shotsay').textContent = `${whole(n.ftlb)} ft-lb on steel after ${n.t.toFixed(2)} seconds${n.slow > 1 ? `, shown about ${n.slow} times slower` : ''}.${Math.abs(n.path) < .3 ? '' : ` You would aim ${long(n.path).replace('−', '')} ${n.path > 0 ? 'low' : 'high'} to hit here.`}`; btn.disabled = false; btn.textContent = 'Again'; }
+  const twistOf = a => Number(/\b1:(\d+(?:\.\d+)?)[^,]*twist/i.exec(a.picks.find(p => /barrel/i.test(p.role))?.part?.name ?? '')?.[1]) || 0;   // where a barrel's name gives its twist; shot.js knows the usual one for the caliber
+  const slugOf = a => ({ cal: a.caliber.id, twist: twistOf(a), wide: a.caliber.bullet ?? .3, grains: a.load.grains ?? 100, name: a.load.name, blunt: (a.caliber.bullet ?? 0) > .7 || a.fps < 1500 && a.load.grains / (a.caliber.bullet ** 3) < 6200, tip: /ELD|SST|FTX|LEVER|Critical Defense|Critical Duty/.test(a.load.name) ? '#a8202c' : /\bCX\b|TTSX/.test(a.load.name) ? '#2f63b8' : '' });
+  /** What a gun is aimed with. shot.js draws the view through it. */
+  const sightOf = (b, a) => { const by = role => a.picks.find(p => p.role === role)?.part?.name; return ShotCore.sightFor({ pistol: b.kind === 'pistol', gun: `${b.codename} ${b.id}`, scope: by('Scope'), holo: by('Holographic sight'), red: by('Red dot'), iron: by('Sights') }); };
+  /** Everything over the picture while a shot plays: the chart's numbers, the lab's, and the bullet's arc. The range page and the carousel both use it. */
+  const overlay = (say, buttons) => html`<canvas class="solid" aria-hidden="true"></canvas><canvas class="ink" aria-hidden="true"></canvas><dl class="hud" hidden>${[['far', 'Distance'], ['fps', 'Speed'], ['ftlb', 'Energy'], ['drop', 'Drop'], ['time', 'Time']].map(([k, t]) => html`<div><dt>${t}</dt><dd class="num" data-hud="${k}"></dd></div>`)}</dl>
+    <div class="lab" hidden><p class="lab-name"></p><dl class="hud"></dl><p class="lab-clock" aria-hidden="true"><b class="num"></b></p></div><figure class="arc" hidden><svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><path class="way"/><path class="gone"/></svg><i></i><figcaption></figcaption></figure>
+    <div class="shot-bar"><p class="shot-say" ${new Safe(say)} role="status"></p>${buttons}</div>`;
+  const takeOf = (b, a) => ({ id: b.id, g: drawingOf(b, a), acc: HEX[hue(b)], rows: a.rows, yd: dials(b).at / 3, bullet: slugOf(a), sight: sightOf(b, a) });
+  /** Keeps what's over the picture in step with the film. Gives the shot's onTick. */
+  function teller(box, b, yd, seen) {
+    const set = (k, v) => { const el = $(`[data-hud="${k}"]`, box); if (el && el.textContent !== v) el.textContent = v; }, word = (el, v) => { if (el.textContent !== v) el.textContent = v; }, near2 = n => `${whole(Number(n.toPrecision(3)))}`, say = $('.shot-say', box), btn = $('[data-act=fire]', box), lab = $('.lab', box), arc = $('.arc', box); let drawn = null, side = '';
+    const rise = n => {   // the way it really flies, against the straight line from the muzzle to the steel. Its height is stretched, and the words give the real one
+      const end = n.plan.end, y = r => r.path - end.path * (r.yd / yd), pts = Array.from({ length: 41 }, (_, i) => { const r = rowAt(n.plan.rows, yd * i / 40); return [i / 40 * 100, y({ ...r, yd: yd * i / 40 })]; }), top = Math.max(...pts.map(p => p[1])), low = Math.min(...pts.map(p => p[1])), tall = Math.min(34, 5 * Math.log2(1 + Math.max(.2, top - low))), at = v => 36 - (v - low) / (top - low || 1) * tall;
+      const d = pts.map(([x, v], i) => `${i ? 'L' : 'M'}${x.toFixed(2)} ${at(v).toFixed(2)}`).join(''); for (const p of $$('path', arc)) p.setAttribute('d', d); word($('figcaption', arc), top < .5 ? 'Its path to the steel, almost flat' : `Its path to the steel, ${long(top)} above a straight line at its highest`); drawn = { plan: n.plan, y: part => at(y({ ...rowAt(n.plan.rows, yd * part), yd: yd * part })) };
     };
-    const sig = `${b.id}|${a.length}|${a.load.id}|${a.picks[0].sku}`; const kept = range && range.sig === sig && range.v.cv; if (kept) { cv.replaceWith(kept); range.v.update(sc); Film.add(range.v); } else range = { sig, v: Film.shot(cv, sc) }; rest(); if (kept && range.v.phase === 'hit') { range.v.phase = 'ready'; range.v.q = -1; range.v.hit = false; }
+    const read = (n, muzzle) => { const f = n.facts, a = n.plan.rows[0], z = n.plan.end, turns = b.kind !== 'shotgun'; return muzzle ? [['Speed', `${whole(a.fps)} fps`], ['Against sound', `Mach ${f.out.mach.toFixed(2)}`], ['Energy', `${whole(a.ftlb)} ft-lb`], ...(turns ? [['Spin', `${whole(f.rpm)} rpm`]] : []), ['Shock wave', f.out.angle ? `${f.out.angle.toFixed(0)}° off its path` : 'None below sound']] : [['Speed', `${whole(z.fps)} fps`, `${Math.round(f.speedKept * 100)}% kept`], ['Energy', `${whole(z.ftlb)} ft-lb`, `${Math.round(f.energyKept * 100)}% kept`], ['Falling at', f.falls < .02 ? 'Level' : `${f.falls.toFixed(f.falls < 1 ? 2 : 1)}°`], ['Flattens in', `${Math.round(f.flat)} µs`, 'estimated'], ['Ring at the gun', `${f.hear.toFixed(2)} s later`]]; };
+    return n => {
+      const done = n.phase === 'done', inLab = n.phase === 'lab', hud = box.querySelector(':scope > .hud'); box.classList.toggle('rolling', !done); box.classList.toggle('landed', done); hud.hidden = inLab || !!n.look; lab.hidden = !inLab; arc.hidden = n.phase !== 'fly';
+      if (inLab) { const s = n.lab.shot; if (side !== s) { side = s; word($('.lab-name', lab), `${s === 'muzzle' ? 'Leaving the muzzle' : `Into the steel at ${feet(yd)}`}, slowed ${near2(n.facts.lapse)} times`); $('dl', lab).innerHTML = read(n, s === 'muzzle').map(([t, d, m]) => html`<div><dt>${t}</dt><dd class="num">${d}${m ? html` <small>${m}</small>` : ''}</dd></div>`).join(''); } word($('.lab-clock b', lab), `${n.lab.s < 0 ? '−' : '+'}${Math.abs(n.lab.s * 1e6).toFixed(0)} µs`); word(btn, 'Skip'); word(say, ''); return; }
+      side = ''; if (n.look) { const l = n.look, s = seen; word(btn, 'Skip to the replay'); btn.classList.remove('gold'); word(say, `${feet(yd)} ${s.name ? `through ${s.name}` : 'over iron sights'}${s.is === 'scope' || l.top > 1 ? ` at ${l.top}×` : ''}${l.dialed ? `, ${Math.abs(l.need).toFixed(1)} mil dialed ${l.need > 0 ? 'up' : 'down'}` : Math.abs(l.held) < .1 || Math.abs(n.plan.end.path) < .75 ? '' : `, held ${s.is === 'scope' ? `${Math.abs(l.held).toFixed(1)} mil` : long(Math.abs(n.plan.end.path))} ${l.held > 0 ? 'high' : 'low'}`}`); return; }
+      set('far', feet(n.phase === 'aim' || n.phase === 'fly' ? n.yd : yd)); set('fps', `${whole(n.fps)} fps`); set('ftlb', `${whole(n.ftlb)} ft-lb`); set('drop', Math.abs(n.path) < .3 ? '0 in' : `${long(n.path)} ${n.path > 0 ? 'high' : 'low'}`); set('time', `${n.t.toFixed(2)} s`);
+      if (!arc.hidden) { if (drawn?.plan !== n.plan) rise(n); arc.style.setProperty('--at', `${n.part * 100}%`); arc.style.setProperty('--up', drawn.y(n.part) / 40); }
+      word(btn, done ? 'Again' : 'Skip to the replay'); if (n.phase === 'back') word(btn, 'Skip'); btn.classList.toggle('gold', done);
+      word(say, done ? `${whole(n.ftlb)} ft-lb on steel after ${n.t.toFixed(2)} seconds.${Math.abs(n.path) < .3 ? '' : ` You would aim ${long(n.path).replace('−', '')} ${n.path > 0 ? 'low' : 'high'} to hit here.`}` : n.phase === 'hit' ? n.rung && n.facts.hear > .25 ? `Back at the gun, the ring arrives ${n.facts.hear.toFixed(2)} s after the hit.` : '' : n.crawling ? `Slowed ${near2(n.facts.crawl)} times` : '');
+    };
   }
-  act.fire = el => { if (!range?.v.ready) return; const box = el.closest('.shot-film'); el.disabled = true; box.classList.add('rolling'); box.classList.remove('landed'); $('#shotsay').textContent = ''; const r = box.getBoundingClientRect(); if (r.top < 60 || r.bottom > innerHeight) scrollBy({ top: r.top - Math.max(64, (innerHeight - r.height) / 2), behavior: calm.matches ? 'auto' : 'smooth' }); range.v.fire(); };
+  if (on) rangePage = (b, a) => !on ? pageRange(b, a) : html`<section class="shot-film" data-c="${hue(b)}" aria-label="Watch the shot"><div class="shot-top"><p class="shot-load">${a.load.name}${a.length ? ` from a ${inch(a.length)} barrel` : ''}</p></div>${overlay('id="shotsay"', html`<button class="btn gold" data-act="fire" data-k="fire">Take the shot</button>`)}</section>${pageRange(b, a)}`;
+  function dressRange(b, a) {
+    const box = $('.wrap .shot-film, main .shot-film:not(.over)'), head = $('.wrap > .head'); if (!box) { range = null; return; } if (head) { head.after(box); for (const p of $$('p', head)) p.hidden = true; head.classList.add('credit'); $('.shot-top', box).prepend(head); } const cv = $('canvas.solid', box), sc = { ...takeOf(b, a), ink: $('.ink', box) }; sc.onTick = teller(box, b, sc.yd, sc.sight);
+    const sig = `${b.id}|${a.length}|${a.load.id}|${a.picks[0].sku}`; const kept = range && range.sig === sig && range.v.cv; if (kept) { cv.replaceWith(kept); range.v.update(sc); Film.add(range.v); } else range = { sig, v: Film.shot(cv, sc) }; const r = rowAt(a.rows, sc.yd); $('#shotsay').textContent = `${feet(sc.yd)} away. The bullet gets there in ${r.t.toFixed(2)} seconds.`; if (kept && range.v.phase !== 'ready') range.v.reset();
+  }
+  act.fire = el => {
+    const box = el.closest('.shot-film'), v = box.classList.contains('over') ? firing?.v : range?.v; if (!v?.ready) return; if (box.classList.contains('rolling')) { v.skip(); return; } box.classList.add('rolling'); box.classList.remove('landed'); $('.shot-say', box).textContent = ''; clearTimeout(firing?.end);
+    if (v === range?.v) { const r = box.getBoundingClientRect(); if (r.top < 60 || r.bottom > innerHeight) scrollBy({ top: r.top - Math.max(64, (innerHeight - r.height) / 2), behavior: calm.matches ? 'auto' : 'smooth' }); } v.fire();
+  };
+
+  /* ---------- firing from the carousel ---------- */
+  /** Gets the shot's programs ready while a gun is on show, so Fire starts at once. */
+  let warmed = false; const warm = () => { if (!warmed && !(warmed = !!Film.shotWarm())) setTimeout(warm, 250); };
+  let firing = null; const fires = b => !!b && drawable(b) && !!aim(b).rows?.length;
+  /** Plays the shot of whatever is on show, over the carousel, which holds still until it's over. */
+  act.shoot = el => {
+    const b = slides[reel?.at]?.b; if (firing || !fires(b)) return; const a = aim(b), by = document.activeElement === el; el.setAttribute('aria-busy', 'true'); reel.hush = true; Film.drop(reel);
+    hero.insertAdjacentHTML('beforeend', html`<section class="shot-film over" data-c="${hue(b)}" aria-label="${b.codename}: the shot">${overlay('', html`<span class="shot-ends"><button class="btn" data-act="fire">Skip to the replay</button><button class="btn" data-act="holster">Back to the tour</button></span>`)}</section>`.s); const box = hero.lastElementChild, sc = { ...takeOf(b, a), ink: $('.ink', box) }, tell = teller(box, b, sc.yd, sc.sight);
+    const me = firing = { box, b, by }; sc.onTick = n => { tell(n); if (n.phase === 'done' && !calm.matches) { clearTimeout(me.end); me.end = setTimeout(() => { if (firing === me && !box.querySelector(':focus-visible')) act.holster(); }, 5000); } };
+    me.v = Film.shot($('canvas.solid', box), sc); me.v.onReady = () => { if (firing !== me) return; hero.classList.add('firing'); el.removeAttribute('aria-busy'); $('#reel').inert = $('#reelnav').inert = true; if (by) $('[data-act=fire]', box).focus({ preventScroll: true }); const r = hero.getBoundingClientRect(); if (r.bottom > innerHeight + 40 && r.top > 80) scrollBy({ top: r.top - 64, behavior: calm.matches ? 'auto' : 'smooth' }); me.v.fire(); };
+  };
+  act.holster = () => { const me = firing; if (!me) return; firing = null; clearTimeout(me.end); if (me.v) Film.drop(me.v); hero.classList.remove('firing'); me.box.classList.add('gone'); setTimeout(() => me.box.remove(), calm.matches ? 0 : 450); $('#reelnav').inert = false; $('#reel').inert = !slides[reel.at]?.b; $('#reel [data-act=shoot]')?.removeAttribute('aria-busy'); reel.hush = !!stopped; reel.wait = 0; if (!hero.hidden) Film.add(reel); if (me.by) $('#reel [data-act=shoot]')?.focus({ preventScroll: true }); };
+  addEventListener('keydown', e => { if (e.key === 'Escape' && firing) act.holster(); });
 
   /* ---------- the entrance ---------- */
   let reel = null, slides = []; const hero = $('#hero');
@@ -107,10 +142,10 @@
   const places = new Map();
   function dressHero() {
     const { page, b, cat } = route(), tab = !hero.hidden ? 'custom' : F && !b && !page && inCat(cat).length ? cat : null; html3.classList.toggle('on-tab', !!tab && tab !== 'custom');
-    if (!tab) { if (reel) reel.hush = true; return; } hero.hidden = false; const next = tab === 'custom' ? reelNow() : tourOf(tab), sig = tab + next.map(s => s.key + (tab === 'custom' ? [...(s.owned ?? [])].join() : '')).join('/') + (tab === 'custom' ? '' : Object.keys(S.owned).join());
+    if (firing && (reel?.tab !== tab)) act.holster(); if (!tab) { if (reel) reel.hush = true; return; } hero.hidden = false; const next = tab === 'custom' ? reelNow() : tourOf(tab), sig = tab + next.map(s => s.key + (tab === 'custom' ? [...(s.owned ?? [])].join() : '')).join('/') + (tab === 'custom' ? '' : Object.keys(S.owned).join());
     const moved = reel?.tab !== tab; if (moved) { if (reel) places.set(reel.tab, slides[reel.at]?.id); if (stopped === 'here') stopped = false; } const at = Math.max(0, next.findIndex(s => s.id === places.get(tab)));
     if (!reel) { slides = next; reel = Film.parade($('#film'), slides, { start: at, onSlide: title, layout: asp => html3.classList.contains('on-tab') && asp <= 1.25 ? { c: [0, .5], fill: .9, tall: .34 } : null }); reel.keep = true; } else if (reel.sig !== sig) { slides = next; reel.update(slides, moved ? at : undefined); title(reel.at); } else { slides.forEach((s, i) => { s.t = next[i].t; }); const p = $('#reel .reel-price'), s = slides[reel.at]; if (p && s.b) p.innerHTML = priceLine(s).s; }
-    reel.sig = sig; reel.tab = tab; if (!Film.live.has(reel)) Film.add(reel); reel.hush = !!stopped; nav();
+    reel.sig = sig; reel.tab = tab; if (!Film.live.has(reel) && !firing) Film.add(reel); reel.hush = !!stopped || !!firing; nav();
   }
   let stopped = false;   // true: paused. 'here': stopped by choosing a slide, so the next tab plays again
   /** What a slide says about money: what a build still needs, or a model's best price today. */
@@ -120,7 +155,7 @@
   };
   function title(i, byHand) {
     const s = slides[i], card = $('#reel'), intro = $('.hero-in', hero); if (!s) return; const b = s.b; intro.classList.toggle('off', !!b); intro.inert = !!b; card.inert = !b; hero.dataset.c = b ? hue(b) : ''; if (byHand) { stopped ||= 'here'; reel.hush = true; }
-    card.classList.remove('on'); if (b) { card.dataset.c = hue(b); card.innerHTML = html`<h2 class="${b.codename.length > 15 ? 'long' : ''}"><a href="#/build/${slug(b)}">${b.codename}</a></h2><p class="soft">${titleOf(b)}</p><p class="reel-price">${priceLine(s)}</p><a class="btn gold" href="#/build/${slug(b)}">${s.t ? 'Open this build' : 'See every price'}</a>`.s; void card.offsetWidth; card.classList.add('on'); }
+    card.classList.remove('on'); if (fires(b) && !warmed) setTimeout(warm, 900); if (b) { card.dataset.c = hue(b); card.innerHTML = html`<h2 class="${b.codename.length > 15 ? 'long' : ''}"><a href="#/build/${slug(b)}">${b.codename}</a></h2><p class="soft">${titleOf(b)}</p><p class="reel-price">${priceLine(s)}</p><p class="reel-do"><a class="btn gold" href="#/build/${slug(b)}">${s.t ? 'Open this build' : 'See every price'}</a>${fires(b) ? html`<button class="btn" data-act="shoot">Fire</button>` : ''}</p>`.s; void card.offsetWidth; card.classList.add('on'); }
     hang(s.sku); nav();
   }
   /** What has no drawing flies through as its product photo, in step with the camera: cinema.css moves it. White paper turns clear, so only the item is left. */

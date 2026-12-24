@@ -1,5 +1,5 @@
-// The camera crew: moves models from show.js around the neon corridor. Four sets: the entrance on the home page, the scene
-// at the top of an item's page, the gallery cards, and one shot followed down the corridor.
+// The camera crew: moves models from show.js around the neon corridor. Three sets: the entrance on the home page, the
+// scene at the top of an item's page, and the gallery cards. The shot has a file of its own, shot.js.
 // The page hands over what to show (see sceneOf in the page) and gets told when someone points at a part.
 (function (root) {
   const Show = root.Show; if (!Show) { root.Film = null; return; }
@@ -34,7 +34,7 @@
   const wakeNext = () => { if (!raf && !document.hidden && !gone) raf = requestAnimationFrame(frame); };
   document.addEventListener('visibilitychange', wake); calm.addEventListener('change', () => { for (const v of live) v.asleep = false; wake(); });
   function add(v) { v.cv.view = v; v.seen = true; live.add(v); seen.observe(v.cv); wake(); return v; }
-  function drop(v) { live.delete(v); seen.unobserve(v.cv); }
+  function drop(v) { live.delete(v); v.quiet?.(); seen.unobserve(v.cv); }
   /** Canvas pixels for a size on the page: sharp, but never more than the chip can fill smoothly. */
   function pixels(cv, most = 2.3e6) { const w = cv.clientWidth, h = cv.clientHeight; let k = Math.min(devicePixelRatio || 1, 2) * quality; if (w * h * k * k > most) k = Math.sqrt(most / (w * h)); return [Math.max(2, Math.round(w * k)), Math.max(2, Math.round(h * k)), k]; }
 
@@ -184,56 +184,5 @@
     box.addEventListener('pointerenter', e => { if (e.pointerType === 'touch') return; on = true; play('tick'); start(); }); box.addEventListener('pointermove', e => { const r = box.getBoundingClientRect(); tx = (e.clientX - r.left) / r.width * 2 - 1; ty = (e.clientY - r.top) / r.height * 2 - 1; start(); }); box.addEventListener('pointerleave', () => { on = false; start(); });
   }
 
-  /* ---------- one shot, followed down the corridor ---------- */
-  /** A bullet the size and shape of the load picked, pointing right. A plate to hit. Both are drawn like every other part, then turned solid. */
-  const copper = '#b8713c', prop = (svg, box, solid) => ({ items: [{ role: 'Prop', svg, box, move: [0, 0], solid }], frame: box });
-  function bullet({ wide, grains, tip, blunt }) {
-    const D = wide * 100, L = D * (blunt ? 1.5 : clamp(1.9 + grains / (wide ** 3 * 4200), 2.6, 5.4)), r = D / 2, n = blunt ? L * .45 : L * .56, end = blunt ? .3 : .1;
-    return prop(`<path fill="${copper}" d="M0 ${-r * .8}L${L * .1} ${-r}H${L - n}C${L - n * .5} ${-r} ${L - n * .12} ${-r * (end + .22)} ${L} ${-r * end}V${r * end}C${L - n * .12} ${r * (end + .22)} ${L - n * .5} ${r} ${L - n} ${r}H${L * .1}L0 ${r * .8}Z"/><path fill="#7c4522" d="M${L * .2} ${-r}h${D * .07}v${D}h${-D * .07}zM${L * .3} ${-r}h${D * .05}v${D}h${-D * .05}z"/>${tip ? `<path fill="${tip}" d="M${L * .9} ${-r}H${L}V${r}H${L * .9}Z" clip-path="inset(0)"/>`.replace(' clip-path="inset(0)"', '') : ''}`, [0, -r, L, r], { half: 9999, soft: 1, turn: 2, art: true, steel: .8 });
-  }
-  const PLATE = 600, strap = x => ({ role: 'Strap', svg: `<path fill="#4a5162" d="M${x - 9} -900H${x + 9}V80H${x - 9}Z"/>`, box: [x - 9, -900, x + 9, 80], move: [0, 0], solid: { half: 6, soft: 3, art: true, steel: .5 } });
-  const mark = Array.from({ length: 34 }, (_, i) => { const a = i * 2.399, r = 42 + (i * 47 % 100) * 1.35; return `M${300 + Math.cos(a) * 16} ${300 + Math.sin(a) * 16}L${(300 + Math.cos(a - .05) * r).toFixed(1)} ${(300 + Math.sin(a - .05) * r).toFixed(1)}L${(300 + Math.cos(a + .05) * r).toFixed(1)} ${(300 + Math.sin(a + .05) * r).toFixed(1)}Z`; }).join('');
-  const target = hit => { const p = prop(`<path fill="#c4cad6" d="M40 0H560L600 40V560L560 600H40L0 560V40Z"/><circle cx="300" cy="300" r="190" fill="none" stroke="#8b93a6" stroke-width="10"/><circle cx="300" cy="300" r="78" fill="#dfe4ec"/><circle cx="62" cy="62" r="17" fill="#3a4050"/><circle cx="538" cy="62" r="17" fill="#3a4050"/>${hit ? `<path fill="#5b6272" d="${mark}"/><circle cx="300" cy="300" r="30" fill="#20242e"/><circle cx="300" cy="300" r="17" fill="#0a0c12"/>` : ''}`, [0, 0, PLATE, PLATE], { half: 20, soft: 14, art: true, steel: .9 }); return { ...p, items: [...p.items, strap(62), strap(538)] }; };
-  /**
-   * sc: { g, acc, rows (yd, fps, ftlb, path, t), yd, bullet: { wide, grains, tip, blunt }, onTick }. The bullet's distance, speed and time follow the
-   * same table as the charts, only slower. fire() plays it; the end stays on screen.
-   */
-  function shot(cv, sc) {
-    const v = { cv, sc, q: -1, z: 1.6, eye: [0, 0], aim: [0, 0], sparks: [], phase: 'ready' }, AIM = .95, REST = 2.6; let gun, slug, plateM, marked, S = 3, Z = 45;
-    Promise.all([sc.g && Show.model(sc.g, 900 / Math.max(500, sc.g.frame[2] - sc.g.frame[0])), Show.model(bullet(sc.bullet), 9), Show.model(target(false), .8), Show.model(target(true), .8)]).then(([a, b, c, e]) => { gun = a; slug = b; plateM = c; marked = e; v.ready = true; cv.dataset.ready = 1; v.asleep = false; wake(); }).catch(e => console.warn('Range:', e.message));
-    /** Where the bullet is t seconds after the shot. */
-    const at = s => { const r = v.sc.rows; let i = 1; while (i < r.length - 1 && r[i].t < s) i++; const a = r[i - 1], b = r[i], k = clamp((s - a.t) / (b.t - a.t || 1)); return Object.fromEntries(['yd', 'fps', 'ftlb', 'path', 't'].map(n => [n, mix(a[n], b[n], k)])); };
-    const landing = () => { const r = v.sc.rows; let i = 1; while (i < r.length - 1 && r[i].yd < v.sc.yd) i++; const a = r[i - 1], b = r[i], k = clamp((v.sc.yd - a.yd) / (b.yd - a.yd || 1)); return Object.fromEntries(['yd', 'fps', 'ftlb', 'path', 't'].map(n => [n, mix(a[n], b[n], k)])); };
-    v.fire = () => { v.end = landing(); S = clamp(2.3 + v.end.t * 1.9, 2.5, 5.2); Z = S * 15; v.slow = Math.max(1, Math.round(S / v.end.t)); v.z0 = v.z % 12 + 1.2; v.sparks = []; v.hit = false; v.shotOff = false; v.q = calm.matches ? AIM + S + .4 : 0; v.phase = 'aim'; v.asleep = false; if (!calm.matches) play('riser', { dur: AIM }); else { v.hit = v.shotOff = true; v.phase = 'hit'; } wake(); };
-    v.update = next => { Object.assign(v.sc, next); if (v.phase === 'ready' || v.phase === 'hit') { v.asleep = false; wake(); } };
-    v.step = (dt, t) => {
-      const [w, h, dpr] = pixels(cv, 2e6); if (w < 8) return true; const asp = w / h, narrow = asp < 1.25, F = 2, still = calm.matches, things = [], C = [0, mix(narrow ? .12 : .06, narrow ? -.07 : -.1, v.q >= 0 ? inout(v.q / .9) : 0)]; v.eye[0] = near(v.eye[0], v.aim[0], 3, dt); v.eye[1] = near(v.eye[1], v.aim[1], 3, dt);
-      const run = v.q >= 0; if (run) v.q += dt; const q = v.q, u = run ? clamp((q - AIM) / S) : 0, aimed = run ? inout(q / (AIM * .8)) : 0; let now = null, travel = 0, lamp = 1, go = 0, shake = 0;
-      if (run && q > AIM) {
-        if (!v.shotOff) { v.shotOff = true; v.phase = 'fly'; play('crack'); play('whoosh', { dur: Math.min(1.6, S * .5) }); for (const p of gun?.parts ?? []) p.flash = .8; }
-        now = at(u * v.end.t); travel = now.yd / v.end.yd * Z; go = u < 1 ? 1 : 0;
-      }
-      const cam = run ? travel - 1.05 * inout((u - .78) / .22) : 0; v.z = run ? v.z0 + cam : v.z + dt * .12;
-      if (gun) {                                                          // the gun, seen from behind the shoulder; it falls away once the bullet has gone
-        const W = gun.frame[2] - gun.frame[0], H = gun.frame[3] - gun.frame[1], s = Math.min((narrow ? 2.1 : 3) / W, .95 / H), since = q - AIM, kick = since > 0 ? Math.exp(-since * 9) * Math.sin(Math.min(since * 26, Math.PI)) : 0, away = since > 0 ? cam * 1.7 : 0, zed = mix(narrow ? 3.4 : 2.9, 2.15, aimed) - away - kick * .16;
-        for (const p of gun.parts) p.flash = Math.max(0, p.flash - dt * 5); if (zed > -2.5) things.push({ model: gun, s, yaw: mix(-.95, -1.38, aimed) + (still || run ? 0 : Math.sin(t * .4) * .08), pitch: mix(.1, .05, aimed) + kick * .09, pos: [mix(-.05, -.16, aimed), mix(-.1, -.3, aimed) - away * .22, zed], fade: clamp((zed - .2) / 1.1) });
-      }
-      const plateAt = Z + 2.1 - cam;
-      if (now && plateM && plateAt < 52) { const hitFor = q - AIM - S, ring = v.hit ? Math.exp(-Math.max(0, hitFor) * 1.5) : 0, s = (narrow ? .92 : 1.12) / PLATE; const plate = v.hit ? marked : plateM; for (const p of plate.parts) p.flash = Math.max(0, p.flash - dt * 2.2); things.push({ model: plate, s, yaw: -.32 + Math.sin(hitFor * 9) * .05 * ring, pitch: .02 + (v.hit ? Math.sin(hitFor * 13) * .34 * ring : 0), pos: [0, .02, plateAt + (v.hit ? Math.sin(hitFor * 13) * .1 * ring : 0)], fade: clamp((52 - plateAt) / 14) }); }
-      if (now && slug && u < 1) { const f = slug.frame, turn = u < .5 ? mix(-1.32, -.5, inout(u * 2.4)) : mix(-.5, -1.25, inout((u - .5) * 2.1)), out1 = clamp((q - AIM) / .3), zed = 2.1 + (travel - cam); lamp = 1.25; things.push({ model: slug, s: (narrow ? .5 : .62) / (f[2] - f[0]) * mix(.35, 1, out1), yaw: turn, pitch: .1 + Math.sin(t * 21) * .006, pos: [mix(.12, 0, out1), mix(-.12, .02, out1) + Math.sin(t * 3) * .012, zed] }); }
-      if (run && u >= 1 && !v.hit) { v.hit = true; v.phase = 'hit'; for (const p of marked?.parts ?? []) p.flash = 1; play('steel', { far: clamp(v.end.yd / 1200) }); play('boom', { gain: .55 }); if (!still) for (let i = 0; i < 70; i++) { const a = i * 2.399, r = .5 + (i * 37 % 100) / 100; v.sparks.push({ x: 0, y: 0, dx: Math.cos(a) * r * 1.5, dy: Math.sin(a) * r * 1.5 + .4, life: .5 + (i * 53 % 100) / 140 }); } }
-      const after = v.hit ? q - AIM - S : 0; if (v.hit && !still) shake = Math.exp(-after * 9) * .02; const c = [C[0] + Math.sin(t * 83) * shake, C[1] + Math.cos(t * 71) * shake], glowUp = go * (u < .08 ? 1.5 : .45);
-      v.view = { w, h, f: F, c, z: v.z, t, eye: v.eye, hues: huesFor(v.sc.acc), acc: v.sc.acc, glow: Array(5).fill(run && !v.shotOff ? mix(1, .35, aimed) : .9 + glowUp), beat: run ? 0 : env.beat(), rain: 1, dim: 1, lamp, things };
-      Show.draw(cv, v.view); const x = cv.getContext('2d');
-      const spot = (X, Y, zed) => [((X - v.eye[0] * .16) * F / asp / zed + c[0] + 1) / 2 * w, (1 - ((Y + .12 - v.eye[1] * .06) * F / zed + c[1])) / 2 * h];
-      if (now && q - AIM < .16) { const k = 1 - (q - AIM) / .16, [sx, sy] = spot(0, -.05, 3), R = h * .55 * k + 1, g = x.createRadialGradient(sx, sy, 0, sx, sy, R); g.addColorStop(0, `rgba(255,236,200,${.85 * k})`); g.addColorStop(.25, `rgba(255,170,80,${.4 * k})`); g.addColorStop(1, 'rgba(255,120,40,0)'); x.globalCompositeOperation = 'lighter'; x.fillStyle = g; x.fillRect(0, 0, w, h); x.globalCompositeOperation = 'source-over'; }
-      if (now && u < 1 && u > .02) { const [ax, ay] = spot(0, .02, 2.1 + travel - cam), [vx, vy] = [(c[0] + 1) / 2 * w, (1 - c[1]) / 2 * h]; x.globalCompositeOperation = 'lighter'; x.lineWidth = dpr; for (let i = 0; i < 16; i++) { const a = i * 2.399 + t * 2, r0 = h * (.16 + (i * 29 % 17) / 40 + (t * 1.7 + i * .37) % 1 * .5), r1 = r0 + h * .12; x.strokeStyle = `rgba(210,225,255,${.12 * clamp(u * 8)})`; x.beginPath(); x.moveTo(vx + Math.cos(a) * r0, vy + Math.sin(a) * r0); x.lineTo(vx + Math.cos(a) * r1, vy + Math.sin(a) * r1); x.stroke(); } void ax; void ay; x.globalCompositeOperation = 'source-over'; }
-      if (v.sparks.length) { x.globalCompositeOperation = 'lighter'; for (const p of v.sparks) { p.life -= dt; const ox = p.x, oy = p.y; p.x += p.dx * dt; p.y += p.dy * dt; p.dy -= 2.6 * dt; if (p.life <= 0) continue; const [ax, ay] = spot(ox, oy + .02, 3), [bx, by] = spot(p.x, p.y + .02, 3); x.strokeStyle = `rgba(255,${190 + p.life * 60 | 0},${110 + p.life * 90 | 0},${clamp(p.life * 2.4)})`; x.lineWidth = 2.2 * dpr; x.beginPath(); x.moveTo(ax, ay); x.lineTo(bx + (bx - ax) * 1.6, by + (by - ay) * 1.6); x.stroke(); } v.sparks = v.sparks.filter(p => p.life > 0); x.globalCompositeOperation = 'source-over'; }
-      if (now && (!v.told || v.phase !== 'hit' || v.told !== v.end)) { v.sc.onTick({ ...now, phase: v.phase, slow: v.slow }); v.told = v.phase === 'hit' ? v.end : null; }
-      if (still) { v.asleep = !!v.ready; return !v.ready; } if (run && v.hit && after > REST) v.z0 += dt * .04; return true;
-    };
-    cv.parentElement.addEventListener('pointermove', e => { const r = cv.getBoundingClientRect(); v.aim = [(e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2]; }); return add(v);
-  }
-
-  root.Film = { env, stage, parade, card, shot, play, hot: h => { if (shown?.model) { shown.hot = h; shown.asleep = false; wake(); } }, shown: () => shown, live, wake, huesFor, framing, quality: () => quality, calm, add, drop, pixels, out, inout, mix, clamp, near };
+  root.Film = { env, stage, parade, card, play, hot: h => { if (shown?.model) { shown.hot = h; shown.asleep = false; wake(); } }, shown: () => shown, live, wake, huesFor, framing, quality: () => quality, calm, add, drop, pixels, out, inout, mix, clamp, near };
 })(globalThis);
