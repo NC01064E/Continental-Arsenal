@@ -4,8 +4,9 @@
 // The side view is the one swordDef in draw.js draws: the same helper curves (half, lift, at, tipAt) and the same units,
 // hundredths of an inch, x from the pommel to the point, y down, z toward you. Every solid is closed and faces outward,
 // and the far side mirrors the near one.
-(function (root) {
+(function whole(root) {
   const KIT = typeof require === 'function' && typeof module === 'object' ? require('./kit.js') : root.KIT;
+  KIT.from?.push(whole);
   if (typeof module === 'object') module.exports = KIT;
   const PI = Math.PI, { min, max, abs, sin, cos, sqrt, hypot, sign, round, ceil } = Math;
   const clamp = (v, a = 0, b = 1) => min(b, max(a, v)), mix = (a, b, t) => a + (b - a) * t, ease = t => (t = clamp(t), t * t * (3 - 2 * t)), span = (n, f) => { const o = new Array(n + 1); for (let i = 0; i <= n; i++) o[i] = f(i / n, i); return o; };
@@ -429,9 +430,9 @@
     if (s.screws) scales(k, D); else if (s.braid) braid(k, D); else leather(k, D);
     pommel(k, D);
   }
-  /** One sword, or a matched set laid out as the drawing lays it. */
-  KIT.sword = (s, key = '') => {
-    if (!s) return null; const k = mesher(), art = root.SWORD_ART ?? {};
+  /** One sword, or a matched set laid out as the drawing lays it. art: where to look up the swords of a set. */
+  KIT.sword = (s, key = '', art = root.SWORD_ART ?? {}) => {
+    if (!s) return null; const k = mesher();
     if (s.set) { let any = false; s.set.forEach((q, i) => { const a = art[q]; if (!a || a.set) return; k.place(i * 200, i * 380); sword(k, a, q); any = true; }); return any ? k.done() : null; }
     if (!(s.open > s.blade && s.blade > 0 && s.width > 0)) return null; sword(k, s, key); return k.done();
   };

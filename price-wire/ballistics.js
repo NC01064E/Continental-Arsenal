@@ -24,26 +24,31 @@
     return table.at(-1)[1];
   };
 
-  /** A drag number (BC) is one figure, or [[mach, bc], ...] slowest first when the maker publishes several. */
-  const bcAt = (bc, mach) => typeof bc === 'number' ? bc : between(bc, mach);
+  /** The same lookup for a value that moves a little at a time, as a slowing bullet's does: it starts from where the last one was found. */
+  const along = table => { let i = 1; return x => {
+    if (x <= table[0][0]) return table[0][1];
+    while (i > 1 && x <= table[i - 1][0]) i--; while (i < table.length && x > table[i][0]) i++;
+    if (i === table.length) { i--; return table[i][1]; } const a = table[i - 1], b = table[i]; return a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0]);
+  }; };
 
   /**
    * Fly one bullet and record it every `step` yards.
-   * load: { grains, g7 } or { grains, g1 }. Returns rows of { yd, fps, mach, ftlb, t, drop, path, mil, wind }.
+   * load: { grains, g7 } or { grains, g1 }, where g7 and g1 (the drag number, BC) are one figure, or [[mach, bc], ...] slowest first
+   * when the maker publishes several. Returns rows of { yd, fps, mach, ftlb, t, drop, path, mil, wind }.
    * path is inches above (+) or below (-) the line of sight, wind is inches of drift in a 10 mph crosswind.
    */
   root.fly = function fly(load, fps, { zero = 100, sight = 1.5, max = 1500, step = 25, wind = 10 } = {}) {
-    const rows = [], dt = .001, k = Math.PI * AIR / (8 * 144), curve = load.g1 ? G1 : G7, bc = load.g1 ?? load.g7;
-    const slow = v => k * between(curve, v / SOUND) * v * v / bcAt(bc, v / SOUND);        // ft/s lost per second
+    const rows = [], dt = .001, k = Math.PI * AIR / (8 * 144), drag = along(load.g1 ? G1 : G7), given = load.g1 ?? load.g7, bc = typeof given === 'number' ? () => given : along(given);
+    const slow = v => k * drag(v / SOUND) * v * v / bc(v / SOUND);        // ft/s lost per second
     let x = 0, y = 0, vx = fps, vy = 0, t = 0, next = 0;
     while (x / 3 < max + step && vx > 500 && t < 8) {
       if (x / 3 >= next) {
-        const v = Math.hypot(vx, vy);
+        const v = Math.sqrt(vx * vx + vy * vy);
         rows.push({ yd: next, fps: v, mach: v / SOUND, ftlb: load.grains * v * v / 450437, t, y: y * 12, wind: (t - x / fps) * wind * 5280 / 3600 * 12 });
         next += step;
       }
-      const v = Math.hypot(vx, vy), a = slow(v);
-      const mx = vx - a * vx / v * dt / 2, my = vy - (a * vy / v + G) * dt / 2, m = Math.hypot(mx, my);
+      const v = Math.sqrt(vx * vx + vy * vy), a = slow(v);
+      const mx = vx - a * vx / v * dt / 2, my = vy - (a * vy / v + G) * dt / 2, m = Math.sqrt(mx * mx + my * my);
       const b = slow(m);
       x += mx * dt; y += my * dt; vx -= b * mx / m * dt; vy -= (b * my / m + G) * dt; t += dt;
     }

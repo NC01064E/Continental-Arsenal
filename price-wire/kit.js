@@ -1,6 +1,6 @@
 // Parts built from measurements instead of photos: bipods and slotted handguards, as real solids with openings.
 // Pure geometry, no page needed. Units are the drawings' own: hundredths of an inch, x toward the muzzle, y down, z toward you.
-(function (root) {
+(function whole(root) {
   // Finishes beyond the photographed parts' own (show.js has alloy, steel, polymer, rubber, bright, wood, tan, bronze, glass): colour as light (linear red, green, blue), roughness, how metallic.
   const FINISH = { dark: [.004, .004, .005, .8, 0] };
   const FINISHES = ['alloy', 'steel', 'polymer', 'rubber', 'bright', 'dark'];
@@ -85,5 +85,5 @@
     if (clamp) { k.slab([[x0 + 14, y1 - 30], [x0 + 250, y1 - 30], [x0 + 226, y1 + 26], [x0 + 26, y1 + 26]], -34, 34, 'alloy', 6); for (const x of [62, 168]) k.lathe([x0 + x, y1 + 4, -44], [0, 0, 1], [[0, 12, 'steel'], [4, 15, 'steel'], [84, 15, 'steel'], [88, 12, 'steel'], [88, 7, 'dark'], [80, 7, 'dark']], { around: 20 }); }
     return k.done(x0, x1);
   }
-  const KIT = { FINISHES, FINISH, finish, kit, handle, bipod, handguard, vec: { len, unit, cross, sub, add } }; if (typeof module === 'object') module.exports = KIT; root.KIT = KIT;
+  const KIT = { FINISHES, FINISH, finish, kit, handle, bipod, handguard, vec: { len, unit, cross, sub, add } }; if (typeof module === 'object') module.exports = KIT; KIT.from = [whole]; root.KIT = KIT;   // from: these files' own code, so the 3D view can run it on another processor core
 })(globalThis);

@@ -6,8 +6,8 @@
 //
 //   KIT.parts[role](item)   the geometry for a drawn item, in place: { v, idx } as kit().done() gives it, or null
 //   KIT.partFor(item)       the same, but shareable: { id, at: [x, y], make() }. Items that differ only in place have one id.
-(function (root) {
-  const KIT = root.KIT; if (!KIT) return;
+(function whole(root) {
+  const KIT = root.KIT; if (!KIT) return; KIT.from?.push(whole);
   const { unit, cross, sub, add } = KIT.vec, TAU = Math.PI * 2, { sin, cos, abs, min, max, sqrt, sign, round, floor, ceil, hypot } = Math;
   const clamp = (v, a = 0, b = 1) => min(b, max(a, v)), mix = (a, b, t) => a + (b - a) * t, dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], span = (n, f) => Array.from({ length: n }, (_, i) => f(i));
   const smooth = t => { t = clamp(t); return t * t * (3 - 2 * t); };

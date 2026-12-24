@@ -12,18 +12,26 @@
   const play = (name, o) => { const f = env.sound(); if (f?.[name]) try { f[name](o); } catch { /* sound is a bonus */ } };
 
   /* ---------- the clock: one loop for every set on screen ---------- */
-  const live = new Set(); let gone = false, raf = 0, last = 0, clock = 4.9, quality = 1, slow = 0, quick = 0;
+  const live = new Set(); let gone = false, raf = 0, last = 0, clock = 4.9;
   const seen = new IntersectionObserver(l => { for (const e of l) { const v = e.target.view; if (v) { v.seen = e.isIntersecting; if (v.seen) wake(); } } }, { rootMargin: '60px' });
   addEventListener('showlost', () => { gone = true; live.clear(); shown = null; });
   function wake() { if (!raf && !gone && !document.hidden) { last = performance.now(); raf = requestAnimationFrame(frame); } }
   function frame(now) {
     raf = 0; const gap = (now - last) / 1000, dt = Math.min(gap || .016, .05); last = now; clock += dt; let busy = false;
     for (const v of live) { if (!v.cv.isConnected) { if (!v.keep) drop(v); continue; } if (!v.seen || v.asleep) continue; if (v.step(dt, clock) !== false) busy = true; }
-    // A slow graphics chip gets fewer pixels, and gets them back when it keeps up.
-    if (gap > .03 && gap < .3) { quick = 0; if (++slow > 24 && quality > .5) { quality *= .82; slow = 0; } } else if (++quick > 600 && quality < 1) { quality = Math.min(1, quality * 1.15); quick = 0; slow = 0; }
+    if (busy && gap < .3) steer(gap);
     if (busy) wakeNext();
   }
-  const wakeNext = () => { if (!document.hidden && !gone) raf = requestAnimationFrame(frame); };
+  /* The aim is 60 frames a second. When they come slower, the next ones get fewer pixels, a step at a time; a step that doesn't help is taken back,
+     as something else is holding the page up then. Once all is well they return bit by bit, and more cautiously each time that proves too much. */
+  let quality = 1, tried = null, until = 0, calmFor = 0, wait = 5, raised = false; const gaps = [];
+  function steer(gap) {
+    gaps.push(gap); if (gaps.length < 40) return; const g = gaps.splice(0).sort((a, b) => a - b).slice(0, 36), pace = g.reduce((a, b) => a + b, 0) / g.length;   // a hitch while a model loads says nothing about the chip
+    if (pace < 1 / 55) { tried = null; if (++calmFor >= wait && quality < 1) { quality = Math.min(1, quality * 1.12); calmFor = 0; raised = true; } return; }
+    calmFor = 0; if (raised) { wait = Math.min(60, wait * 2); raised = false; }
+    if (tried && pace > tried.pace * .96) { quality = tried.quality; tried = null; until = clock + 20; } else if (quality > .5 && clock > until) { tried = { quality, pace }; quality = Math.max(.5, quality * .85); }
+  }
+  const wakeNext = () => { if (!raf && !document.hidden && !gone) raf = requestAnimationFrame(frame); };
   document.addEventListener('visibilitychange', wake); calm.addEventListener('change', () => { for (const v of live) v.asleep = false; wake(); });
   function add(v) { v.cv.view = v; v.seen = true; live.add(v); seen.observe(v.cv); wake(); return v; }
   function drop(v) { live.delete(v); seen.unobserve(v.cv); }
@@ -31,8 +39,8 @@
   function pixels(cv, most = 2.3e6) { const w = cv.clientWidth, h = cv.clientHeight; let k = Math.min(devicePixelRatio || 1, 2) * quality; if (w * h * k * k > most) k = Math.sqrt(most / (w * h)); return [Math.max(2, Math.round(w * k)), Math.max(2, Math.round(h * k)), k]; }
 
   /** How big to draw a model so it fills a view, and how far to turn it. Tall screens get a steeper angle, so a long gun still fills them. */
-  function framing(g, asp, F, d, { fill = .8, tall = .6, apart = 0, box } = {}) {
-    const f0 = box ?? g.frame, f1 = g.apart ?? f0, W = mix(f0[2] - f0[0], f1[2] - f1[0], apart), H = mix(f0[3] - f0[1], f1[3] - f1[1], apart), turn = asp < 1.25 && W > H * 1.9 ? -.86 : -.36, wide = 2 * d * asp / F * fill, high = 2 * d / F * tall;
+  function framing(g, asp, F, d, { fill = .8, tall = .6, apart = 0, box, aim = 0 } = {}) {
+    const f0 = box ?? g.frame, f1 = g.apart ?? f0, W = mix(f0[2] - f0[0], f1[2] - f1[0], apart), H = mix(f0[3] - f0[1], f1[3] - f1[1], apart), turn = mix(asp < 1.25 && W > H * 1.9 ? -.86 : -.36, asp < 1.25 ? -.98 : -.74, aim), wide = 2 * d * asp / F * fill, high = 2 * d / F * tall;
     // The near end of a turned model looks bigger, so measure both ends as the camera sees them, then centre what is seen.
     const c = Math.cos(turn), n = Math.sin(-turn), k = F / asp, seen = s => { const h = W * s / 2, a = h * c * k / Math.max(.4, d - h * n), b = h * c * k / (d + h * n); return [a + b, (a - b) / 2]; }; let s = Math.min(wide / (W * c + 60), high / (H + W * .06)); for (let i = 0; i < 8; i++) { const w = seen(s)[0]; if (w <= 2 * fill) break; s *= Math.max(.7, 2 * fill / w); }
     return { s, turn, x: seen(s)[1] * d / k * (1 - apart) };
@@ -40,6 +48,23 @@
   const grain = sc => Math.min(1.6, 2300 / (sc.g.frame[2] - sc.g.frame[0]));
   /** Owned parts are plated in gold. */
   const plate = (m, sc, dt, quickly) => { for (const p of m.parts) { const on = sc.owned?.has(p.role); if (on && quickly) p.gold = 1; else p.gold = on ? Math.min(1, p.gold + dt * .85) : Math.max(0, p.gold - dt * 2); } };
+
+  /* ---------- switching on lights, lasers and sights ---------- */
+  const DELAY = { reticle: 0, laser: .16, beam: .34 };
+  /** What a part does sec seconds after the switch: sights first, then lasers, then the lights, which catch, blink and hold. */
+  const catching = (kind, sec) => { const t = sec - DELAY[kind]; return t <= 0 ? 0 : kind !== 'beam' ? Math.min(1, t / .07) : t < .05 ? .75 : t < .10 ? .12 : Math.min(1, .7 + (t - .1) * 2.4); };
+  /** Works out what is on in this frame. sc.power: 'on', 'night' or nothing, and sc.does(part) what a part can do. Gives how far the room has darkened for it, 0 to 1. */
+  function energise(v, sc, dt, still) {
+    const how = v.model && root.Power && sc.power || '';
+    if (how !== v.how || v.wired !== v.model) {
+      if (how !== v.how) { v.since = still ? 9 : 0; v.said = false; } v.how = how; v.wired = v.model; v.lit = v.beams = false;
+      const on = how ? root.Power.on(v.model.parts.filter(p => p.glass?.length).map(p => ({ id: p, does: sc.does?.(p) ?? [] })), how === 'night') : new Map();
+      for (const p of v.model?.parts ?? []) { const does = on.get(p); p.lit = does ? does.map(d => ({ ...d, level: 0 })) : null; if (does) { v.lit = true; v.beams ||= does.some(d => d.kind !== 'reticle'); } }
+    }
+    const night = how === 'night' ? 1 : 0, dark = v.lit ? v.beams ? 1 : .35 : 0; v.night = still ? night : near(v.night ?? 0, night, 9, dt); if (Math.abs(v.night - night) < .004) v.night = night; v.dark = still ? dark : near(v.dark ?? 0, dark, 5, dt); if (Math.abs(v.dark - dark) < .002) v.dark = dark;
+    if (v.lit) { v.since += dt; for (const p of v.model.parts) if (p.lit) for (const d of p.lit) d.level = catching(d.kind, v.since) * clamp(p.in * 8 - 7); if (v.beams && !v.said && v.since > DELAY.laser) { v.said = true; if (!still) play('neon', { gain: .35 }); } }
+    return v.dark;
+  }
 
   /* ---------- the scene at the top of an item's page ---------- */
   const stages = new Map(); let shown = null;
@@ -57,7 +82,7 @@
       if (v.ticket !== mine) return; const old = v.model, was = new Map(old?.parts.map(p => [p.role + '|' + p.sku, p])), first = !old; let fresh = 0;
       for (const p of m.parts) { const o = was.get(p.role + '|' + p.sku); if (o) { p.in = o.in; p.gold = o.gold; was.delete(p.role + '|' + p.sku); } else if (!first && !calm.matches) { p.in = 0; p.wait = fresh++ * .09; p.flash = .0; } else if (first && !calm.matches && m.parts.length > 3) { p.in = 0; } }
       if (first && m.parts.length > 3) { const order = [...m.parts].sort((a, b) => Math.hypot(...b.move) - Math.hypot(...a.move)).reverse(); order.forEach((p, i) => { p.wait = .62 + i * .055; }); }
-      if (!first && was.size && !fresh) play('lift'); v.model = m; plate(m, sc, 0, first); v.asleep = false; v.cv.dataset.ready = m.parts.length; wake();
+      if (!first && was.size && !fresh) play('lift'); v.model = m; plate(m, sc, 0, first); v.asleep = false; v.cv.dataset.ready = m.parts.length; wake(); if (root.Power && m.parts.some(p => p.glass?.length && sc.does?.(p).length)) Show.ready();
     }).catch(e => console.warn('3D model:', e.message));
     add(v); return v;
   }
@@ -67,7 +92,8 @@
     if (!v.held) { v.turn += v.spin * dt; v.spin *= Math.exp(-dt * 1.9); v.idle += dt; if (v.idle > 5 && Math.abs(v.spin) < .02) { v.turn = near(v.turn, Math.round(v.turn / (Math.PI * 2)) * Math.PI * 2, .9, dt); v.tip = near(v.tip, 0, .9, dt); } } else v.idle = 0;
     v.eye[0] = near(v.eye[0], v.aim[0], 3, dt); v.eye[1] = near(v.eye[1], v.aim[1], 3, dt);
     if (v.model?.gone) { v.model = null; Show.model(sc.g, grain(sc)).then(m => { v.model = m; plate(m, sc, 0, true); wake(); }); }
-    const F = 2.3, d = 3.5, fr = !sc.g ? { s: 1, turn: 0 } : framing(sc.g, asp, F, d, { apart: v.apart, fill: narrow ? mix(.9, .8, v.apart) : mix(.72, .84, v.apart), tall: narrow ? .43 : mix(.56, .8, v.apart) }), sway = still ? 0 : Math.sin(t * .42) * .16 * clamp(v.idle / 2) * (1 - v.apart), c = out(v.come, 4), things = [];
+    const dark = energise(v, sc, dt, still), aim = v.beams || dark > .4 ? dark * (1 - v.apart) : 0;
+    const F = 2.3, d = 3.5, fr = !sc.g ? { s: 1, turn: 0 } : framing(sc.g, asp, F, d, { apart: v.apart, aim, fill: narrow ? mix(.9, .8, v.apart) : mix(mix(.72, .62, aim), .84, v.apart), tall: narrow ? .43 : mix(.56, .8, v.apart) }), sway = still ? 0 : Math.sin(t * .42) * .16 * clamp(v.idle / 2) * (1 - v.apart), c = out(v.come, 4), things = [];
     v.s = still || !v.s || !v.entered ? fr.s : near(v.s, fr.s, 6, dt); v.shiftX = still || !v.entered ? fr.x ?? 0 : near(v.shiftX, Math.abs(v.turn) > .3 ? 0 : fr.x ?? 0, 5, dt); v.entered = true;
     if (v.model) {
       let landed = 0;
@@ -78,8 +104,8 @@
       if (landed) play('clack', { size: clamp(landed) }); plate(v.model, sc, dt);
       const ease = p => out(p.in, 3); things.push({ model: { ...v.model, parts: v.model.parts.map(p => p.in < 1 ? { ...p, in: ease(p) } : p) }, s: v.s, yaw: mix(-1.5, fr.turn * (1 - v.apart * .72) + sway, c) + v.turn, pitch: .07 + v.tip + (1 - c) * .2, roll: (1 - c) * -.1, pos: [v.shiftX, narrow ? -.2 : -.02, mix(11, d, c)], apart: v.apart, fade: 1 });
     }
-    v.view = { w, h, f: F, c: narrow ? [0, .1] : [mix(.05, .08, v.apart), mix(-.02, .06, v.apart)], z: v.z, t, eye: v.eye, hues: huesFor(sc.acc), acc: sc.acc, glow: Array(5).fill(mix(1.7, .8, c)), beat: env.beat(), rain: 1, dim: mix(1, .72, c), lamp: mix(.1, 1.3, inout(v.come * 1.2 - .2)), things };
-    Show.draw(v.cv, v.view); return !still || v.come < 1 || things[0]?.model.parts.some(p => p.in < 1 || p.flash > 0) || (v.asleep = !!v.model || !sc.g, false);
+    v.view = { w, h, f: F, c: narrow ? [0, .1] : [mix(.05, .08, v.apart), mix(-.02, .06, v.apart)], z: v.z, t, eye: v.eye, hues: huesFor(sc.acc), acc: sc.acc, glow: Array(5).fill(mix(1.7, .8, c)), beat: env.beat(), rain: 1, night: v.night, dim: mix(1, .72, c) * mix(1, .62, dark), lamp: mix(.1, 1.3, inout(v.come * 1.2 - .2)) * mix(1, v.night > .5 ? .8 : .62, dark), things };
+    Show.draw(v.cv, v.view); return !still || v.come < 1 || v.lit && v.since < 9 || things[0]?.model.parts.some(p => p.in < 1 || p.flash > 0) || (v.asleep = !!v.model || !sc.g, false);
   }
   /** Drag to turn, arrow keys too. A still pointer names the part under it; a click opens it. */
   function hold(v) {
@@ -102,24 +128,29 @@
 
   /* ---------- the entrance ---------- */
   /** Slides in one long corridor. Changing slide is a flight: the lights rush past, one model sweeps by the camera and the next comes out of the dark. */
-  function parade(cv, slides, { onSlide = () => {}, every = 7.5, coin = false, start = 0, layout } = {}) {
-    const v = { cv, slides, at: start, from: -1, k: 1, z: 1.1, wait: 0, eye: [0, 0], aim: [0, 0], turn: 0, spin: 0, auto: true, models: new Map(), glow: [0, 0, 0, 0, 0], born: 0, hush: false };
-    const load = i => { const s = slides[i]; if (!s?.g || v.models.has(s.key)) return; v.models.set(s.key, null); Show.model(s.g, grain(s) * (coin ? 1 : .8)).then(m => { v.models.set(s.key, m); for (const p of m.parts) if (s.owned?.has(p.role)) p.gold = 1; v.asleep = false; wake(); }).catch(() => {}); };
-    v.go = (i, byHand) => { i = (i + slides.length) % slides.length; if (byHand) { v.auto = false; } if (i === v.at) return; v.from = v.at; v.at = i; v.k = calm.matches ? 1 : 0; v.wait = 0; v.turn = v.spin = 0; load(i); onSlide(i, byHand); if (byHand) play('whoosh'); v.asleep = false; wake(); };
-    v.update = list => { v.slides = slides = list; v.at = Math.min(v.at, list.length - 1); v.models.clear(); load(v.at); v.asleep = false; wake(); };
+  /* A slide has a drawing (g) to make a model of, or something to wait for (wait) that the page shows itself, or neither: the coin.
+     Only the slide on show, the one leaving and the one after are held, so a long list costs no more than a short one. */
+  const waits = s => !!(s?.g || s?.wait);
+  function parade(cv, slides, { onSlide = () => {}, every = 7.5, start = 0, layout } = {}) {
+    const v = { cv, slides, at: start, from: -1, k: waits(slides[start]) && !calm.matches ? 0 : 1, z: 1.1, wait: 0, eye: [0, 0], aim: [0, 0], turn: 0, spin: 0, auto: true, models: new Map(), glow: [0, 0, 0, 0, 0], born: 0, hush: false, left: 1 };   // left: how far the last slide has flown past. It doesn't wait for the next one to load
+    const load = i => { const s = slides[i]; if (!waits(s) || v.models.has(s.key)) return; v.models.set(s.key, null); const come = m => { if (!v.models.has(s.key)) return; v.models.set(s.key, m ?? true); for (const p of m?.parts ?? []) if (s.owned?.has(p.role)) p.gold = 1; v.asleep = false; wake(); }; (s.g ? Show.model(s.g, grain(s)) : s.wait()).then(m => come(s.g && m), () => come()); };   // one that can't be had doesn't hold up the rest
+    const thin = () => { const keep = [v.from, v.at, (v.at + 1) % slides.length].map(i => slides[i]?.key); for (const k of [...v.models.keys()]) if (!keep.includes(k)) v.models.delete(k); };
+    v.go = (i, byHand) => { i = (i + slides.length) % slides.length; if (byHand) { v.auto = false; } if (i === v.at) return; v.from = v.at; v.at = i; v.k = v.left = calm.matches ? 1 : 0; v.wait = 0; v.turn = v.spin = 0; thin(); load(i); onSlide(i, byHand); if (byHand) play('whoosh'); v.asleep = false; wake(); };
+    /** Other slides. With a place to start, it's another tour: its first slide flies in. */
+    v.update = (list, at) => { v.slides = slides = list; v.at = Math.min(at ?? v.at, list.length - 1); v.models.clear(); if (at != null) { v.from = -1; v.wait = v.turn = v.spin = 0; v.auto = true; v.k = waits(list[v.at]) && !calm.matches ? 0 : 1; } load(v.at); v.asleep = false; wake(); };
     v.step = (dt, t) => {
       const [w, h] = pixels(cv, 2.1e6); if (w < 8) return true; const asp = w / h, still = calm.matches, L = layout?.(asp) ?? { c: asp > 1.25 ? [.36, .14] : [0, .4], fill: asp > 1.25 ? .54 : .92, tall: asp > 1.25 ? .6 : .4 }, F = L.f ?? 1.9, d = L.d ?? 3.1;
-      v.born = still ? 9 : v.born + dt; const sNow = slides[v.at], ready = !sNow?.g || v.models.get(sNow.key); if (v.k < 1 && (ready || v.k < .3)) v.k = Math.min(1, v.k + dt / 1.7); if (v.auto && !still && !v.hush) { v.wait += dt; if (v.wait > every && v.k === 1) v.go(v.at + 1); if (v.wait > every - 2.5) load((v.at + 1) % slides.length); }
-      const k = v.k, go = Math.sin(Math.PI * clamp(k)) ** 2; v.z += still ? 0 : dt * (.16 + go * 11 + Math.max(0, 1 - v.born / 1.6) ** 2 * 9);
+      v.born = still ? 9 : v.born + dt; const sNow = slides[v.at], ready = !waits(sNow) || v.models.get(sNow.key); if (v.k < 1 && (ready || v.k < .3)) v.k = Math.min(1, v.k + dt / 1.7); if (v.auto && !still && !v.hush) { v.wait += dt; if (v.wait > every && v.k === 1) v.go(v.at + 1); if (v.wait > every - 2.5) load((v.at + 1) % slides.length); }
+      const k = v.k, o = v.left = Math.min(1, v.left + dt / 1.7), go = Math.sin(Math.PI * clamp(k)) ** 2; v.z += still ? 0 : dt * (.16 + go * 11 + Math.max(0, 1 - v.born / 1.6) ** 2 * 9);
       v.eye[0] = near(v.eye[0], v.aim[0], 3, dt); v.eye[1] = near(v.eye[1], v.aim[1], 3, dt); v.turn += v.spin * dt; v.spin *= Math.exp(-dt * 1.6); if (!v.held && Math.abs(v.spin) < .05) v.turn = near(v.turn, 0, .5, dt);
       // The tubes strike one after another as the page opens, then lean toward the colour of what is on show.
       const want = [0, 1, 2, 3, 4].map(i => { const on = clamp((v.born - .12 - i * .17) * 7), flick = v.born < 1.6 && on > 0 && on < 1 ? (Math.sin(v.born * 90 + i * 9) > 0 ? 1 : .15) : 1; return on * flick * (sNow?.lit == null || sNow.lit < 0 ? sNow?.glow?.[i] ?? 1 : i === sNow.lit ? 1.55 : .34); }); v.glow = v.glow.map((g, i) => v.born < 1.6 ? want[i] : near(g, want[i], 3, dt));
       const things = [], put = (i, phase) => {   // phase: 0 is on show, below 0 has flown past, above 0 is still to come
-        const s = slides[i]; if (!s?.g) return; const m = v.models.get(s.key); if (!m) return; if (m.gone) { v.models.delete(s.key); load(i); return; } const fr = framing(s.g, asp, F, d, L), sway = still ? 0 : Math.sin(t * .5 + i) * .22;
+        const s = slides[i]; if (!s?.g) return; const m = v.models.get(s.key); if (!m?.parts) return; if (m.gone) { v.models.delete(s.key); load(i); return; } const fr = framing(s.g, asp, F, d, L), sway = still ? 0 : Math.sin(t * .5 + i) * .22;
         const p = phase > 0 ? out(1 - phase, 4) : 1 - inout(-phase), away = 1 - p; things.push({ model: m, s: fr.s, yaw: phase > 0 ? mix(-1.9, fr.turn + sway, p) + v.turn : fr.turn + sway + v.turn - away * .9, pitch: .08 + (phase > 0 ? away * .25 : -away * .1), roll: phase > 0 ? -.12 * away : .2 * away, pos: phase > 0 ? [fr.x * p, -.04, mix(20, d, p)] : [fr.x + away * -1.4, -.04 + away * .35, mix(d, -.6, away ** 1.6)], fade: phase > 0 ? clamp(p * 2.4) : 1 });
       };
-      if (k < 1 && v.from >= 0 && k < .55) put(v.from, -k / .55); if (k >= 1) put(v.at, 0); else if (k > .32) put(v.at, 1 - (k - .32) / .68);
-      const coinAt = !coin ? [0, 0, 99, 0] : (() => { const on = v.at === 0 ? (k >= 1 || v.from < 0 ? 1 : out((k - .32) / .68, 4)) : v.from === 0 && k < .5 ? 1 - inout(k / .5) : 0, drop = v.from < 0 ? out((v.born - .5) / 1.1, 3) : 1, a = t * .55 + (1 - drop) * 14 + (1 - on) * 6 + v.turn; if (!on) return [0, 0, 99, a]; const bob = Math.sin(t * .7) * .035; return v.at === 0 ? [0, .04 + bob + (1 - drop) * 1.9, mix(18, asp > 1.25 ? 2.55 : 3.9, on), a] : [-(1 - on) * 1.1, .04 + bob, mix(-.4, 2.55, on), a]; })();
+      if (v.from >= 0 && o < .55) put(v.from, -o / .55); if (k >= 1) put(v.at, 0); else if (k > .32) put(v.at, 1 - (k - .32) / .68);
+      const coinAt = slides[0]?.key !== 'coin' ? [0, 0, 99, 0] : (() => { const on = v.at === 0 ? (k >= 1 || v.from < 0 ? 1 : out((k - .32) / .68, 4)) : v.from === 0 && o < .5 ? 1 - inout(o / .5) : 0, drop = v.from < 0 ? out((v.born - .5) / 1.1, 3) : 1, a = t * .55 + (1 - drop) * 14 + (1 - on) * 6 + v.turn; if (!on) return [0, 0, 99, a]; const bob = Math.sin(t * .7) * .035; return v.at === 0 ? [0, .04 + bob + (1 - drop) * 1.9, mix(18, asp > 1.25 ? 2.55 : 3.9, on), a] : [-(1 - on) * 1.1, .04 + bob, mix(-.4, 2.55, on), a]; })();
       v.view = { w, h, f: F, c: L.c, z: v.z, t, eye: v.eye, glow: v.glow.map(g => g * (1 + go * .5)), hues: sNow?.hues, acc: sNow?.acc ?? '#e3b34c', beat: env.beat(), rain: 1, dim: L.dim ?? 1, coin: coinAt, things, lamp: 1.35 };
       Show.draw(cv, v.view); if (still) { v.asleep = !!ready; return !ready; } return true;
     };

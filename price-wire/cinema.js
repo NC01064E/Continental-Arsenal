@@ -28,7 +28,10 @@
   /* ---------- what to show ---------- */
   const drawingOf = (b, a) => { if (!drawable(b)) return null; if (!isWhole(b)) return assemble(b, a.picks, a.length); outline(armSpot(b, a.picks[0].sku).shape); return assembleArm(b, a.picks); };
   const ownedIn = (b, g) => new Set(g ? g.items.filter(i => i.sku && S.owned[keyOf(b, i.sku)]).map(i => i.role) : []);
-  const sceneOf = (b, a, g = drawingOf(b, a)) => ({ id: b.id, key: `${b.id}|${g ? g.items.map(i => i.sku).join() + a.length : ''}`, g, acc: HEX[hue(b)] ?? '#e3b34c', owned: ownedIn(b, g), apart: UI.apart, blade: !!g?.knife });
+  const sceneOf = (b, a, g = drawingOf(b, a)) => ({ id: b.id, key: `${b.id}|${g ? g.items.map(i => i.sku).join() + a.length : ''}`, g, acc: HEX[hue(b)] ?? '#e3b34c', owned: ownedIn(b, g), apart: UI.apart, blade: !!g?.knife, power, does: doesOf });
+  /** What is switched on: '' nothing, 'on' whatever can be seen by eye, 'night' the infrared kind, through night vision. */
+  let power = ''; try { power = ['on', 'night'].find(k => localStorage.getItem('partsLedger.power') === k) ?? ''; } catch { /* not remembered */ }
+  const doesOf = p => window.Power?.of(p, F.parts[p.sku]) ?? [], switched = g => [...new Map((g?.items ?? []).filter(i => i.sku && F.parts[i.sku]).map(i => [i.sku, { id: i.sku, role: i.role, does: doesOf({ role: i.role, sku: i.sku, name: F.parts[i.sku].name }) }])).values()].filter(e => e.does.length);
   let flat = false; try { flat = localStorage.getItem('partsLedger.flat') === '1'; } catch { /* not remembered */ }
 
   if (on) {
@@ -38,7 +41,19 @@
     });
     gun = (b, a, how) => { const r = pageGun(b, a, how); if (how.room || how === 'home') { const id = `m${own.size + 1}`; own.set(id, { b, g: r }); r.svg = new Safe(`<span class="lift" data-of="${esc(b.id)}">${r.svg.s.replace('<svg ', `<svg data-solid="${id}" `)}<canvas aria-hidden="true"></canvas></span>`); } return r; };
     const apart = act.apart; act.apart = el => { apart(el); const v = Film.shown(); if (v) { v.sc.apart = UI.apart; v.turn = v.spin = 0; v.asleep = false; Film.wake(); } cue(UI.apart ? 'lift' : 'clack', { size: .7 }); if (UI.apart) cue('whoosh', { dur: .6, gain: .6 }); };
+    const flip = to => {
+      power = to; try { localStorage.setItem('partsLedger.power', power); } catch { /* not remembered */ } const v = Film.shown(); if (v) { v.sc.power = power; v.asleep = false; Film.wake(); } tellPower(); cue('clack', { size: .12 }); cue('tick', { gain: power ? 1 : .6 });
+    };
+    act.power = () => flip(power ? '' : 'on'); act.night = () => flip(power === 'night' ? 'on' : 'night');
+    act.addpower = () => { const el = $$('.add,.slot').find(x => LIVE.has($('h4', x)?.textContent) && $('.pick', x)), pick = el && $('.pick', el); if (!el) return; el.scrollIntoView({ block: 'center', behavior: calm.matches ? 'auto' : 'smooth' }); pick.focus({ preventScroll: true }); };
     act.flat = () => { flat = !flat; try { localStorage.setItem('partsLedger.flat', flat ? '1' : '0'); } catch { /* not remembered */ } render(); };
+  }
+  const LIVE = new Set(['Weapon light', 'IR light', 'IR laser', 'Red dot', 'Holographic sight', 'Offset red dot', 'Scope']);   // the kinds that can have a switch
+  /** The switch and what it says, for what is fitted now. */
+  function tellPower() {
+    const b = $('[data-act=power]'), n = $('[data-act=night]'), say = $('#lit'), v = Film.shown(); if (!b || !v) return; const list = switched(v.sc.g), ir = list.some(e => e.does.some(d => d.light === 'ir')); if (power === 'night' && !ir) v.sc.power = 'on'; const how = v.sc.power;
+    b.setAttribute('aria-pressed', !!how); n.hidden = !(ir && how); n.setAttribute('aria-pressed', how === 'night'); const on = how ? [...Power.on(list, how === 'night').keys()].map(k => F.parts[k].name.split(/,| with /)[0]) : [];
+    say.innerHTML = !how ? '' : on.length ? html`<b>${how === 'night' ? 'Through night vision' : 'Switched on'}:</b> ${on.join(', ')}.${how === 'night' ? ' Infrared can’t be seen without it.' : ''}`.s : html`Nothing fitted here has a switch yet. <button class="as-link" data-act="addpower">Add a light, laser or sight</button>`.s;
   }
   const hint = () => touch ? 'Drag to turn it. Tap a part for details.' : 'Drag to turn it. Point at a part to name it, click for details.';
 
@@ -47,10 +62,11 @@
     const fig = $('figure.stage'), head = $('.wrap > .head'); if (!fig || !head) return; fig.dataset.c = hue(b);
     fig.classList.add('deep'); const more = $('#changed', head), text = $('p', head), first = text?.textContent.match(/^(.+?\.)\s+(?=[A-Z])(.+)$/s), shown = first?.[2].match(/^([^:.]{3,60}): /)?.[1]; if (more) fig.after(more); if (first && first[2].length > 60 && text !== more) { text.textContent = shown ? `${first[1]} ${shown}.` : first[1]; fig.insertAdjacentHTML('afterend', html`<p class="soft about">${first[2]}</p>`.s); } fig.prepend(head); head.classList.add('credit');
     const photo = fig.classList.contains('photo'), solid = on && (photo || !flat), svg = $('svg.gun.stage', fig), bar = $('.stage-bar', fig);
-    if (on && !photo && bar) { const say = $('#named', bar); if (!flat && say) say.textContent = hint(); let row = $('button', bar)?.parentNode === bar ? document.createElement('div') : null; if (row) { row.className = 'row'; row.append($('button', bar)); bar.append(row); } else bar.append(row = Object.assign(document.createElement('div'), { className: 'row' })); row.insertAdjacentHTML('beforeend', html`<button class="btn" data-act="flat" data-k="flat">${flat ? 'See it in 3D' : 'See the drawing'}</button>`.s); }
+    if (on && !photo && bar) { const say = $('#named', bar); if (!flat && say) say.textContent = hint(); let row = $('button', bar)?.parentNode === bar ? document.createElement('div') : null; if (row) { row.className = 'row'; row.append($('button', bar)); bar.append(row); } else bar.append(row = Object.assign(document.createElement('div'), { className: 'row' })); row.insertAdjacentHTML('beforeend', html`<button class="btn" data-act="flat" data-k="flat">${flat ? 'See it in 3D' : 'See the drawing'}</button>`.s);
+      if (!flat && window.Power && b.slots?.some(s => LIVE.has(s.role))) { row.insertAdjacentHTML('afterbegin', html`<button class="btn power" data-act="power" data-k="power" aria-pressed="false"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" class="icon" aria-hidden="true"><path d="M8 1.8v6M4.4 4a5.3 5.3 0 1 0 7.2 0"/></svg>Power</button><button class="btn power night" data-act="night" data-k="night" aria-pressed="false" hidden>Night vision</button>`.s); bar.insertAdjacentHTML('beforeend', '<p id="lit" class="soft" role="status"></p>'); } }
     fig.classList.toggle('flat', !solid); if (!solid) return;
     const cv = document.createElement('canvas'); cv.className = 'solid'; if (photo) cv.setAttribute('aria-hidden', 'true'); else { cv.tabIndex = 0; cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', `${b.codename} in 3D. Use the arrow keys to turn it.`); svg.setAttribute('hidden', ''); }
-    head.after(cv); const sc = { ...sceneOf(b, a, photo ? null : undefined), carried }; Film.stage(cv, sc);
+    head.after(cv); const sc = { ...sceneOf(b, a, photo ? null : undefined), carried }; Film.stage(cv, sc); if (!photo) tellPower();
     if (photo) tilt($('.x', fig), fig);
     const cap = $('figcaption', fig); if (cap && !photo) cap.insertAdjacentHTML('beforeend', b.kind === 'sword' ? ' The 3D view is modelled from those sizes, not scanned.' : ' The 3D view reads its surface from the product photos. Widths are estimated, and the far side copies the near one.');
   }
@@ -79,28 +95,48 @@
   let reel = null, slides = []; const hero = $('#hero');
   if (on) {
     $('#gl').remove(); hero.classList.add('film'); hero.insertAdjacentHTML('afterbegin', '<canvas id="film" aria-hidden="true"></canvas>');
-    hero.insertAdjacentHTML('beforeend', '<div class="reel" id="reel" inert></div><div class="reel-nav" id="reelnav" role="group" aria-label="On show"></div>'); mint();
+    hero.insertAdjacentHTML('beforeend', '<svg width="0" height="0" aria-hidden="true" style="position:absolute"><filter id="cutout" color-interpolation-filters="sRGB" x="0" y="0" width="100%" height="100%"><feColorMatrix values="1.16 0 0 0 .05 0 1.16 0 0 .05 0 0 1.16 0 .05 -2.56 -2.56 -2.56 0 6.95"/><feComposite operator="in" in2="SourceAlpha" result="p"/><feComponentTransfer in="p"><feFuncR type="table" tableValues="0 .27 .52 .72 .8"/><feFuncG type="table" tableValues="0 .27 .52 .72 .8"/><feFuncB type="table" tableValues="0 .27 .52 .72 .8"/></feComponentTransfer></filter></svg><div id="reelshot" aria-hidden="true"></div><div class="reel" id="reel" inert></div><div class="reel-nav" id="reelnav" role="group" aria-label="On show"></div>'); mint(); tilt($('#reelshot'), hero);
+    $('#reelnav').addEventListener('keydown', e => { const by = { ArrowRight: 1, ArrowLeft: -1, Home: -1e4, End: 1e4 }[e.key]; if (!by || e.target.dataset.act !== 'reel') return; e.preventDefault(); act.reel({ dataset: { i: Math.min(slides.length - 1, Math.max(0, +e.target.dataset.i + by)) } }); $('[aria-pressed=true]', e.currentTarget).focus({ preventScroll: true }); });
   }
   function reelNow() {
-    slides = [{ key: 'coin', acc: '#e3b34c', glow: F.builds.map(x => { const t = sums(picksFor(x), x); return .85 + .7 * t.have / t.count; }) }, ...F.builds.map((b, i) => { const a = aim(b), s = sceneOf(b, a); return { ...s, lit: ['heavy', 'long', 'whisper', 'cold', 'follow'].indexOf(hue(b)), b, t: sums(a.picks, b), i }; })]; return slides;
+    return [{ key: 'coin', acc: '#e3b34c', glow: F.builds.map(x => { const t = sums(picksFor(x), x); return .85 + .7 * t.have / t.count; }) }, ...F.builds.map((b, i) => { const a = aim(b), s = sceneOf(b, a); return { ...s, lit: ['heavy', 'long', 'whisper', 'cold', 'follow'].indexOf(hue(b)), b, t: sums(a.picks, b), i }; })];
   }
+  /** A tab's own models, in the order the tab lists them. Each is only worked out when its turn comes near. Without a drawing, it is its product photo. */
+  const tourOf = cat => inCat(cat).map(b => { let s, im; const scene = () => s ??= sceneOf(b, aim(b)), flat = !drawable(b), acc = HEX[cat]; return { id: b.id, b, acc, hues: Film.huesFor(acc), key: `${b.id}|${JSON.stringify(S.picks[b.id] ?? '')}`, get g() { return flat ? null : scene().g; }, get owned() { return scene().owned; }, get sku() { return flat ? aim(b).picks[0].sku : null; }, wait: flat && function () { if (!im) { im = new Image(); im.referrerPolicy = 'no-referrer'; im.src = photoAt(F.parts[this.sku].thumb ?? '', 800); } return im.decode(); } }; });
+  /** The film at the top of every tab: the custom builds on the home page, the tab's own models on the others. Each tab picks up where it was left. */
+  const places = new Map();
   function dressHero() {
-    if (hero.hidden) { if (reel) reel.hush = true; return; } const sig = reelNow().map(s => s.key + [...(s.owned ?? [])].join()).join('/');
-    if (!reel) { reel = Film.parade($('#film'), slides, { coin: true, onSlide: title }); reel.keep = true; reel.sig = sig; } else if (reel.sig !== sig) { reel.sig = sig; reel.update(slides); title(reel.at); } else reel.slides.forEach((s, i) => { s.t = slides[i].t; });
-    Film.add(reel); reel.hush = stopped; nav();
+    const { page, b, cat } = route(), tab = !hero.hidden ? 'custom' : F && !b && !page && inCat(cat).length ? cat : null; html3.classList.toggle('on-tab', !!tab && tab !== 'custom');
+    if (!tab) { if (reel) reel.hush = true; return; } hero.hidden = false; const next = tab === 'custom' ? reelNow() : tourOf(tab), sig = tab + next.map(s => s.key + (tab === 'custom' ? [...(s.owned ?? [])].join() : '')).join('/') + (tab === 'custom' ? '' : Object.keys(S.owned).join());
+    const moved = reel?.tab !== tab; if (moved) { if (reel) places.set(reel.tab, slides[reel.at]?.id); if (stopped === 'here') stopped = false; } const at = Math.max(0, next.findIndex(s => s.id === places.get(tab)));
+    if (!reel) { slides = next; reel = Film.parade($('#film'), slides, { start: at, onSlide: title, layout: asp => html3.classList.contains('on-tab') && asp <= 1.25 ? { c: [0, .5], fill: .9, tall: .34 } : null }); reel.keep = true; } else if (reel.sig !== sig) { slides = next; reel.update(slides, moved ? at : undefined); title(reel.at); } else { slides.forEach((s, i) => { s.t = next[i].t; }); const p = $('#reel .reel-price'), s = slides[reel.at]; if (p && s.b) p.innerHTML = priceLine(s).s; }
+    reel.sig = sig; reel.tab = tab; if (!Film.live.has(reel)) Film.add(reel); reel.hush = !!stopped; nav();
   }
-  let stopped = false;
-  function title(i) {
-    const s = slides[i], card = $('#reel'), intro = $('.hero-in', hero); if (!s) return; intro.classList.toggle('off', i > 0); intro.inert = i > 0; card.inert = i === 0; hero.dataset.c = s.b ? hue(s.b) : '';
-    card.classList.remove('on'); if (s.b) { card.dataset.c = hue(s.b); card.innerHTML = html`<h2><a href="#/build/${slug(s.b)}">${s.b.codename}</a></h2><p class="soft">${titleOf(s.b)}</p><p class="reel-price"><b class="num">${money(s.t.togo, 0)}</b> to go, ${s.t.have} of ${s.t.count} parts acquired</p><a class="btn gold" href="#/build/${slug(s.b)}">Open this build</a>`.s; void card.offsetWidth; card.classList.add('on'); }
-    nav();
+  let stopped = false;   // true: paused. 'here': stopped by choosing a slide, so the next tab plays again
+  /** What a slide says about money: what a build still needs, or a model's best price today. */
+  const priceLine = ({ b, t }) => {
+    if (t) return html`<b class="num">${money(t.togo, 0)}</b> to go, ${t.have} of ${t.count} parts acquired`; const l = bestOfModel(b, 99), o = l[0], n = l.filter(canOrder).length; if (!o) return html`No store I can read lists a price right now.`;
+    return canOrder(o) ? html`${starts(o)}<b class="num">${money(o.price)}</b> at ${o.vendor}${n > 1 ? `, the best of ${n} stores` : ''}${o.stock === 'in' ? '' : html` ${stock(o.stock)}`}` : html`Last listed at <b class="num">${money(o.price)}</b> by ${o.vendor} ${stock(o.stock)}`;
+  };
+  function title(i, byHand) {
+    const s = slides[i], card = $('#reel'), intro = $('.hero-in', hero); if (!s) return; const b = s.b; intro.classList.toggle('off', !!b); intro.inert = !!b; card.inert = !b; hero.dataset.c = b ? hue(b) : ''; if (byHand) { stopped ||= 'here'; reel.hush = true; }
+    card.classList.remove('on'); if (b) { card.dataset.c = hue(b); card.innerHTML = html`<h2 class="${b.codename.length > 15 ? 'long' : ''}"><a href="#/build/${slug(b)}">${b.codename}</a></h2><p class="soft">${titleOf(b)}</p><p class="reel-price">${priceLine(s)}</p><a class="btn gold" href="#/build/${slug(b)}">${s.t ? 'Open this build' : 'See every price'}</a>`.s; void card.offsetWidth; card.classList.add('on'); }
+    hang(s.sku); nav();
   }
+  /** What has no drawing flies through as its product photo, in step with the camera: cinema.css moves it. White paper turns clear, so only the item is left. */
+  function hang(sku) {
+    const box = $('#reelshot'); for (const el of [...box.children]) { if (calm.matches || !el.classList.contains('in')) el.remove(); else { el.className = 'out'; el.onanimationend = () => el.remove(); } }
+    if (!sku) return; box.insertAdjacentHTML('beforeend', `<div>${pic(sku, { size: 800 }).s.replace('loading="lazy"', '')}</div>`); const el = box.lastElementChild, img = $('img', el), show = () => el.isConnected && el.classList.add('in'); if (!F.parts[sku].dark) img.style.filter = `url(#cutout) drop-shadow(0 0 1px ${HEX[catOf(slides[reel?.at ?? 0].b)]}) drop-shadow(0 0 22px color-mix(in srgb,${HEX[catOf(slides[reel?.at ?? 0].b)]} 55%,transparent))`; img.decode().then(show, show);
+  }
+  const ICONS = { play: 'M4 2.5v11l9-5.5z', pause: 'M4 2.5h3v11H4zM9 2.5h3v11H9z', back: 'M10.5 2.5 5 8l5.5 5.5', on: 'M5.5 2.5 11 8l-5.5 5.5' }, step = (by, say) => html`<button data-act="step" data-by="${by}" class="icon-btn" aria-label="${say}" title="${say}"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon"><path d="${by < 0 ? ICONS.back : ICONS.on}"/></svg></button>`;
   function nav() {
-    const at = reel?.at ?? 0, box = $('#reelnav'); if (!box) return; const held = document.activeElement?.closest?.('#reelnav') && document.activeElement.dataset.i;
-    const row = $('.names', box)?.scrollLeft ?? 0; box.innerHTML = html`<div class="names">${slides.map((s, i) => html`<button data-act="reel" data-i="${i}" ${s.b ? new Safe(`data-c="${hue(s.b)}"`) : ''} aria-pressed="${i === at}">${s.b ? s.b.codename : 'All five'}</button>`)}</div><button data-act="hush" data-i="x" class="icon-btn" aria-label="${stopped ? 'Play' : 'Pause'} the tour" title="${stopped ? 'Play' : 'Pause'} the tour"><svg viewBox="0 0 16 16" fill="currentColor" class="icon"><path d="${stopped ? 'M4 2.5v11l9-5.5z' : 'M4 2.5h3v11H4zM9 2.5h3v11H9z'}"/></svg></button>`.s; if (held != null) $(`[data-i="${held}"]`, box)?.focus({ preventScroll: true });
-    const list = $('.names', box), now = $('[aria-pressed=true]', list); list.scrollLeft = row; if (now.offsetLeft < row || now.offsetLeft + now.offsetWidth > row + list.clientWidth) list.scrollTo({ left: now.offsetLeft - 24, behavior: calm.matches ? 'auto' : 'smooth' });
+    const at = reel?.at ?? 0, box = $('#reelnav'); if (!box) return; const set = slides.map(s => s.id).join(), many = slides.length > 8;
+    if (box.set !== set) { box.set = set; box.innerHTML = html`<div class="names">${slides.map((s, i) => html`<button data-act="reel" data-i="${i}" ${s.b ? new Safe(`data-c="${hue(s.b)}"`) : ''}>${s.b ? s.b.codename : 'All five'}</button>`)}</div>${many ? step(-1, 'Previous') : ''}<button data-act="hush" data-i="x" class="icon-btn"><svg viewBox="0 0 16 16" fill="currentColor" class="icon"><path/></svg></button>${many ? step(1, 'Next') : ''}`.s; }
+    $$('[data-act=reel]', box).forEach((el, i) => { el.setAttribute('aria-pressed', i === at); el.tabIndex = many && i !== at ? -1 : 0; });   // a long row is one stop for the Tab key, and the arrow keys move along it
+    const say = `${stopped ? 'Play' : 'Pause'} the tour`, hush = $('[data-act=hush]', box); hush.title = say; hush.setAttribute('aria-label', say); $('path', hush).setAttribute('d', stopped ? ICONS.play : ICONS.pause);
+    const list = $('.names', box), now = $('[aria-pressed=true]', list), row = list.scrollLeft; if (now.offsetLeft < row || now.offsetLeft + now.offsetWidth > row + list.clientWidth) list.scrollTo({ left: now.offsetLeft - (many ? 0 : 24), behavior: calm.matches ? 'auto' : 'smooth' });
   }
-  act.reel = el => { stopped = true; reel.hush = true; reel.go(+el.dataset.i, true); nav(); }; act.hush = () => { stopped = !stopped; reel.hush = stopped; reel.auto = true; reel.wait = stopped ? 0 : 5; Film.wake(); nav(); };
+  act.step = el => reel.go(reel.at + +el.dataset.by, true); act.reel = el => { stopped ||= 'here'; reel.hush = true; reel.go(+el.dataset.i, true); nav(); }; act.hush = () => { stopped = !stopped; reel.hush = stopped; reel.auto = true; reel.wait = stopped ? 0 : 5; Film.wake(); nav(); };
   /** The coin's face as a height map: white is raised. The same coin as on the original page. */
   function mint() {
     const face = document.createElement('canvas'); face.width = face.height = 1024; const x = face.getContext('2d');
@@ -111,7 +147,8 @@
       for (const s of [-1, 1]) { x.save(); x.scale(s, 1); x.rotate(-.78); x.lineWidth = 26; x.beginPath(); x.moveTo(0, -120); x.lineTo(0, 262); x.stroke(); for (const [a, b] of [[0, -204], [-50, -152], [50, -152]]) { x.lineWidth = 20; x.beginPath(); x.arc(a, b, 38, 0, 7); x.stroke(); } x.fillRect(0, 176, 84, 24); x.fillRect(0, 226, 64, 24); x.fillRect(66, 176, 18, 50); x.lineWidth = 9; for (const y of [-92, -66]) { x.beginPath(); x.moveTo(-24, y); x.lineTo(24, y); x.stroke(); } x.restore(); }
       x.restore(); const soft = document.createElement('canvas'); soft.width = soft.height = 1024; const y = soft.getContext('2d'); y.filter = 'blur(3px)'; y.drawImage(face, 0, 0); Show.setCoin(soft);
     };
-    strike(); document.fonts?.load('600 62px Marcellus').then(() => { strike(); if (reel) { reel.asleep = false; Film.wake(); } }).catch(() => {});
+    let done = false; const once = () => { if (done) return; done = true; strike(); if (reel) { reel.asleep = false; Film.wake(); } };          // struck once, in its own typeface, or in the next best one if that is slow
+    (document.fonts?.load('600 62px Marcellus') ?? Promise.resolve()).then(once, once); setTimeout(once, 600);
   }
 
   /* ---------- galleries, and light that follows the pointer ---------- */
@@ -122,7 +159,7 @@
   document.addEventListener('pointerover', e => { if (!on || !Film.shown()) return; const row = e.target.closest?.('.slot,.add.on'), sku = row && $('[data-sku]', row)?.dataset.sku; if (row || Film.shown().hot?.sku) Film.hot(sku ? { sku } : null); });
 
   addEventListener('showlost', () => {
-    if (!on) return; on = false; html3.classList.remove('solid3d'); $('#film')?.remove(); $('#reel')?.remove(); $('#reelnav')?.remove(); const intro = $('.hero-in', hero); intro.classList.remove('off'); intro.inert = false; reel = null; act.flat = () => location.reload(); render();
+    if (!on) return; on = false; html3.classList.remove('solid3d', 'on-tab'); for (const el of $$('#film,#reel,#reelnav,#reelshot')) el.remove(); const intro = $('.hero-in', hero); intro.classList.remove('off'); intro.inert = false; reel = null; act.flat = () => location.reload(); render();
   });
 
   /* ---------- cuts between pages ---------- */

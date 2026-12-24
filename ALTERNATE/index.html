@@ -1610,6 +1610,7 @@ function proofPage(b, a) {
 <script src="../price-wire/kitparts.js"></script>
 <script src="../price-wire/swords.js"></script>
 <script src="../price-wire/show.js"></script>
+<script src="../price-wire/power.js"></script>
 <script src="../price-wire/film.js"></script>
 <script src="../price-wire/foley.js"></script>
 <script src="../price-wire/cinema.js"></script>
@@ -1666,7 +1667,7 @@ void main(){
     vec3 near=vec3(0.);float k1=floor(p.z/D);for(int i=0;i<4;i++){float kk=k1-1.+float(i),dz=p.z-kk*D,dx=abs(p.x)-1.9;near+=hue(kk)*exp(-dz*dz*1.1)/(dx*dx*1.4+.55);}
     col+=e*f+near*.05*(.6+.4*hash(floor(p.xz*90.)))*exp(-t*.12);}
   vec4 k=coin(ro,rd,cp);if(k.w>0.)col=k.rgb;
-  float rain=0.;for(int i=0;i<3;i++){float s=float(i);vec2 q=uv*vec2(26.+s*17.,1.1+s*.35);q.x+=uv.y*1.6;float c=floor(q.x),h=hash(vec2(c,s));float y=fract(q.y+T*(1.5+h*.9)+h*13.);rain+=smoothstep(.93,1.,y)*(1.-smoothstep(.0,.42,abs(fract(q.x)-.5)))*step(.62,h)*(.34-s*.08);}
+  float rain=0.;for(int i=0;i<3;i++){float s=float(i);vec2 q=uv*vec2(26.+s*17.,1.1+s*.35);q.x+=uv.y*1.6;float c=floor(q.x),h=hash(vec2(c,s));float y=fract(q.y+T*(1.5+h*.9)+h*13.);rain+=smoothstep(.93,1.,y)*(1.-smoothstep(.0,.42,abs(fract(q.x)-.5)))*step(.506,h)*(.34-s*.08);}
   col+=rain*(col*.7+vec3(.045,.055,.075));
   col=1.-exp(-col*1.25);col=pow(col,vec3(.92));col+=(hash(gl_FragCoord.xy+fract(T))-.5)*.018;
   gl_FragColor=vec4(col+vec3(.012,.013,.02),1.);}`;
