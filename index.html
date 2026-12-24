@@ -1260,7 +1260,7 @@ function partEffects(b, a, d) {
   if (b.calibers.length > 1) add('Caliber', 'Heavier, sleeker bullets hold their speed longer.', steady('caliber'));
   add('Barrel length', 'Longer is faster, and every bit of speed carries downrange.', steady('length'));
   add('Ammunition', 'Same caliber, different bullet and speed.', steady('load'));
-  if (scopes?.sku && a.dial) add('Scope', 'How far it can dial before it runs out of adjustment.', scopes.options.map(k => ({ name: F.parts[k].name.split(' ').slice(0, 1) + ' ' + F.parts[k].name.match(/Strike Eagle|Mark 5HD|ATACR|Razor/)?.[0], v: aim(b, { ...S.picks[b.id], Scope: k }).dial, on: k === scopes.sku })));
+  if (scopes?.sku && a.dial) add('Scope', 'How far it can dial before it runs out of adjustment.', scopes.options.map(k => ({ name: (n => /Strike Eagle|Mark 5HD|ATACR|Razor/.test(n) ? `${n.split(' ')[0]} ${n.match(/Strike Eagle|Mark 5HD|ATACR|Razor/)[0]}` : n.split(/ \d[\d.]*-\d+x/)[0])(F.parts[k].name), v: aim(b, { ...S.picks[b.id], Scope: k }).dial, on: k === scopes.sku })));
   const top = Math.max(...rows.flatMap(r => r.l.map(s => s.v)), 1), yd = d.at / 3, r = rowAt(a.rows, yd), has = role => b.slots.some(s => s.role === role), at = feet(yd);
   const tilt = Math.abs(r.path - 0) * Math.sin(3 * Math.PI / 180), soft = [
     ...(has('Trigger') ? [['Trigger', 'A clean, light break helps you shoot smaller groups.']] : []),
@@ -1549,8 +1549,8 @@ function armPage(b, tab) {
   const range = tab === 'range' && !knife, word = WORD[cat], named = b.item ?? word;
   const group = (g, title, text) => {
     const list = picks.filter(p => p.slot.group === g && !p.off && p !== mag), waiting = picks.filter(p => p.off === 'alone' && p.slot.group === g && p.slot.needs?.some(n => picks.find(q => q.role === n)?.options.length !== 0)), covered = picks.filter(p => p.off === 'covered' && p.slot.group === g);
-    return !list.length && !waiting.length ? '' : html`<section class="grp"><h3>${title}</h3><p>${text}</p><div class="adds">${list.map(p => slotTile(b, p, trouble.get(p.role)))}</div>
-      ${waiting.length ? html`<p class="pending">These show up once you add what they go with: ${waiting.map(p => `${p.role.toLowerCase()} (${p.slot.needs.map(n => b.slots.some(s => s.role === n) ? n.toLowerCase() : `a version with a ${n.toLowerCase()}`).join(' or ')})`).join(', ')}.</p>` : ''}${covered.length ? html`<p class="pending">This version already has: ${covered.map(p => p.role.toLowerCase()).join(', ')}.</p>` : ''}</section>`;
+    return !list.length && !waiting.length && !picks.some(p => p.off === 'room' && p.slot.group === g) ? '' : html`<section class="grp"><h3>${title}</h3><p>${text}</p><div class="adds">${list.map(p => slotTile(b, p, trouble.get(p.role)))}</div>
+      ${picks.filter(p => p.off === 'room' && p.slot.group === g).map(p => html`<p class="pending no-room"><b>${({ Magnifier: 'No magnifier', Scope: 'No scope' })[p.role] ?? p.role}.</b> ${p.why}</p>`)}${waiting.length ? html`<p class="pending">These show up once you add what they go with: ${waiting.map(p => `${p.role.toLowerCase()} (${p.slot.needs.map(n => b.slots.some(s => s.role === n) ? n.toLowerCase() : `a version with a ${n.toLowerCase()}`).join(' or ')})`).join(', ')}.</p>` : ''}${covered.length ? html`<p class="pending">Already included with what you picked: ${covered.map(p => p.role.toLowerCase()).join(', ')}.</p>` : ''}</section>`;
   };
   const peers = b.compare.map(buildOf).filter(Boolean).map(x => { const ax = aim(x); return { b: x, a: ax, g: drawable(x) ? assembleArm(x, ax.picks) : null, best: bestOfModel(x, 1)[0] }; });
   const size = peers.filter(x => x.g), space = size.length ? [0, 1].map(i => Math.max(...size.map(x => x.g.frame[i + 2] - x.g.frame[i])) + 24) : null;
@@ -1612,6 +1612,8 @@ function proofPage(b, a) {
 <script src="price-wire/show.js"></script>
 <script src="price-wire/power.js"></script>
 <script src="price-wire/film.js"></script>
+<script src="price-wire/reticles.js"></script>
+<script src="price-wire/reticle.js"></script>
 <script src="price-wire/shot.js"></script>
 <script src="price-wire/foley.js"></script>
 <script src="price-wire/game.js"></script>

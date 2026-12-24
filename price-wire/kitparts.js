@@ -433,6 +433,8 @@
     } else { k.lathe([x, rail - 60, 0], UP, [[0, 9, 'steel', a => (((a / TAU * 12) % 1 + 1) % 1 < .5 ? 1 : .86)], [7, 9, 'steel', a => (((a / TAU * 12) % 1 + 1) % 1 < .5 ? 1 : .86)], [8, 4.4, 'steel'], [16, 3.6, 'steel'], [18, 2.7, 'steel'], [86, 2.7, 'steel']], { around: 24 }); }   // the front post
   });
 
+  /** Half the opening of a ring for this tube, in hundredths of an inch. */
+  const bore = name => /30 ?mm/i.test(name) ? 59.6 : /35 ?mm/i.test(name) ? 69.4 : 67.4;
   /** One scope ring: a cap and a saddle around a real round opening, held by screws on both sides. foot: the outline below the saddle, from right to left. */
   function ring(k, x0, x1, y, tube, foot, { f = 'alloy', out = tube + 17, split = 3, screws = 2, top = out } = {}) {
     const wing = out + 13, q = Math.asin(split / tube) * 180 / Math.PI, e = 21, a = Math.asin(e / out) * 180 / Math.PI, w = x1 - x0;
@@ -441,8 +443,8 @@
     for (let i = 0; i < screws; i++) both(s => k.screw([x0 + w * (i + .5) / screws, y - 15.5, s * (wing - 7.6)], UP, min(7.6, w / screws * .3), 6, { f: 'steel' }));
   }
   part('Scope mount', (d, k) => {
-    const body = pick(d, 'path', 'b')[0].p, R = pick(d, 'rect', 'b').map(r => r.b), y = R[0][1] + 84, low = max(...body.map(p => p[1])), rail = low - 22, tube = /35 ?mm/i.test(d.name) ? 69.4 : 67.4, x0 = min(...body.map(p => p[0])), nuts = pick(d, 'rect', 'h').filter(r => r.r === 6).map(r => r.b), roof = min(rail - 12, y + tube + 14), f = 'alloy';
-    const foot = [[62, y + 40], [40, y + 62], [32, y + 74], [-32, y + 74], [-40, y + 62], [-62, y + 40]]; for (const r of R) ring(k, r[0], r[2], y, tube, foot, { out: 83, f });
+    const body = pick(d, 'path', 'b')[0].p, R = pick(d, 'rect', 'b').map(r => r.b), y = R[0][1] + 84, low = max(...body.map(p => p[1])), rail = low - 22, tube = bore(d.name), x0 = min(...body.map(p => p[0])), nuts = pick(d, 'rect', 'h').filter(r => r.r === 6).map(r => r.b), roof = min(rail - 12, y + tube + 14), f = 'alloy';
+    const foot = [[62, y + 40], [40, y + 62], [32, y + 74], [-32, y + 74], [-40, y + 62], [-62, y + 40]]; for (const r of R) ring(k, r[0], r[2], y, tube, foot, { out: tube + 15.6, f });
     const end = max(...body.filter(p => p[1] > rail - 12).map(p => p[0])); k.prism(eased(body.filter((p, i) => i < 11), 7, 3), -31, 31, { c: 5, f }); clampOn(k, x0, end, rail, rail - 15, low, { half: 53, f, c: 3 }); void roof;
     k.prism(rect(x0 + 12, rail - 32, end - 12, rail - 12, 5), -44, 44, { c: 4, f });
     for (const b of nuts) { const c = (b[0] + b[2]) / 2; k.lathe([c, rail + 5, 50], Z, [[0, 21, 'steel'], [4, 21, 'steel'], [5, 19.5, 'steel']], { around: 28 }); k.lathe([c, rail + 5, 54], Z, [[0, 17, 'steel'], [11, 17, 'steel'], [13, 14.5, 'steel']], { around: 6 }); k.lathe([c, rail + 5, 66], Z, [[0, 8, 'steel'], [5, 8, 'steel'], [6, 6.6, 'steel']], { around: 18 }); k.box(c - 18, rail - 4, -58, c + 18, rail + 13, -50, { c: 2.4, f: 'steel' }); }
@@ -451,7 +453,7 @@
 
   part('Scope rings', (d, k) => {
     for (const u of pick(d, 'use')) {
-      const w = 38 * u.sx, h = 220 * u.sy - 110, y = u.y, rail = y + h, low = y + 134 * u.sy, tube = /35 ?mm/i.test(d.name) ? 69.4 : 67.4, f = 'alloy', out = 82 * (u.sy > 1 ? 1 : 1), top = 84 * u.sy, x0 = u.x - w, x1 = u.x + w; void out;
+      const w = 38 * u.sx, h = 220 * u.sy - 110, y = u.y, rail = y + h, low = y + 134 * u.sy, tube = bore(d.name), f = 'alloy', out = 82 * (u.sy > 1 ? 1 : 1), top = 84 * u.sy, x0 = u.x - w, x1 = u.x + w; void out;
       const J = jaw(rail, 0, low, 54), foot = [[84, y + 22], [68, y + 52], [54, y + 72], ...J.slice(2, 12), [-54, y + 72], [-68, y + 52], [-84, y + 22]].filter((p, i, l) => !i || i > 12 || p[1] >= l[1][1] || p[1] > rail - 2);
       ring(k, x0, x1, y, tube, [[83, y + 24], [66, y + 54], [54, min(y + 76, rail - 8)], ...J.slice(2), [-54, min(y + 76, rail - 8)], [-66, y + 54], [-83, y + 24]].filter(p => p[1] !== 0), { out: 83, top, f }); void foot;
       for (const s of [-1, 1]) { const c = u.x + s * w * .52, q = mix(rail, low, .1); k.lathe([c, q, 51], Z, [[0, 15.5 * u.sx ** .5, f], [3.4, 15.5 * u.sx ** .5, f], [4.4, 14, f]], { around: 28 }); k.screw([c, q, 54], Z, 11.4, 5, { f: 'steel', socket: .56 }); k.lathe([c, q, -53], [0, 0, -1], [[0, 9, 'steel'], [4, 9, 'steel'], [5, 7.4, 'steel']], { around: 6 }); }
@@ -472,7 +474,7 @@
     k.lathe([0, y, 0], X, rows, { around: 84, crease: 24 });
     const a = (at(3) + at(4)) / 2; k.within(p => { const c = cos(-.9), s = sin(-.9), u = p[1] - y, w = p[2]; return [p[0], y + u * c - w * s, u * s + w * c]; }, () => k.prism([[-10, y - 124], [10, y - 124], [14, y - 86], [-14, y - 86]], a - 13, a + 13, { to: FRONT, c: 4, f }));     // the throw lever
     const sx = side.x, sy = side.y, H = P[8][1]; k.prism(rect(at(8) - 2, -H + 6, at(9) + 2, H - 6, 18, 5), y - H + 6, y + H - 8, { to: TOP, c: 9, round: 4, f });
-    const tr = dial.rows[0][1], top = y - 78 - 62, tx = (pick(d, 'path', 'b')[0].p[0][0] + pick(d, 'path', 'b')[0].p[1][0]) / 2; k.lathe([tx, y - 62, 0], UP, [[0, 44, f], [10, 44, f], [10, 50, f], [15, 50, f], [15, 47, 'dark'], [18, 47, f], [19, tr - 1.5, f, grip(44)], [21, tr, f, grip(44)], [y - 62 - top - 12, tr, f, grip(44)], [y - 62 - top - 9, tr - 3, f], [y - 62 - top - 1.5, tr - 5, f], [y - 62 - top, tr - 8, f], [y - 62 - top, 12, 'dark'], [y - 62 - top - 1.5, 11, 'dark']], { around: 66, crease: 24 });
+    const tr = dial.rows[0][1], top = y - P[7][1] - 11 - 62, tx = (pick(d, 'path', 'b')[0].p[0][0] + pick(d, 'path', 'b')[0].p[1][0]) / 2; k.lathe([tx, y - 62, 0], UP, [[0, 44, f], [10, 44, f], [10, 50, f], [15, 50, f], [15, 47, 'dark'], [18, 47, f], [19, tr - 1.5, f, grip(44)], [21, tr, f, grip(44)], [y - 62 - top - 12, tr, f, grip(44)], [y - 62 - top - 9, tr - 3, f], [y - 62 - top - 1.5, tr - 5, f], [y - 62 - top, tr - 8, f], [y - 62 - top, 12, 'dark'], [y - 62 - top - 1.5, 11, 'dark']], { around: 66, crease: 24 });
     k.lathe([sx, sy, H - 12], Z, [[0, 44, f], [12, 44, f], [12, side.r - 6, f], [18, side.r - 6, 'dark'], [20, side.r - 6, f], [21, side.r - 4, f, grip(44)], [48, side.r - 4, f, grip(44)], [51, side.r - 8, f], [55, side.r - 12, f], [55, 13, 'dark'], [53.6, 12, 'dark']], { around: 66, crease: 24 });
     k.lathe([sx, sy, -H + 12], [0, 0, -1], [[0, 44, f], [12, 44, f], [12, side.r - 8, f, grip(40)], [40, side.r - 8, f, grip(40)], [43, side.r - 13, f]], { around: 60, crease: 24 });
   });
@@ -510,6 +512,7 @@
   }
   const DOT_HALF = { RMR: 56, SRO: 62, HS507K: 48, HE507K: 48, 'EPS-CARRY': 48, HE509T: 58, EPS: 58, AIMP: 61, 'DFST': 54, DFXL: 63, HE507COMP: 62 };
   part('Red dot', (d, k) => {
+    if (!pick(d, 'path', 'b').length) { const [x0, y0, x1, y1] = d.box, rail = y1 - 22; k.box(x0 + 4, y0, -52, x1 - 4, rail - 8, 52, { c: 3, f: 'alloy', along: 'x' }); clampOn(k, x0, x1, rail, rail - 14, y1, { half: 52, f: 'alloy', c: 3 }); k.screw([(x0 + x1) / 2, rail - 2, 52], Z, 10, 5, { f: 'steel' }); return; }   // the riser under one
     const [x0, y0, x1, y1] = d.box, half = DOT_HALF[Object.keys(DOT_HALF).find(q => d.sku.startsWith(q))] ?? 59; if (pick(d, 'path', 'b')[0].p.length === 6) closedDot(k, x0, x1, y1, y1 - y0, half, { acro: /ACRO/.test(d.sku) }); else openDot(k, x0, x1, y1, y1 - y0, half, /^RMR/.test(d.sku) ? 'rmr' : /^SRO/.test(d.sku) ? 'sro' : 'square');
   });
 
