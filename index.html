@@ -332,6 +332,7 @@ table.sorts{--cell:98px}.fold td>a{margin-top:-8px}.sorts thead{display:block;bo
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition:none!important;scroll-behavior:auto!important}.ticker{overflow-x:auto}.ticker ul{animation:none}.ticker ul+ul{display:none}}
 @media print{body{background:#fff;color:#000}.top,.nav,#cats,footer,.filters,.btn,#subtitle,.coin,.banner{display:none!important}*{color:#000!important;text-shadow:none!important;box-shadow:none!important}.buy{grid-template-columns:1fr auto}}
 </style>
+<link rel="stylesheet" href="price-wire/cinema.css">
 </head>
 <body>
 <a class="skip" href="#view">Skip to content</a>
@@ -1604,10 +1605,21 @@ function proofPage(b, a) {
     <div>${told(p).some(f => f.kind !== 'ask') ? findings(told(p).filter(f => f.kind !== 'ask')) : html`<p class="muted">No maker fit note or test found for this part.</p>`}${rest.length ? html`<details data-k="rest-${slug(b)}-${p.role}"><summary>How the other choices tested (${rest.length})</summary>${rest.map(k => html`<h5>${F.parts[k].name}</h5>${findings(about(b, k).filter(f => ['test', 'use'].includes(f.kind)))}`)}</details>` : ''}</div></article>`; })}</div></section>`;
 }
 </script>
+<script src="price-wire/forms.js"></script>
+<script src="price-wire/kit.js"></script>
+<script src="price-wire/kitparts.js"></script>
+<script src="price-wire/swords.js"></script>
+<script src="price-wire/show.js"></script>
+<script src="price-wire/power.js"></script>
+<script src="price-wire/film.js"></script>
+<script src="price-wire/shot.js"></script>
+<script src="price-wire/foley.js"></script>
+<script src="price-wire/game.js"></script>
+<script src="price-wire/cinema.js"></script>
 <script>
 'use strict';
 /* The hero: a neon corridor over a wet floor with a coin turning in it. All math, no images. */
-(() => {
+if (!window.FILM_ON) (() => {
   const cv = document.getElementById('gl'), gl = cv.getContext('webgl', { antialias: false, alpha: false, powerPreference: 'low-power' });
   if (!gl) { cv.remove(); return; }
   const FS = `precision highp float;
@@ -1657,7 +1669,7 @@ void main(){
     vec3 near=vec3(0.);float k1=floor(p.z/D);for(int i=0;i<4;i++){float kk=k1-1.+float(i),dz=p.z-kk*D,dx=abs(p.x)-1.9;near+=hue(kk)*exp(-dz*dz*1.1)/(dx*dx*1.4+.55);}
     col+=e*f+near*.05*(.6+.4*hash(floor(p.xz*90.)))*exp(-t*.12);}
   vec4 k=coin(ro,rd,cp);if(k.w>0.)col=k.rgb;
-  float rain=0.;for(int i=0;i<3;i++){float s=float(i);vec2 q=uv*vec2(26.+s*17.,1.1+s*.35);q.x+=uv.y*1.6;float c=floor(q.x),h=hash(vec2(c,s));float y=fract(q.y+T*(1.5+h*.9)+h*13.);rain+=smoothstep(.93,1.,y)*(1.-smoothstep(.0,.42,abs(fract(q.x)-.5)))*step(.62,h)*(.34-s*.08);}
+  float rain=0.;for(int i=0;i<3;i++){float s=float(i);vec2 q=uv*vec2(26.+s*17.,1.1+s*.35);q.x+=uv.y*1.6;float c=floor(q.x),h=hash(vec2(c,s));float y=fract(q.y+T*(1.5+h*.9)+h*13.);rain+=smoothstep(.93,1.,y)*(1.-smoothstep(.0,.42,abs(fract(q.x)-.5)))*step(.506,h)*(.34-s*.08);}
   col+=rain*(col*.7+vec3(.045,.055,.075));
   col=1.-exp(-col*1.25);col=pow(col,vec3(.92));col+=(hash(gl_FragCoord.xy+fract(T))-.5)*.018;
   gl_FragColor=vec4(col+vec3(.012,.013,.02),1.);}`;
