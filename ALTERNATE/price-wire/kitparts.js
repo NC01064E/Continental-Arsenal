@@ -526,6 +526,22 @@
   });
   part('Offset red dot', (d, k) => { const u = pick(d, 'use')[0], [x0, , x1] = d.box, rail = u.y - 6, c = canted(rail), r = sqrt(.5); k.within(([x, y, z]) => { const v = y + 60; return [x, c.y + (v + z) * r, c.z + (z - v) * r]; }, () => closedDot(k, x0, x1, -3, 118, 58, { acro: true })); });
 
+  /**
+   * The same sight for the game, where you look at its back from four inches: a hood with a body under it that steps in, the ledge behind the window, a plate with two screws, the buttons on the left, the two adjusters on the right,
+   * and the rail clamp with its nut on the right and its lever on the left. 3.8 by 2.3 by 2.9 inches, a window of 1.20 by .85, as the maker gives them. The pages keep the plainer one.
+   */
+  let close = false; function eotechNear(k, x, y) {
+    const f = 'alloy', at = p => p.map(([a, b]) => [x + a, y + b]), half = 68, rear = q => q < -196 ? 55 : q < -140 ? mix(55, 58, (q + 196) / 56) : mix(58, 38, clamp((q + 140) / 22)), nose = q => mix(221, 238, clamp((q + 240) / 100)), grip = a => (((a / TAU * 30) % 1 + 1) % 1 < .55 ? 1 : .955);
+    const out = rect(-half, -239, half, -118, [20, 20, .1, .1], 6), win = rect(-half + 10, -229, half - 10, -140, [10, 10, 5, 5], 4); k.within(p => [x + mix(rear(p[1]), nose(p[1]), p[0]), y + p[1], p[2]], () => k.prism(out, 0, 1, { to: FRONT, rows: [[0, 3], [.022, 0], [.5, 0], [.978, 0], [1, 3]], f, holes: [win], hf: 'dark' })); const w = win.map(([z, q]) => [z, q + y]); pane(k, inset(wound(w, 1), -.6), x + 72, GLASS, 3); pane(k, inset(wound(w, 1), -.6), x + 208, 'part ruby', 3);
+    both(s => { k.prism(eased(at([[44, -126], [222, -126], [214, -84], [176, -76], [92, -76], [62, -88]]), [2, 6, 10, 10, 10, 8], 4), s * 58, s * half, { c: 2.4, f }); for (const a of [78, 200]) k.screw([x + a, y - 104, s * (half - .4)], [0, 0, s], 5.6, 1.6, { f: 'steel', socket: .5 }); });   // the hood comes down over the body on both sides
+    k.prism(eased(at([[12, 0], [0, -14], [0, -52], [16, -57], [23, -104], [40, -128], [238, -128], [262, -92], [270, -30], [270, 0]]), [3, 7, 7, 3, 9, 12, 6, 10, 8, 3], 4), -54, 54, { c: 9, round: 3, f: 'steel' }); k.prism(eased(at([[22, -112], [36, -141], [60, -141], [60, -112]]), [4, 5, 1, 1], 3), -48, 48, { c: 5, f: 'steel' }); for (let i = 0; i < 3; i++) k.box(x + 25 + i * 4.4, y - 121.4 - i * 7.6, -36, x + 30 + i * 4.4, y - 118.4 - i * 7.6, 36, { c: .8, f: 'dark' });   // the ledge
+    k.within(p => [p[0] + x + 13.5 - (p[1] + 64) * .15, p[1] + y, p[2]], () => { k.prism(rect(-34, -103, 34, -63, 8), 0, 6, { to: FRONT, c: 2.2, f: 'steel', holes: [rect(-30, -99, 30, -67, 5)] }); k.prism(rect(-30, -99, 30, -67, 5), 2.4, 6, { to: FRONT, c: .3, f: 'dark' }); }); both(s => k.screw([x + 17.6, y - 82, s * 43], [-1, 0, 0], 6.4, 2, { f: 'bright', socket: .5 })); both(s => k.prism(rect(x + 4, y - 50, x + 236, y - 20, 7), s * 52, s * 60, { c: 3, f: 'steel' }));
+    k.prism(rect(x + 128, y - 116, x + 238, y - 82, 9), -54, -71, { c: 3, f: 'rubber' }); for (const a of [156, 210]) k.prism(rect(x + a - 19, y - 111, x + a + 19, y - 87, 8), -68, -77, { c: 3.4, f: 'rubber' });
+    for (const [a, b, r] of [[98, -62, 22], [212, -54, 22]]) { k.lathe([x + a, y + b, 50], Z, [[0, r + 7, f], [16, r + 7, f], [17.4, r + 5.6, f], [17.4, r + 1, 'dark'], [14, r, 'dark'], [14, r - 6, 'steel'], [18, r - 7, 'steel'], [19, r - 9, 'steel']], { around: 36 }); k.box(x + a - r + 9, y + b - 1.8, 68, x + a + r - 9, y + b + 1.8, 69.6, { c: .4, f: 'dark' }); }
+    k.prism(eased(at([[250, 4], [250, -106], [300, -106], [326, -104], [326, -2], [300, 8]]), 6, 3), -56, 56, { c: 6, round: 3, f }); k.lathe([x + 329, y - 53, -62], Z, [[0, 44, f], [6, 51, f], [112, 51, f], [112, 47, 'dark'], [115, 47, 'polymer']], { around: 48 }); k.lathe([x + 329, y - 53, 52], Z, [[0, 53, 'polymer', grip], [18, 53, 'polymer', grip], [21, 48, 'polymer'], [21, 10, 'polymer']], { around: 90, crease: 24 }); k.box(x + 325, y - 94, 72, x + 333, y - 12, 74, { c: .6, f: 'dark' });
+    k.prism(rect(-43, y - 34, 43, y + 4, 3), x + 20, x + 252, { to: FRONT, c: 1, f }); k.prism(jaw(y, y - 13, y + 22, 55), x + 12, x + 246, { to: FRONT, c: 2.6, f: 'steel' });
+    k.lathe([x + 88, y + 5, 53], Z, [[0, 12, 'steel'], [2, 12, 'steel'], [2.6, 9.4, 'steel'], [11, 9.4, 'steel'], [12, 8.2, 'steel']], { around: 6 }); k.lathe([x + 58, y + 5, -53], [0, 0, -1], [[0, 14, 'steel'], [10, 14, 'steel'], [11.6, 12.4, 'steel']], { around: 34 }); k.prism(eased(at([[36, -8], [66, -12], [150, -6], [176, 2], [176, 12], [150, 15], [66, 20], [36, 16]]), [9, 5, 5, 4, 4, 5, 5, 9], 4), -56, -64, { c: 2.6, f: 'steel' }); k.box(x + 150, y - 6, -72, x + 180, y + 15, -58, { c: 3, f: 'steel' });
+  }
   /* EOTech's sight and flip-to-side magnifiers, measured from their pictures: x from the rear, y from the top of the rail. */
   function eotech(k, x, y) {
     const f = 'alloy', at = p => p.map(([a, b]) => [x + a, y + b]), half = 68, rear = q => q < -196 ? 55 : q < -140 ? mix(55, 58, (q + 196) / 56) : mix(58, 38, clamp((q + 140) / 22)), nose = q => mix(221, 238, clamp((q + 240) / 100));
@@ -545,7 +561,7 @@
   }
   const FLIP = { 'EOTECH-G33-STS': { y: -197, eye: [2, 44, 65], body: [46, 284, 78], tube: [284, 388, 65], knob: [235, -304, 34], mount: [230, 388], base: [175, 376] }, 'EOTECH-HHS-VI': { y: -205, eye: [1, 38, 75], body: [40, 206, 83], tube: [206, 309, 76], knob: [133, -308, 34], mount: [148, 309], base: [90, 296] } };
   part('Holographic sight', (d, k) => {
-    for (const u of pick(d, 'use')) if (FLIP[u.key]) flipper(k, u.x, u.y, FLIP[u.key]); else eotech(k, u.x, u.y);
+    for (const u of pick(d, 'use')) if (FLIP[u.key]) flipper(k, u.x, u.y, FLIP[u.key]); else (close ? eotechNear : eotech)(k, u.x, u.y);
     const [riser, lever] = [pick(d, 'rect', 'b')[0]?.b, pick(d, 'rect', 'h')[0]?.b], sight = pick(d, 'use').find(u => !FLIP[u.key]); if (!riser) return; const rail = riser[3] - 22;
     clampOn(k, riser[0], riser[2], rail, min(rail - 12, sight.y + 4), riser[3], { half: 55, f: 'alloy', c: 3 }); k.box(riser[0] + 4, riser[1] + 2, -58, riser[2] - 4, rail - 6, 58, { c: 4, f: 'alloy', along: 'x' });
     if (lever) { const [a, b, c, e] = lever; k.prism(eased([[a - 46, b + 4], [c - 10, b], [c, b + 8], [c, e - 6], [c - 10, e], [a - 46, e - 4]], 5, 3), 54, 64, { c: 3, f: 'alloy' }); k.screw([c - 14, (b + e) / 2, 63], Z, 9.4, 4, { f: 'steel' }); for (let i = 0; i < 4; i++) k.box(a - 40 + i * 9, b + 7, 63, a - 36 + i * 9, e - 7, 65.6, { c: .8, f: 'alloy' }); }
@@ -777,6 +793,71 @@
   };
   /** The same, in place, for whoever wants one item's geometry and nothing else. */
   KIT.parts = Object.fromEntries(Object.keys(PARTS).map(role => [role, item => { const p = KIT.partFor({ ...item, role }), g = p?.make(); if (!g) return null; for (let i = 0; i < g.v.length; i += 8) { g.v[i] += p.at[0]; g.v[i + 1] += p.at[1]; } return g; }]));
+  /* ---------- sights a long gun needs and its picture doesn't show ---------- */
+  /** Folding ones for a bare rail, and for the others what the maker fits. aims.js says which gun gets what, as one item with the role 'Fitted sights' whose data-f lists [builder, ...where]. y: the line you look along. */
+  const bow = (r, a0, a1, y, n = 10) => span(n + 1, i => { const a = (a0 + (a1 - a0) * i / n) * Math.PI / 180; return [sin(a) * r, y - cos(a) * r]; });
+  /** The foot of anything that clamps to a rail: over it, and round its edges. */
+  const foot = (k, x0, x1, rail, f) => { k.prism([[-41, rail - 13], [41, rail - 13], [47, rail - 7], [47, rail + 9], [38, rail + 20], [33, rail + 14], [42, rail + 4], [38, rail - .8], [-38, rail - .8], [-42, rail + 4], [-33, rail + 14], [-38, rail + 20], [-47, rail + 9], [-47, rail - 7]], x0, x1, { to: FRONT, c: 1.6, f }); k.screw([(x0 + x1) / 2 + 14, rail + 3, 46], [0, 0, 1], 9, 4, { f: 'steel' }); k.lathe([(x0 + x1) / 2 + 14, rail + 3, -46], [0, 0, -1], [[-1, 8, 'steel'], [3, 8, 'steel'], [4, 6.6, 'steel']], { around: 6 }); };
+  const BLACK = 'polymer';   // open sights are blacked so that nothing on them shines back at you: the dullest black there is, whatever they are made of
+  const knurl = n => a => (((a / TAU * n) % 1 + 1) % 1 < .55 ? 1 : .94), SIGHTS = {
+    /** A folding rear sight, up: x its middle, the top of the rail, the line you look along, the ring's radius and its opening. */
+    rear(k, x, rail, y, R = 27, r = 13) {
+      const f = 'alloy', t = 7; foot(k, x - 52, x + 58, rail, f); k.box(x - 40, rail - 24, -36, x + 46, rail - 10, 36, { c: 3, f, along: 'x' }); k.lathe([x, rail - 22, -39], [0, 0, 1], [[0, 5, 'steel'], [2, 7.5, 'steel'], [76, 7.5, 'steel'], [78, 5, 'steel']], { around: 22 });
+      const neck = 15, a = Math.asin(neck / R) * 180 / Math.PI, low = rail - 20; k.prism([...bow(R, 180 - a, -180 + a, y, 40), [-neck - 5, y + R + 12], [-24, low - 12], [-24, low], [24, low], [24, low - 12], [neck + 5, y + R + 12]], x - t, x + t, { to: FRONT, c: 2.2, round: 2, f, holes: [circle(0, y, r, 40)], hf: 'steel' });
+      k.prism(circle(0, y, r + 4.5, 40), x - t - 2.2, x - t + 1, { to: FRONT, c: 1.4, f: 'steel', holes: [circle(0, y, r, 40)] });
+      both(s => k.prism([[x - 15, low], [x - 13, y + 26], [x - 9, y + 17], [x + 9, y + 17], [x + 16, y + 28], [x + 24, low]], s * 27, s * 34, { c: 2, f })); k.lathe([x + 3, y + R + 16, 33], [0, 0, 1], [[0, 11, 'steel', knurl(16)], [9, 11, 'steel', knurl(16)], [11, 8.5, 'steel']], { around: 48, crease: 24 });
+    },
+    /** A folding front sight, up: a post in a ring, or between two ears. */
+    front(k, x, rail, y, ring = 0) {
+      const f = 'alloy', t = 6.5, low = rail - 20; foot(k, x - 50, x + 50, rail, f); k.box(x - 38, rail - 24, -34, x + 38, rail - 10, 34, { c: 3, f, along: 'x' }); k.lathe([x, rail - 22, -37], [0, 0, 1], [[0, 5, 'steel'], [2, 7.5, 'steel'], [72, 7.5, 'steel'], [74, 5, 'steel']], { around: 22 });
+      if (ring) { const R = 32, r = 26.5, n = 17, a = Math.asin(n / R) * 180 / Math.PI; k.prism([...bow(R, 180 - a, -180 + a, y, 44), [-21, low - 8], [-21, low], [21, low], [21, low - 8]], x - t, x + t, { to: FRONT, c: 1.6, round: 2, f, holes: [circle(0, y, r, 48)] }); }
+      else { k.prism([[-24, low], [24, low], [21, y + 26], [-21, y + 26]], x - t, x + t, { to: FRONT, c: 1.6, f }); both(s => k.within(p => [p[0], p[1], p[2] + s * (((p[1] - y) / 30) ** 2 * 2.2 - 2)], () => k.box(x - t - 3, y - 17, s > 0 ? 23 : -29.5, x + t + 3, y + 40, s > 0 ? 29.5 : -23, { c: 2, f }))); }
+      k.lathe([x, y + 30, 0], [0, -1, 0], [[0, 7.4, 'steel', knurl(12)], [5, 7.4, 'steel', knurl(12)], [6, 4.4, 'steel'], [15, 3.9, 'steel'], [16, 3.4, 'steel'], [30, 3.4, 'steel']], { around: 26, crease: 24 });
+    },
+    /** A ghost ring on a shotgun's receiver: x from and to, the top it stands on, the line, the ring. */
+    ghost(k, x0, x1, base, y, R = 21, r = 13.5) {
+      const f = BLACK, x = x0 + (x1 - x0) * .42, a = Math.asin(9 / R) * 180 / Math.PI; k.prism([[x0, base + 6], [x0 + 6, base - 7], [x1 - 34, base - 9], [x1, base - 2], [x1, base + 6]], -31, 31, { c: 2.4, f }); both(s => k.prism([[x - 34, base - 5], [x - 20, y - 6], [x - 12, y - 15], [x + 10, y - 15], [x + 22, y - 2], [x + 44, base - 6]], s * 26, s * 32, { c: 2, f }));
+      k.prism([...bow(R, 180 - a, -180 + a, y, 40), [-9, base - 4], [9, base - 4]], x - 3.6, x + 3.6, { to: FRONT, c: 1.5, f, holes: [circle(0, y, r, 44)] }); k.lathe([x, y + 9, 31], [0, 0, 1], [[0, 9, f, knurl(14)], [7, 9, f, knurl(14)], [8.4, 7, f]], { around: 42, crease: 24 }); for (const q of [x0 + 14, x1 - 16]) k.screw([q, base - 8, 0], [0, -1, 0], 7, 1.6, { f: BLACK });
+    },
+    /** A blade on a barrel: x from and to, the barrel's top, the line, half its width. */
+    blade(k, x0, x1, base, y, t = 4, ramp = 9) { k.prism([[x0 - 26, base + 5], [x0 - 20, base - 5], [x1 + 14, base - 5], [x1 + 24, base + 5]], -ramp, ramp, { c: 1.8, f: BLACK }); k.prism([[x0, base], [x0, y], [x0 + 13, y], [x1, y + 16], [x1 + 10, base]], -t, t, { c: .7, f: BLACK }); },
+    /** A post between two ears, on a barrel: x from and to, the barrel's top, the line. dot: the finish of the dot on the post. */
+    guard(k, x0, x1, base, y, dot = '', t = 5.5) {
+      const f = BLACK, x = x0 + (x1 - x0) * .4; k.prism([[x0 - 12, base + 5], [x0, base - 11], [x1, base - 11], [x1 + 26, base + 5]], -30, 30, { c: 2.4, f }); both(s => k.within(p => [p[0], p[1], p[2] + s * clamp((base - 14 - p[1]) / 60) * 3], () => k.prism(eased([[x0, base - 8], [x0 + (x1 - x0) * .22, y - 6], [x0 + (x1 - x0) * .36, y - 16], [x1 - (x1 - x0) * .22, y - 16], [x1, y + 4], [x1 + 12, base - 8]], [2, 8, 6, 6, 8, 2], 3), s * 24, s * 29.5, { c: 1.6, f })));
+      k.prism([[x - 7, base - 8], [x - 5, y], [x + 7, y], [x + 20, base - 8]], -t, t, { c: .7, f }); if (dot) k.lathe([x - 4.6, y + 8, 0], [-1, 0, 0], [[0, 3.7, dot], [1.1, 3.6, dot], [1.3, 3, dot]], { around: 22 });
+    },
+    /** A broad post without ears, a small notch in its top. */
+    post(k, x0, x1, base, y, t = 7) { const f = BLACK, w = 1.9, side = (y0, y1) => { const u = q => x0 + (x1 - x0) * .36 * (base - q) / (base - y); return [[u(y1), y1], [u(y0), y0], [x0 + (x1 - x0) * .62, y0], [mix(x1, x0 + (x1 - x0) * .62, clamp((base - y1) / (base - y))), y1]]; }; k.prism([[x0 - 16, base + 5], [x0 - 8, base - 6], [x1 + 8, base - 6], [x1 + 18, base + 5]], -13, 13, { c: 1.8, f }); k.prism(side(y + 5, base - 4), -t, t, { c: .6, f }); both(s => k.prism(side(y, y + 5.1), s * w, s * t, { c: .5, f })); for (let q = y + 9; q < base - 14; q += 4.2) { const u = x0 + (x1 - x0) * .36 * (base - q) / (base - y); k.box(u - .7, q, -t + .8, u + 1.6, q + 1.5, t - .8, { c: .2, f: 'dark' }); } },
+    /** A plate with a square notch: x from and to, what it stands on, the line (the notch's top), half its width, half the notch, how deep, the dots' finish. */
+    notch(k, x0, x1, base, y, t = 20, w = 6, deep = 11, dots = '') {
+      const f = BLACK; k.prism([[x0 - 8, base + 5], [x0 - 4, base - 7], [x1 + 12, base - 7], [x1 + 30, base + 5]], -t, t, { c: 1.6, f }); k.prism([[x0, base - 5], [x0, y + deep], [x0 + 12, y + deep], [x1, base - 5]], -t, t, { c: .8, f }); both(s => k.prism([[x0, y + deep + .5], [x0, y], [x0 + 9, y], [x0 + 12, y + deep + .5]], s * w, s * t, { c: .8, f })); if (dots) both(s => k.lathe([x0 + .5, y + deep * .55, s * (w + (t - w) * .46)], [-1, 0, 0], [[0, 3.6, dots], [1, 3.5, dots], [1.2, 2.9, dots]], { around: 20 }));
+    },
+    /** Two ears that keep knocks off a sight between them: x from and to, what they stand on, how high, half the way between them. */
+    wings(k, x0, x1, base, top, t = 27) { const f = BLACK, L = x1 - x0; k.prism([[x0 - 6, base + 5], [x0 + 2, base - 6], [x1 - 2, base - 6], [x1 + 8, base + 5]], -t - 5, t + 5, { c: 1.6, f }); both(s => k.prism(eased([[x0 + 2, base - 4], [x0 + L * .22, top + 12], [x0 + L * .34, top], [x1 - L * .42, top], [x1 - L * .24, top + 14], [x1 - 2, base - 4]], [2, 9, 8, 8, 9, 2], 4), s * t, s * (t + 5), { c: 1.3, f })); },
+    /** A semi-buckhorn: two low horns either side of a small round notch, on a long spring leaf. */
+    buckhorn(k, x0, x1, base, y) {
+      const f = BLACK, half = [[27, y + 26], [28, y - 3], [24, y - 13], [18.5, y - 12.500], [15.5, y - 4], [10.5, y + .5], [6.8, y + .5], [6.6, y + 5], [4.4, y + 9]]; k.prism([[x0 + 4, base + 5], [x0 + 6, base - 6], [x0 + 70, base - 3], [x1 + 90, base - 1], [x1 + 90, base + 5]], -13, 13, { c: 1, f }); k.prism([...half, ...half.map(([z, q]) => [-z, q]).reverse()], x0, x0 + 6, { to: FRONT, c: .8, f }); k.prism([[x0 + 2, base - 4], [x0 + 2, y + 22], [x0 + 9, y + 26], [x0 + 34, base - 4]], -12, 12, { c: 1, f });
+    },
+    /** A bead on a ramp, with or without a hood over it. */
+    ramp(k, x0, x1, base, y, hood = 1, bead = 'part brass') {
+      const f = BLACK, r = 4.2; k.prism([[x0 - 60, base + 4], [x0 - 4, base - 16], [x1 + 4, base - 16], [x1 + 18, base + 4]], -10, 10, { c: 1.4, f }); k.prism([[x0 + 10, base - 14], [x0 + 22, y + 5], [x0 + 34, y + 5], [x0 + 50, base - 14]], -2.6, 2.6, { c: .5, f }); k.lathe([x0 + 20, y + r, 0], [1, 0, 0], [[0, r * .5, bead], [.7, r * .86, bead], [1.800, r, bead], [13, r, bead], [14, r * .7, f]], { around: 28 });
+      if (hood) { const o = (a, b) => circle(0, 0, 1, 44).map(([u, v]) => [u * a, y + 2 + v * b]); k.prism(o(24, 25), x0, x1, { to: FRONT, c: .8, f, holes: [o(21, 22)] }); }
+    },
+    /** A light-gathering rod in a holder: its near end is the dot you see. */
+    fiber(k, x0, x1, base, y, color = 'part red', t = 4.6) { const f = BLACK, r = 3.1; k.prism([[x0 - 14, base + 4], [x0 - 6, base - 6], [x1 + 6, base - 6], [x1 + 14, base + 4]], -11, 11, { c: 1.6, f }); for (const [a, b] of [[x0, x0 + 11], [x1 - 11, x1]]) k.prism([[a, base - 4], [a, y], [b, y], [b + 5, base - 4]], -t, t, { c: .7, f }); k.lathe([x0 - 1.4, y + r + 1.2, 0], [1, 0, 0], [[0, r * .8, color], [.8, r, color], [x1 - x0 + 1, r, color], [x1 - x0 + 2, r * .8, color]], { around: 24 }); },
+    /** An AK's front sight: a post between two tall ears, on a block round the barrel. */
+    tower(k, x0, x1, base, y, t = 15) {
+      const f = BLACK, x = (x0 + x1) / 2; k.lathe([x0 - 6, base + 28, 0], [1, 0, 0], [[0, 33, f], [2, 35, f], [x1 - x0 + 14, 35, f], [x1 - x0 + 16, 33, f]], { around: 40 }); k.prism([[x0, base + 6], [x0 + 5, y + 36], [x1 - 5, y + 36], [x1, base + 6]], -t, t, { c: 1.6, f }); both(s => k.within(p => [p[0], p[1], p[2] - s * clamp((y + 6 - p[1]) / 16) * 5], () => k.prism(eased([[x0 + 5, y + 40], [x0 + 8, y + 2], [x0 + 18, y - 9], [x1 - 18, y - 9], [x1 - 8, y + 2], [x1 - 5, y + 40]], [1, 9, 8, 8, 9, 1], 4), s * (t - 5), s * t, { c: 1.2, f }))); k.lathe([x, y + 37, 0], [0, -1, 0], [[0, 6, f], [5, 6, f], [6, 3.3, f], [37, 3.1, f]], { around: 22 });
+    },
+    /** Only the top of that, for a gun whose own block is good below it: x from and to, where the block ends, the line. */
+    ears(k, x0, x1, base, y, t = 25) {
+      const f = BLACK, x = (x0 + x1) / 2, L = x1 - x0; k.prism([[x0 + 1, base + 6], [x0 + 3, y + 30], [x1 - 3, y + 30], [x1 - 1, base + 6]], -t, t, { c: 2, f }); both(s => k.within(p => [p[0], p[1], p[2] - s * clamp((y + 4 - p[1]) / 14) * 6], () => k.prism(eased([[x0 + 4, y + 34], [x0 + L * .14, y + 1], [x0 + L * .30, y - 10], [x1 - L * .30, y - 10], [x1 - L * .14, y + 1], [x1 - 4, y + 34]], [1, 9, 8, 8, 9, 1], 4), s * (t - 5.5), s * t, { c: 1.4, f })));
+      k.lathe([x, y + 31, 0], [0, -1, 0], [[0, 7.4, f], [5, 7.4, f], [6, 4.2, f], [31, 3.9, f]], { around: 24 });
+    },
+    /** A bead: the barrel's top and the line. */
+    bead(k, x, base, y, r = 6.500) { k.lathe([x, base + 2, 0], [0, -1, 0], [[0, r * .8, BLACK], [3, r * .55, BLACK], [base + 2 - y - r * 1.6, r * .5, BLACK]], { around: 20 }); k.lathe([x, y + r, 0], [0, -1, 0], Array.from({ length: 11 }, (_, i) => { const a = i / 10 * Math.PI; return [-Math.cos(a) * r, Math.max(.3, Math.sin(a) * r), 'part brass']; }), { around: 26 }); },
+  };
+  const drawn = KIT.partFor; KIT.partFor = item => { if (/^<g data-near/.test(item?.svg)) { const p = drawn(item); return p && { ...p, id: `near:${item.sku}:${item.svg}`, make() { close = true; try { return p.make(); } finally { close = false; } } }; } if (item?.role !== 'Fitted sights') return drawn(item); const list = JSON.parse(item.svg.match(/data-f="([^"]*)"/)[1].replace(/'/g, '"')); return { id: `sights:${item.svg}`, at: [0, 0], make() { const k = maker(); for (const [is, ...v] of list) SIGHTS[is](k, ...v); return k.done(item.box[0], item.box[2]); } }; };
   KIT.shop = { maker, read, triangles, rect, circle, arc, eased };   // for the tests
   if (typeof module === 'object') module.exports = KIT;
 })(globalThis);

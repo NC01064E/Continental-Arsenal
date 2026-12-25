@@ -597,13 +597,13 @@ void main(){vec2 at=gl_FragCoord.xy/uR,a=vec2(uR.x/uR.y,1.),px=vec2(1./a.x,1.);v
   /** A grid of quads, rows by columns. */
   /**
    * The sight's pattern as a texture, as sharp as the screen: painted again when the zoom or the window changes, and small steps of a zoom under way share one.
-   * r: the pattern, from reticle.js. k: pixels to a mil. far: how much of it can be seen, in mils. Gives { t, k }: the texture, and how much of its width a mil takes up.
+   * faint: lines too fine for the screen get paler, not wider. r: the pattern, from reticle.js. k: pixels to a mil. far: how much of it can be seen, in mils. Gives { t, k }: the texture, and how much of its width a mil takes up.
    */
-  let etched = null; function etch(r, k, far) {
-    const moving = etched?.last !== k; if (etched) etched.last = k; const list = (etched?.r === r ? etched.list : null) ?? Reticle.shapes(r), span = Math.min(far, Reticle.reach(list) + (r.glow ? 10 : 3) / k) * 1.02 + 2 / k; if (etched?.r === r && (moving ? Math.abs(Math.log(etched.k / k)) < .07 && etched.span >= span * .93 : etched.k === k && etched.span === span)) return etched;
-    const n = Math.min(2048, Math.max(32, Math.ceil(span * k / 8) * 16)), cv = etched?.cv ?? document.createElement('canvas'), g = etched?.g ?? cv.getContext('2d', { willReadFrequently: false }); if (cv.width !== n) cv.width = cv.height = n; Reticle.paint(g, list, n, n / 2 / span, { glow: r.glow });
+  let etched = null; function etch(r, k, far, faint = false) {
+    if (etched && etched.faint !== faint) etched.k = -1; const moving = etched?.last !== k; if (etched) etched.last = k; const list = (etched?.r === r ? etched.list : null) ?? Reticle.shapes(r), span = Math.min(far, Reticle.reach(list) + (r.glow ? 10 : 3) / k) * 1.02 + 2 / k; if (etched?.r === r && (moving ? Math.abs(Math.log(etched.k / k)) < .07 && etched.span >= span * .93 : etched.k === k && etched.span === span)) return etched;
+    const n = Math.min(2048, Math.max(32, Math.ceil(span * k / 8) * 16)), cv = etched?.cv ?? document.createElement('canvas'), g = etched?.g ?? cv.getContext('2d', { willReadFrequently: false }); if (cv.width !== n) cv.width = cv.height = n; Reticle.paint(g, list, n, n / 2 / span, { glow: r.glow, faint });
     const t = etched?.t ?? gl.createTexture(); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, cv); gl.generateMipmap(gl.TEXTURE_2D); for (const [q, x] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, q, x);
-    gl.activeTexture(gl.TEXTURE0); return etched = { r, list, k, last: k, span, cv, g, t, per: 1 / (2 * span) };
+    gl.activeTexture(gl.TEXTURE0); return etched = { r, list, k, faint, last: k, span, cv, g, t, per: 1 / (2 * span) };
   }
   /** The picture so far, to look at through something. */
   let seen = null; const grab = (w, h) => { gl.activeTexture(gl.TEXTURE0); if (seen?.w !== w || seen.h !== h) { if (seen) gl.deleteTexture(seen.t); seen = { t: gl.createTexture(), w, h }; gl.bindTexture(gl.TEXTURE_2D, seen.t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h); for (const [k, x] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, x); } else gl.bindTexture(gl.TEXTURE_2D, seen.t); gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, w, h); };
@@ -806,5 +806,5 @@ void main(){vec2 at=gl_FragCoord.xy/uR,a=vec2(uR.x/uR.y,1.),px=vec2(1./a.x,1.);v
     }
     cv.addEventListener('pointermove', e => { const r = cv.getBoundingClientRect(); v.aim = [(e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2]; }); return Film.add(v);
   }
-  Film.sighted = sighted; Film.lay = use; Film.shot = shot; Film.shotPlan = plan; Film.shotFacts = facts; Film.shotWarm = ask;
+  Film.sighted = sighted; Film.etch = etch; Film.lay = use; Film.shot = shot; Film.shotPlan = plan; Film.shotFacts = facts; Film.shotWarm = ask;
 })(globalThis);

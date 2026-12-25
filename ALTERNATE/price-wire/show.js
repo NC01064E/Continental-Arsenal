@@ -1428,6 +1428,7 @@ layout(location=0)in vec3 p;uniform mat4 uSL,uW;uniform vec3 uOff;uniform float 
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, coinFace); gl.uniform1i(room.u.uK, 0); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, near ? refl.t : coinFace); gl.uniform1i(room.u.uRef, 1); gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.useProgram(front.p); see(front.u, w, h); gl.uniform1f(front.u.uNight, night); gl.uniform1i(front.u.uK, 0); gl.bindTexture(gl.TEXTURE_2D, s.t); gl.uniform1i(front.u.uPic, 1); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindVertexArray(null); }
     } else { gl.viewport(0, 0, w, h); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); }
+    if (v.hall && v.things.length) root.Aims?.before?.(v, set);   // the hole for a scope's lens, and what lies around it
     if (v.things.length) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); if (real) placed(); else things(false, h); shine(false, h); }
     v.hall?.air(set);
     if (cv) { if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } const x = cv.getContext('2d'); if (v.room === false) x.clearRect(0, 0, w, h); x.drawImage(glc, 0, glc.height - h, w, h, 0, 0, w, h); }

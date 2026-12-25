@@ -49,10 +49,11 @@
   /**
    * Paints it on a square canvas, black where there is nothing: red for the dark marks, green for what lights up, blue for the glow around a lit dot. k: pixels to a mil. The middle of the canvas is the aiming point.
    * Nothing gets thinner than about a pixel, as fine as an eye can see it, and marks too close together to tell apart are left out.
+   * faint: what would be thinner than that gets paler for it. So the fine tree of a scope turned down low is a tint and not a block. The dot in the middle and the arms of the cross stay plain enough to aim with.
    */
-  function paint(g, list, n, k, { glow = false } = {}) {
+  function paint(g, list, n, k, { glow = false, faint = false } = {}) {
     g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; g.fillStyle = '#000'; g.fillRect(0, 0, n, n); g.globalCompositeOperation = 'lighter'; g.translate(n / 2, n / 2); g.lineCap = 'butt';
-    const thin = glow ? 1.7 : 1.25, X = v => v * k, Y = v => -v * k;
+    const pale = (size, least, power, floor) => faint && size < least ? Math.max(floor, (size / least) ** power) : 1, thin = glow ? 1.7 : 1.25, X = v => v * k, Y = v => -v * k;
     if (glow) for (const s of list) if (s.k === 'd') {                                    // blue: the light that spills around a lit dot, so it stands out on any background as a real one does
       const r = Math.max(s.r * k, 1.6), R = Math.max(r * 2.6, 9), a = g.createRadialGradient(X(s.x), Y(s.y), r * .6, X(s.x), Y(s.y), R); a.addColorStop(0, 'rgb(0 0 255)'); a.addColorStop(.3, 'rgb(0 0 120)'); a.addColorStop(.6, 'rgb(0 0 36)'); a.addColorStop(1, 'rgb(0 0 0)');
       g.fillStyle = a; g.beginPath(); g.arc(X(s.x), Y(s.y), R, 0, TAU); g.fill();
@@ -60,8 +61,8 @@
     for (const s of list) {
       const show = s.fine ? clear(s.fine * k) : 1; if (show <= 0 || (s.k === 't' && s.h * k < 6)) continue;
       for (const c of glow ? ['#0f0'] : s.lit ? ['#f00', '#0f0'] : ['#f00']) {
-        g.globalAlpha = show; g.strokeStyle = g.fillStyle = c; g.beginPath();
-        if (s.k === 'd') { g.arc(X(s.x), Y(s.y), Math.max(s.r * k, glow ? 1.6 : 1.15), 0, TAU); g.fill(); }
+        const arm = s.k === 'l' && !s.fine && Math.hypot(s.x1 - s.x0, s.y1 - s.y0) > 2, mid = s.k === 'd' && !s.x && !s.y; g.globalAlpha = show * (s.k === 'd' ? mid ? 1 : pale(s.r * k, .8, 1.3, .05) : s.k === 'l' || s.k === 'a' ? pale(s.w * k, thin, .75, arm ? .6 : .12) : 1); g.strokeStyle = g.fillStyle = c; g.beginPath();
+        if (s.k === 'd') { g.arc(X(s.x), Y(s.y), Math.max(s.r * k, glow ? 1.6 : faint && !mid ? .8 : 1.15), 0, TAU); g.fill(); }
         else if (s.k === 'a') { g.lineWidth = Math.max(s.w * k, thin); g.arc(0, 0, s.r * k, -s.a1, -s.a0); g.stroke(); }
         else if (s.k === 'l') { g.lineWidth = Math.max(s.w * k, thin); g.moveTo(X(s.x0), Y(s.y0)); g.lineTo(X(s.x1), Y(s.y1)); g.stroke(); }
         else if (s.k === 'p') { s.p.forEach(([x, y], i) => i ? g.lineTo(X(x), Y(y)) : g.moveTo(X(x), Y(y))); g.closePath(); g.fill(); }
