@@ -248,7 +248,7 @@
 
   /* ---------- the ears ---------- */
   function Din(ctx, out, { seed: session = Math.random() * 2 ** 32, foley = null } = {}) {
-    const deal = dice(session), live = new Set(); let where = { at: [0, 5.4, 0], yaw: 0, room: null, hurt: 0, focus: 0 }, home = null, turned = 0, asked = 0, people = 1;
+    const deal = dice(session), live = new Set(); let where = { at: [0, 5.4, 0], yaw: 0, room: null, hurt: 0, focus: 0 }, home = null, turned = 0, asked = 0, people = 1, hushed = 0;
     const go = (param, to, s = .06) => param.setTargetAtTime(to, ctx.currentTime, s), dulled = () => 20000 * (620 / 20000) ** Math.max(where.hurt ** 1.4 * .82, where.focus * .72), faint = () => 1 - .22 * where.hurt;
     /** What every sound here goes through: the place's echo, and your own ears, which close up when you are hurt or time slows. `under`: a loud shot pushes the rain and the talk down for a moment, as it would in your ears. mine: what is inside your own head, which nothing dulls. Made for a place, and gone with it. */
     function settle(id) {
@@ -288,7 +288,7 @@
     /** Starts one of a place's loops. */
     function lay(b) { const L = LOOPS[b.name], H = home; if (b.spot && !H.spots[b.spot]) return; const gain = new GainNode(ctx, { gain: 0 }), hz = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: L.hz, Q: .5 }), from = new AudioBufferSourceNode(ctx, { buffer: stock(ctx, b.name, L.make), loop: true }), spot = b.spot && H.spots[b.spot], nodes = [gain, hz, from]; from.connect(hz).connect(gain); if (spot) { const p = new StereoPannerNode(ctx); nodes.push(p); gain.connect(p).connect(H.bed); H.beds.push({ ...b, gain, hz, pan: p, spot, nodes, from }); } else { gain.connect(H.bed); H.beds.push({ ...b, gain, hz, nodes, from, spot: null }); } from.start(0, deal() * from.buffer.duration); }
     /** How loud a place's loops are from here. */
-    function level(s = .25) { const H = home; if (!H) return; const r = H.rooms[where.room], open = !r ? null : r.open ?? (H.id !== 'street' ? null : r.top >= 24 ? 1 : r.top >= 20 ? .6 : .12); for (const b of H.beds) { let k = b.level * (b.crowd ? people : 1); if (b.spot) { const h = hear(where, b.spot, 0); k *= h.gain * 1.5; go(b.pan.pan, h.side * .8, s); } else if (open != null && /rain|gutter/.test(b.name)) { k *= mix(.25, 1, open); go(b.hz.frequency, LOOPS[b.name].hz * mix(.2, 1, open), s); } go(b.gain.gain, k, b.crowd ? Math.max(s, .9) : s); } go(H.bed.gain, (1 - .45 * where.focus) * (1 - .30 * where.hurt), s); const tight = small(r), much = r ? mix(.35, 1.15, clamp(r.echo ?? .6)) : 1; go(H.wet.gain, (ROOMS[H.id] ?? ROOMS.hotel).level * much * (1 - .72 * tight), s); go(H.slap.gain, ROOMS.near.level * tight * mix(.6, 1.1, much), s); }
+    function level(s = .25) { const H = home; if (!H) return; const r = H.rooms[where.room], open = !r ? null : r.open ?? (H.id !== 'street' ? null : r.top >= 24 ? 1 : r.top >= 20 ? .6 : .12); for (const b of H.beds) { let k = b.level * (b.crowd ? people : 1); if (b.spot) { const h = hear(where, b.spot, 0); k *= h.gain * 1.5; go(b.pan.pan, h.side * .8, s); } else if (open != null && /rain|gutter/.test(b.name)) { k *= mix(.25, 1, open); go(b.hz.frequency, LOOPS[b.name].hz * mix(.2, 1, open), s); } go(b.gain.gain, k, b.crowd ? Math.max(s, .9) : s); } go(H.bed.gain, (1 - .45 * where.focus) * (1 - .30 * where.hurt) * (1 - .45 * hushed), s); const tight = small(r), much = r ? mix(.35, 1.15, clamp(r.echo ?? .6)) : 1; go(H.wet.gain, (ROOMS[H.id] ?? ROOMS.hotel).level * much * (1 - .72 * tight), s); go(H.slap.gain, ROOMS.near.level * tight * mix(.6, 1.1, much), s); }
 
     const din = {
       /**
@@ -307,6 +307,10 @@
         for (const n of H.next) { if (now < n.at - .12 || n.crowd && people < .2) continue; const [lo, hi] = n.every, wait = Math.max(0, n.at - now); n.at = Math.max(n.at + mix(lo, hi, deal()), now + .05); n.n++; let spot = n.spot ? H.spots[n.spot] : null; if (n.spot && !spot) continue; if (n.far) { const a = deal() * TAU, d = mix(...n.far, deal() ** .7); spot = [where.at[0] + Math.sin(a) * d, where.at[1] + (n.name === 'drip' ? -5 : -2), where.at[2] + Math.cos(a) * d]; } play(n.name, { at: spot, wait, gain: n.gain, tock: n.n % 2 === 0, through: n.name === 'clink' && n.far[0] > 15 ? .35 : 0 }); }
       },
       play,
+      /** Where a sound made elsewhere goes in, so that it comes out in this place: [straight to you, to the walls]. */
+      into: () => [own().dry, own().send],
+      /** 0 to 1: how far the place's own sounds step back while somebody speaks to everyone. */
+      hush(k) { if (k === hushed) return; hushed = k; level(k ? .18 : .7); },
       /** How many of the guests are still here, 0 to 1. Their talk goes with them. */
       crowd(k, s = 1.2) { people = clamp(k); level(s); },
       duck,
