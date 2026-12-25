@@ -149,6 +149,16 @@
     return html`<svg viewBox="${big ? '-12.6 -13.6 25.2 27.2' : '-10.6 -12.8 21.2 25.6'}" class="card" role="img" aria-label="${shots.length ? shots.map(s => `Shot ${s.n}: ${s.hit ? `${s.score} points` : 'a miss'}, ${G.off(s.x, s.y)}`).join('. ') : 'The steel, not hit yet'}"><path class="steel" d="${OUTLINE}"/><circle r="1.88" class="ring"/><circle r="1.5" class="spot"/><circle r=".34" class="mid"/>${shots.map((s, i) => { const [x, y] = at(s); return html`<g class="${s.hit ? 'hit' : 'miss'} ${i === shots.length - 1 ? 'last' : ''}" transform="translate(${x.toFixed(2)} ${y.toFixed(2)})"><circle r="${big ? .82 : 1.15}"/><text y="${big ? .4 : .56}">${s.n}</text></g>`; })}</svg>`;
   }
 
+  /* ---------- the gun in hand ---------- */
+  /** What a gun is like to shoot with what is fitted, for the range and for the training rooms. sight: what it is aimed with, from the page. */
+  function dress(b, a, sight) {
+    const glass = sight.is === 'scope', kind = b.kind === 'pistol' ? 'pistol' : b.kind === 'shotgun' ? 'shotgun' : 'rifle', hush = a.picks.some(p => /^Suppressor$/.test(p.role) && p.part && !p.none);
+    const loads = G.actionOf(`${b.title} ${b.codename}`), pounds = Math.max(1, heft(b, a.picks[0].part) / 16 + (isWhole(b) ? 0 : 1.2)) || 8, energy = recoil(a.load, a.fps, isWhole(b) ? pounds : Math.max(6.5, pounds)), bipod = a.picks.some(p => p.role === 'Bipod' && p.part && !p.none), steady = G.steadier(kind, isWhole(b) ? pounds : 9);
+    const face = Shot.faceOf({ kind, name: `${b.codename} ${b.title}`, action: loads, is: sight.is }), shell = G.CASES[a.caliber.id] ?? G.CASES[kind === 'pistol' ? 'p9' : kind === 'shotgun' ? 'g12' : 'n556'], flies = glass || loads === 'revolver' || loads === 'bolt' ? null : loads === 'self' ? .014 : .30, dot = kind === 'pistol' && sight.is === 'dot', LONG = kind === 'pistol' ? [2.25, .06] : [2.9, sight.is === 'holo' || sight.is === 'dot' || sight.is === 'peep' && kind === 'rifle' ? .18 : .08];
+    const beads = sight.hot && (sight.hot[0] !== .80) ? sight.hot : loads === 'lever' ? /Henry/i.test(b.codename) ? [1, .22, .08] : [.95, .70, .28] : kind === 'rifle' && !glass && sight.is !== 'holo' && sight.is !== 'dot' ? face.form === 3 ? [0, 0, 0] : [.30, 1, .42].map(x => x * .55) : null, bare = !glass && !['holo', 'dot'].includes(sight.is) && a.picks.some(p => p.role === 'Scope');
+    return { glass, kind, hush, loads, pounds, energy, bipod, steady, face, shell, flies, dot, LONG, beads, bare, mag: glass || !['holo', 'dot'].includes(sight.is) ? null : G.magnifierFor(a.picks) };
+  }
+
   /* ---------- the game ---------- */
   let game = null;
   /**
@@ -156,17 +166,14 @@
    * back(changed): called on the way out; changed is whether the distance is a new one.
    */
   function open(it) {
-    if (game) return; const { b, a, take, cue } = it, sight = take.sight, glass = sight.is === 'scope', kind = b.kind === 'pistol' ? 'pistol' : b.kind === 'shotgun' ? 'shotgun' : 'rifle', hush = a.picks.some(p => /^Suppressor$/.test(p.role) && p.part && !p.none);
-    const loads = G.actionOf(`${b.title} ${b.codename}`), pounds = Math.max(1, heft(b, a.picks[0].part) / 16 + (isWhole(b) ? 0 : 1.2)) || 8, fast = flown(b, a.load, a.fps + SPREAD), slow = flown(b, a.load, a.fps - SPREAD), energy = recoil(a.load, a.fps, isWhole(b) ? pounds : Math.max(6.5, pounds)), bipod = a.picks.some(p => p.role === 'Bipod' && p.part && !p.none), steady = G.steadier(kind, isWhole(b) ? pounds : 9);
-    const face = Shot.faceOf({ kind, name: `${b.codename} ${b.title}`, action: loads, is: sight.is }), shell = G.CASES[a.caliber.id] ?? G.CASES[kind === 'pistol' ? 'p9' : kind === 'shotgun' ? 'g12' : 'n556'], flies = glass || loads === 'revolver' || loads === 'bolt' ? null : loads === 'self' ? .014 : .30, dot = kind === 'pistol' && sight.is === 'dot', LONG = kind === 'pistol' ? [2.25, .06] : [2.9, sight.is === 'holo' || sight.is === 'dot' || sight.is === 'peep' && kind === 'rifle' ? .18 : .08];
-    const beads = sight.hot && (sight.hot[0] !== .80) ? sight.hot : loads === 'lever' ? /Henry/i.test(b.codename) ? [1, .22, .08] : [.95, .70, .28] : kind === 'rifle' && !glass && sight.is !== 'holo' && sight.is !== 'dot' ? face.form === 3 ? [0, 0, 0] : [.30, 1, .42].map(x => x * .55) : null, bare = !glass && !['holo', 'dot'].includes(sight.is) && a.picks.some(p => p.role === 'Scope');
+    if (game) return; const { b, a, take, cue } = it, sight = take.sight, { glass, kind, hush, loads, energy, bipod, steady, face, shell, flies, dot, LONG, beads, bare, mag } = dress(b, a, sight), fast = flown(b, a.load, a.fps + SPREAD), slow = flown(b, a.load, a.fps - SPREAD);
     const STANCES = [['stand', 'Standing'], ...(kind === 'pistol' ? [] : [['kneel', 'Kneeling']]), ['rest', bipod ? 'On the bipod' : 'On a rest']], how = memory.how, first = dials(b).at;
     const wears = `${a.load.name}${sight.name ? `, ${sight.name.replace(/^the /, '')}` : ', iron sights'}`, waits = []; const g = game = { it, phase: 'ready', yd: take.yd, stance: STANCES.some(s => s[0] === how[kind]) ? how[kind] : kind === 'rifle' ? bipod || b.range.max >= 800 ? 'rest' : 'kneel' : 'stand', wind: G.WINDS[how.wind] ? how.wind : 'breezy', shots: [], due: [], marks: new Float32Array(48), aim: [0, 0], push: [0, 0], dial: [0, 0], to: null, keys: new Set(), clock: 0, fired: -9, ready: 0, hits: [], zoom: 1, times: 1, view: how.view === 'night' ? 'night' : 'eye', nv: 0, person: G.body(1), dice: G.dice(1), weather: null, blown: 0, told: 0, held: 0, flung: null, mouse: null };
     /** What has a switch in this view, and whether it is on; and what night vision makes of it. */
     const does = p => root.Power?.of({ role: p.role, sku: p.sku, name: p.part.name }, p.part) ?? [], set = night => G.switchesFor(a.picks, does, night).map(s => ({ ...s, on: memory.on[b.id]?.[s.key] ?? s.on })); let gear = [], nv = null; const lv = { sight: 1, spot: 0, flood: 0, dark: null };
     function rig() { gear = g.gear = set(g.view === 'night'); const ir = set(true), out = k => ir.find(s => s.kind === k)?.on === false; nv = g.sees = G.nightFor(a.picks, { optic: sight.name }, root.Power?.UNLIT, b.slots?.some(s => s.role === 'IR laser'), { sight: out('sight'), laser: out('laser') }); } rig();
     const row = () => G.rowIn(take.rows, g.yd), k = () => G.perMil(g.yd), hold = () => G.HOLDS[kind][g.stance].map(x => x * steady), kickBy = () => G.jump(kind, g.stance, energy, hush);
-    const mag = glass || !['holo', 'dot'].includes(sight.is) ? null : G.magnifierFor(a.picks); g.flip = !!mag && memory.on[b.id]?.magnifier === true; g.swung = +g.flip;
+    g.flip = !!mag && memory.on[b.id]?.magnifier === true; g.swung = +g.flip;
     const range = () => { const zoom = Math.round(clamp(g.yd * .1, sight.low ?? 1, sight.high ?? 1)); g.zoom = g.times = glass ? zoom : g.flip ? mag.times : 1; };
 
     /* the sight's own reticle, or the one of several that was picked last */
@@ -296,5 +303,5 @@
 
     range(); g.weather = G.weather('calm', G.dice(3)); box.showModal(); sheet(); look(g.view, true); g.v = Film.shot(cv, { ...take, g: null, hush, ink: null, onTick: () => {}, live: frame }); g.v.sc.live = frame; return g;
   }
-  root.Game = { open, bestOf, now: () => game };
+  root.Game = { open, dress, bestOf, now: () => game };
 })(globalThis);
