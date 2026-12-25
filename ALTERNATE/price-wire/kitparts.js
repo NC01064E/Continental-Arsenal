@@ -857,7 +857,17 @@
     /** A bead: the barrel's top and the line. */
     bead(k, x, base, y, r = 6.500) { k.lathe([x, base + 2, 0], [0, -1, 0], [[0, r * .8, BLACK], [3, r * .55, BLACK], [base + 2 - y - r * 1.6, r * .5, BLACK]], { around: 20 }); k.lathe([x, y + r, 0], [0, -1, 0], Array.from({ length: 11 }, (_, i) => { const a = i / 10 * Math.PI; return [-Math.cos(a) * r, Math.max(.3, Math.sin(a) * r), 'part brass']; }), { around: 26 }); },
   };
-  const drawn = KIT.partFor; KIT.partFor = item => { if (/^<g data-near/.test(item?.svg)) { const p = drawn(item); return p && { ...p, id: `near:${item.sku}:${item.svg}`, make() { close = true; try { return p.make(); } finally { close = false; } } }; } if (item?.role !== 'Fitted sights') return drawn(item); const list = JSON.parse(item.svg.match(/data-f="([^"]*)"/)[1].replace(/'/g, '"')); return { id: `sights:${item.svg}`, at: [0, 0], make() { const k = maker(); for (const [is, ...v] of list) SIGHTS[is](k, ...v); return k.done(item.box[0], item.box[2]); } }; };
+  /**
+   * A laser turned onto the left side of the forend, for a gun whose sights it would stand in front of. on: the height of the rail it was drawn on. A quarter turn, then a short rail section under it, as deep as it takes to reach the forend.
+   */
+  function beside(p, item, on) {
+    return { ...p, id: `side:${item.sku}:${item.svg}`, make() {
+      const r = p.make(), [ax, ay] = p.at ?? [0, 0], v = Float32Array.from(r.v); for (let i = 0; i < v.length; i += 8) { const y = v[i + 1] + ay - on, z = v[i + 2], ny = v[i + 4], nz = v[i + 5]; v[i + 1] = -z - ay; v[i + 2] = y - 100; v[i + 4] = -nz; v[i + 5] = ny; }
+      const k = maker(), [x0, , x1] = item.box; k.box(x0 + 72 - ax, -31 - ay, -103, x1 - 100 - ax, 31 - ay, -48, { c: 3, f: 'polymer' }); const b = k.done(x0 - ax, x1 - ax), n = v.length / 8, all = new Float32Array(v.length + b.v.length); all.set(v); all.set(b.v, v.length);
+      return { ...r, v: all, idx: Uint32Array.from([...r.idx, ...Array.from(b.idx, q => q + n)]) };
+    } };
+  }
+  const drawn = KIT.partFor; KIT.partFor = item => { const side = /^<g data-side="(-?[\d.]+)"/.exec(item?.svg); if (side) { const p = drawn(item); return p && beside(p, item, +side[1]); } if (/^<g data-near/.test(item?.svg)) { const p = drawn(item); return p && { ...p, id: `near:${item.sku}:${item.svg}`, make() { close = true; try { return p.make(); } finally { close = false; } } }; } if (item?.role !== 'Fitted sights') return drawn(item); const list = JSON.parse(item.svg.match(/data-f="([^"]*)"/)[1].replace(/'/g, '"')); return { id: `sights:${item.svg}`, at: [0, 0], make() { const k = maker(); for (const [is, ...v] of list) SIGHTS[is](k, ...v); return k.done(item.box[0], item.box[2]); } }; };
   KIT.shop = { maker, read, triangles, rect, circle, arc, eased };   // for the tests
   if (typeof module === 'object') module.exports = KIT;
 })(globalThis);

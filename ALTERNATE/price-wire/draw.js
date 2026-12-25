@@ -111,6 +111,8 @@
   };
   const lightRound = (x1, y) => { const t = turned([[x1 - 440, 48], [x1 - 432, 53], [x1 - 380, 53], [x1 - 372, 41], [x1 - 190, 41], [x1 - 165, 56], [x1 - 6, 56], [x1, 52]], { y, rings: [x1 - 432, x1 - 380, x1 - 165, x1 - 40, x1 - 28] }); return join([t, rect(x1 - 318, y + 30, 96, 42, 'b', 8), { svg: `<circle class="h" cx="${n(x1 - 270)}" cy="${n(y + 52)}" r="14"/>`, box: t.box }]); };
   /** The PEQ-style box lasers: a housing with two lenses at the front and a thumb screw. */
+  /** How big each laser's housing is. The two IRIS units share one. */
+  const LASERS = { 'HOLO-IRIS-GR3': { len: 450, h: 150, lamp: 44 }, 'HOLO-IRIS-GR4': { len: 450, h: 150, lamp: 44 }, 'EOTECH-OGL-C': { len: 430, h: 138, lamp: 36 } }; root.laserPic = (sku, x, y) => laserBox(x, y, LASERS[sku] ?? { len: 460, h: 132, lamp: 32 });
   const laserBox = (x1, rail, { len, h, lamp }) => { const x0 = x1 - len, top = rail - h; return join([turned([[x1 - 60, lamp], [x1, lamp]], { y: top + 6 + lamp, rings: [x1 - 14] }), turned([[x1 - 60, 24], [x1 - 14, 24]], { y: rail - 34 }), poly([[x0, top + 26], [x0 + 22, top], [x1 - 78, top], [x1 - 48, top + 20], [x1 - 48, rail + 4], [x1 - 90, rail + 20], [x0 + 60, rail + 20], [x0, rail - 6]]), poly([[x0 + 28, top + 8], [x1 - 84, top + 8], [x1 - 66, top + 24], [x0 + 16, top + 24]], 'm'), rect(x0 + 40, rail - h * .55, len * .34, h * .3, 'm', 6), { svg: `<circle class="h" cx="${n(x1 - 140)}" cy="${n(rail - 26)}" r="24"/><circle class="k" cx="${n(x1 - 140)}" cy="${n(rail - 26)}" r="24"/><path class="k" d="M${n(x0 + 12)} ${n(rail - 12)}H${n(x1 - 50)}"/>`, box: [x0, top, x1, rail + 20] }]); };
   function sightPair(sku, rail, xr, xf, folded) {
     const steel = /PRO/.test(sku), w = /LR/.test(sku) ? 1.2 : 1;
@@ -369,7 +371,7 @@
       add('Backup sights', right, M.sight, { again: true });
     }
     let front = far - (get('Backup sights') ? 125 : 10);
-    if (get('IR laser')) { const k = sku('IR laser'); add('IR laser', k === 'HOLO-IRIS-GR3' ? trace(k, front, top) : laserBox(front, top, k === 'HOLO-IRIS-GR4' ? { len: 450, h: 150, lamp: 44 } : k === 'EOTECH-OGL-C' ? { len: 430, h: 138, lamp: 36 } : { len: 460, h: 132, lamp: 32 }), M.laser); front -= 470; }
+    if (get('IR laser')) { const k = sku('IR laser'); add('IR laser', k === 'HOLO-IRIS-GR3' ? trace(k, front, top) : root.laserPic(k, front, top), M.laser); front -= 470; }
     const lamp = (role, y, x) => { const k = sku(role); if (!k) return; add(role, k === 'SF-M340C' ? lightRound(x, y) : trace(k, x, y), role === 'IR light' ? M.ir : M.light); };
     if (get('Light mount')) add('Light mount', join([rect(far - 330, rail + 74, 150, 44, 'b', 8), rect(far - 318, rail + 82, 126, 10, 'm')]), M.mount);
     lamp('Weapon light', bolt ? floor - 118 : rail + 62, far + 40); lamp('IR light', bolt ? floor - 20 : rail + 158, far - 40);
@@ -546,7 +548,7 @@
       const [key, lift] = HOLO[holo] ?? ['EOTECH-XPS2-300', 0], x = flip ? next : S.opt[0] + (dot ? 40 : -190), y = deck + 6 - lift;
       add('Holographic sight', join([kitBit, lift ? rect(x + 12, y - 12, 238, lift + 12, 'b', 6) : null, trace(key, x, y - boxOf(key)[3])]), up);
     }
-    if (get('IR laser') && S.laser) { const l = sku('IR laser'), [x, y] = S.laser; add('IR laser', l === 'HOLO-IRIS-GR3' ? trace(l, x, y) : laserBox(x, y, l === 'HOLO-IRIS-GR4' ? { len: 450, h: 150, lamp: 44 } : l === 'EOTECH-OGL-C' ? { len: 430, h: 138, lamp: 36 } : { len: 460, h: 132, lamp: 32 }), [260, -420]); }
+    if (get('IR laser') && S.laser) { const l = sku('IR laser'), [x, y] = S.laser; add('IR laser', l === 'HOLO-IRIS-GR3' ? trace(l, x, y) : root.laserPic(l, x, y), [260, -420]); }
 
     /* on the front end */
     // The housing and its mounting block sit behind the light in side projection.

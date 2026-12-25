@@ -331,6 +331,21 @@ void main(){vec2 at=gl_FragCoord.xy/uR,d=(at-.5)*uFringe;vec3 c;
   else c=uFringe>0.?vec3(light(at-d).r,light(at).g,light(at+d).b):light(at);
   vec2 fp=(at*2.-1.-uC)*vec2(uR.x/uR.y,1.);fp.x+=fp.y*uLean;if(uVeil>0.)c+=uVeil*falling(fp)*(c*.7+vec3(.045,.055,.075));
   c=pow(1.-exp(-c*1.25),vec3(.92));c+=(hash(gl_FragCoord.xy+fract(uT))-.5)*.018;o=vec4(c+vec3(.012,.013,.02),1.);}`],
+    /* What the gun in your hands is lit by and mirrors at the range: the lane before you from one wide picture of it, the same lane dimmer behind you, wet ground, and over your head the dark roof of the firing line. One eight-sided map, as the weapon's program wants it. uSoft: how blurred, as an angle. */
+    bay: [FLAT, `${HEAD}out vec4 o;uniform sampler2D uPic;uniform float uSize,uWide,uSoft,uOpen;uniform vec3 uTint;
+vec3 raw(vec3 c){vec3 y=pow(min(c,vec3(.965)),vec3(2.024)),a=2.43*y-2.51,b=.59*y-.03,k=.14*y;return max((-b-sqrt(max(b*b-4.*a*k,0.)))/(2.*a),0.)/.72/uOpen;}   // back from the film to the light
+vec3 seen(vec3 d,float lod){float z=max(abs(d.z),1e-3);vec2 q=d.xy/z*uWide,k=clamp(q,-.96,.96);float out1=max(abs(q.x),abs(q.y));vec3 c=raw(textureLod(uPic,k*.5+.5,lod).rgb)*mix(1.,.45,smoothstep(.96,2.4,out1))*(d.z<0.?.40:1.);
+c=mix(c,vec3(.040,.043,.050)+uTint*.012,smoothstep(.42,.60,d.y));return mix(c,vec3(.030,.030,.032)+uTint*.010,smoothstep(-.50,-.74,d.y));}
+void main(){vec2 q=((gl_FragCoord.xy/uSize)*1.02-.01)*2.-1.;vec3 d=vec3(q.x,1.-abs(q.x)-abs(q.y),q.y);float t=max(-d.y,0.);d.x+=d.x>=0.?-t:t;d.z+=d.z>=0.?-t:t;d=normalize(d);if(uSoft<=0.){o=vec4(seen(d,0.),1.);return;}
+vec3 s=normalize(abs(d.y)>.9?vec3(1.,0.,0.):cross(vec3(0.,1.,0.),d)),u=cross(d,s),c=vec3(0.);float w=0.;for(int i=0;i<32;i++){float f=(float(i)+.5)/32.,a=float(i)*2.39996,r=sqrt(f)*uSoft,k=1.-f*.8;c+=min(seen(normalize(d+(s*cos(a)+u*sin(a))*r),max(0.,log2(uSoft*20.))),vec3(12.))*k;w+=k;}o=vec4(c/w,1.);}`],
+    /* The air between you and the steel, for whoever looks through a scope: warm air that trembles, and the swirl a bullet leaves. The gun is drawn over it. */
+    stir: [FLAT, `${HEAD}out vec4 o;uniform vec2 uR,uC;uniform vec4 uTrace;uniform vec3 uTail;uniform float uTime,uWarm,uSize,uBlow;uniform sampler2D uPic;
+float hash(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
+void main(){vec2 at=gl_FragCoord.xy/uR,p=(at*2.-1.-uC)*vec2(uR.x/uR.y,1.)/uSize,way=vec2(uR.y/uR.x,1.)*.5*uSize;float air=0.;
+  if(uTrace.w>0.){vec2 q=p-uTail.xy,ab=uTrace.xy-uTail.xy;float h=clamp(dot(q,ab)/max(dot(ab,ab),1e-7),0.,1.);vec2 g=q-ab*h;float R1=mix(uTail.z,uTrace.z,h),l=length(g)/R1;air=exp(-l*l*1.3)*uTrace.w*(.2+.8*h);at+=g/max(length(g),1e-5)*sin(l*5.5-uTime*30.)*air*R1*.75*way;}
+  at+=uWarm*vec2(noise(vec2(p.x*13.-uBlow,p.y*19.-uTime*3.3))-.5,noise(vec2(p.x*10.+7.-uBlow*.8,p.y*15.-uTime*3.9))-.5)*way;
+  o=vec4(texture(uPic,clamp(at,vec2(.002),vec2(.998))).rgb+vec3(.55,.66,.80)*air*.13,1.);}`],
     /* The sight, over the hall as the eye sees it. uSort: 0 a scope, 1 holographic, 2 a red dot in a tube, 3 one in a pistol's window, 4 a rear ring and front post, 5 a notch and post. */
     /* uMag: 0 a scope's cross, 1 a holographic ring seen through a magnifier, 2 a dot seen through one. */
     sight: [FLAT, `${HEAD}out vec4 o;uniform vec2 uR,uC,uMid,uMark;uniform vec4 uLook,uTrace;uniform vec3 uPupil,uHot,uGlow,uTail;uniform float uSort,uTime,uWarm,uSize,uBlow,uLit,uMag,uRetK;uniform sampler2D uPic,uRet;
@@ -568,7 +583,7 @@ void main(){float e=1.-vQ.x*vQ.x,fall=pow(1.-vQ.y,1.5)*smoothstep(0.,.02,vQ.y),n
     /* The gun's laser and light, in the hall before the sight is laid over it. uAt: where they point, how big the laser's spot is and how wide the light. uFrom: where the beam leaves the gun. uPart 0: what the light falls on gets brighter. 1: the spot and the beam. 2: the glow of the light in the rain. */
     ir: [FLAT, `${HEAD}out vec4 o;uniform vec2 uR,uFrom;uniform vec3 uTint;uniform vec4 uAt;uniform float uPart,uTime,uShow;float hash(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 void main(){vec2 a=vec2(uR.x/uR.y,1.),s=(gl_FragCoord.xy/uR*2.-1.)*a,q=s-uAt.xy*a;float r=length(q);if(uPart<.5){o=vec4(uTint*exp(-r*r/(uAt.w*uAt.w))*uShow,0.);return;}if(uPart>1.5){float k=r/uAt.w;o=vec4(uTint*(exp(-k*k)*.050+exp(-k*1.6)*.020)*uShow,0.);return;}
-  float n=hash(floor(gl_FragCoord.xy*.5)+floor(uTime*24.)),b=0.,k=r/uAt.z;if(uFrom.y>-8.){vec2 f=uFrom*a-uAt.xy*a;float h=clamp(dot(q,f)/dot(f,f),0.,1.),w=mix(.0022,.011,h*h);b=exp(-pow(length(q-f*h)/w,2.))*smoothstep(1.,.80,h)*(.10+.16*h+.30*step(.90,n)*h);}
+  float n=hash(floor(gl_FragCoord.xy*.5)+floor(uTime*24.)),b=0.,k=r/uAt.z;if(uFrom.y>-8.){vec2 f=uFrom*a-uAt.xy*a;float h=clamp(dot(q,f)/dot(f,f),0.,1.),w=mix(.0022,.0085,h*h);b=exp(-pow(length(q-f*h)/w,2.))*smoothstep(1.,.97,h)*(.24+.20*h+.34*step(.90,n)*h)*(1.+1.8*step(2.9,uTint.r+uTint.g+uTint.b));}
   o=vec4(uTint*(exp(-k*k)*(1.5+.7*n)+.07/(1.+k*k*.30)*smoothstep(22.,4.,k)+b)*uShow,0.);}`],
     /* Seen through a night vision tube, the last thing drawn: one colour, brighter, grainy, round, and anything too bright for it blooms. uBloom: a reticle that is, where it is and how far it spreads. Less than 0: one that isn't, which stands clear of what is behind it. uSoft: how blurred it is. uField: how wide the round picture is. */
     tube: [FLAT, `${HEAD}out vec4 o;uniform vec2 uR,uC;uniform vec4 uBloom;uniform float uTime,uNight,uSoft,uField;uniform sampler2D uPic;float hash(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
@@ -585,7 +600,7 @@ void main(){vec2 at=gl_FragCoord.xy/uR,a=vec2(uR.x/uR.y,1.),px=vec2(1./a.x,1.);v
   const kit = {}; let asked = null;
   /** Asks for every program at once, off the page's own thread where the browser can. True once they are there. */
   const parallel = gl.getExtension('KHR_parallel_shader_compile');
-  function ask(live) { asked ??= Object.entries(SRC).filter(([k]) => k !== 'lane').map(([k, s]) => [k, Show.begin(...s)]); if (live && !lane0) { lane0 = true; asked.push(['lane', Show.begin(...SRC.lane)]); } if (parallel && asked.some(([k, p]) => !kit[k] && !gl.getProgramParameter(p, parallel.COMPLETION_STATUS_KHR))) return false; const next = asked.find(([k]) => !kit[k]); if (next) kit[next[0]] = Show.program(null, null, next[1]); return asked.every(([k]) => kit[k]); }
+  function ask(live) { if (gl.isContextLost()) return false; asked ??= Object.entries(SRC).filter(([k]) => k !== 'lane').map(([k, s]) => [k, Show.begin(...s)]); if (live && !lane0) { lane0 = true; asked.push(['lane', Show.begin(...SRC.lane)]); } if (parallel && asked.some(([k, p]) => !kit[k] && !gl.getProgramParameter(p, parallel.COMPLETION_STATUS_KHR))) return false; const next = asked.find(([k]) => !kit[k]); if (next) kit[next[0]] = Show.program(null, null, next[1]); return asked.every(([k]) => kit[k]); }
   /** Switches to a program and hands it numbers: by length for lists, whole numbers for the names that need them. */
   const WHOLE = new Set(['uDigits', 'uPic', 'uRet', 'uRef', 'uWay', 'uBall']);
   function use(name, values) { const { p, u } = kit[name]; gl.useProgram(p); tell(u, values); return u; }
@@ -652,6 +667,44 @@ void main(){vec2 at=gl_FragCoord.xy/uR,a=vec2(uR.x/uR.y,1.),px=vec2(1./a.x,1.);v
   /** One triangle that covers the picture. */
   let whole1 = null; const flat = () => { if (whole1) return whole1; whole1 = gl.createVertexArray(); gl.bindVertexArray(whole1); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); gl.bindVertexArray(null); return whole1; };
 
+  /* ---------- the real gun at the range ---------- */
+  /*
+   * With G.arm the range draws the same gun, sight and hands the contracts do, and `sighted` only adds night vision. The place is drawn first, through its own lens; then
+   * Show.draw is called again for the gun, with a lens of its own, so the hands are near you while the steel is as far off as it is.
+   * G.arm: { thing, also, arms, gunF, gunFire, muzzle } as game.js makes it. Everything here is in feet: you stand at 0, the steel hangs down the lane.
+   */
+  const EYES = 5.35, BAY = 128, COOL = [.80, .90, 1], WARM = [1, .90, .74], FRONT = { right: [1, 0, 0], up: [0, 1, 0], ahead: [0, 0, 1] }, FLOATS = gl.getExtension('EXT_color_buffer_float') ? gl.R11F_G11F_B10F : gl.getExtension('EXT_color_buffer_half_float') ? gl.RGBA16F : gl.RGB10_A2;
+  /** Where the lamps near you are, as rows (see `here` in show.js), and the light they and the night give at your hands: twelve numbers, from all round and how much more from x, y and z. S: how far apart the frames stand, hues: their neon. */
+  function lampsAt(S, hues) {
+    const tube = (a, b, thick, c, k) => [...a, thick, ...b, 1, ...c.map(v => v * k), 0, 0, -1, 0, 0], h = hues[1], rows = [tube([-5.2, 9.0, 2.6], [.6, 9.0, 2.6], .11, WARM, 17), tube([2.5, 9.3, -3.4], [6.5, 9.3, -3.4], .11, WARM, 5), ...[-13.6, 13.6].map(x => tube([x, .4, S], [x, 12.3, S], .07, h, 46)), tube([-1.5, 11.95, S], [1.5, 11.95, S], .08, COOL, 26)];
+    const at = [0, EYES - .5, 1.5], six = []; for (let k = 0; k < 3; k++) for (const s of [1, -1]) {
+      const c = [0, 1, 2].map(i => [.028, .027, .027][i] + h[i] * (k === 1 ? .010 : .026) + (k === 1 && s < 0 ? [.030, .026, .021][i] : 0)); for (const r of rows) { const a = r.slice(0, 3), b = r.slice(4, 7), ab = b.map((v, i) => v - a[i]), l = Math.hypot(...ab); for (let j = 0; j < 7; j++) { const q = a.map((v, i) => v + ab[i] * (j + .5) / 7 - at[i]), d = Math.hypot(...q), on = q[k] * s / d; if (on > 0) for (let i = 0; i < 3; i++) c[i] += r[8 + i] * on / (d * d) / 7; } } six.push(c); }
+    const air = new Float32Array(12); for (let c = 0; c < 3; c++) { air[c] = six.reduce((n, e) => n + e[c], 0) / 6; for (let k = 0; k < 3; k++) air[3 + k * 3 + c] = (six[k * 2][c] - six[k * 2 + 1][c]) / 2; } return { rows, air };
+  }
+  const lum = c => c[0] * .3 + c[1] * .5 + c[2] * .2; let bay = null;
+  /** All of it for one distance and one color of neon, worked out once: a wide picture of the lane, and from that the eight-sided map in six steps of blur. view: what Show.draw gives the hall. */
+  function bayOf(yd, acc, view) {
+    const key = `${Math.round(yd)}|${acc}`; if (bay?.key === key) return bay; const S = every(yd) * 3, hues = Film.huesFor(acc).map(Show.rgb), T = yd * 3, W = 256, OPEN2 = 1.1, WIDE = .30, unbind = () => { gl.bindVertexArray(null); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.activeTexture(gl.TEXTURE0); };
+    if (!bay) { const env = gl.createTexture(); gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D_ARRAY, env); gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 6, FLOATS, BAY, BAY, 1); for (const [k, x] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D_ARRAY, k, x); bay = { env, f: gl.createFramebuffer() }; }
+    const pic = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, pic); gl.texStorage2D(gl.TEXTURE_2D, 9, gl.RGBA8, W, W); for (const [k, x] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, x);
+    gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE); gl.bindVertexArray(flat()); gl.bindFramebuffer(gl.FRAMEBUFFER, bay.f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, pic, 0); gl.viewport(0, 0, W, W); gl.bindTexture(gl.TEXTURE_2D, numbers());
+    let u = use('lane', { uAcc: view.acc, uCam: [1, 0, 0, 0, 1, 0, 0, 0, 1], uR: [W, W], uC: [0, 0], uF: WIDE, uOpen: OPEN2, uWhere: [T, 1, EYES, 0], uEvery: [S, S / 3], uDigits: 0, uFlash: [0, 0, 0] }); view.lights(u); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindTexture(gl.TEXTURE_2D, pic); gl.generateMipmap(gl.TEXTURE_2D); for (let l = 0; l < 6; l++) { gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, bay.env, l, 0); gl.viewport(0, 0, BAY >> l, BAY >> l); use('bay', { uPic: 0, uSize: BAY >> l, uWide: WIDE, uSoft: [0, .10, .24, .48, .85, 1.3][l], uOpen: OPEN2, uTint: hues[1] }); gl.drawArrays(gl.TRIANGLES, 0, 3); }
+    gl.deleteTexture(pic); unbind(); const { rows, air } = lampsAt(S, hues), all = lum(air), way = [0, 1, 2].map(k => lum(air.slice(3 + k * 3, 6 + k * 3))), l = Math.hypot(...way) || 1, much = Math.min(1, l / (all + 1e-5)), d = way.map(v => v / l);
+    return Object.assign(bay, { key, rows, air, hue: hues[1], lo: new Float32Array([-18, 0, -7, 0]), hi: new Float32Array([18, 16, T + 15, 0]), mid: new Float32Array([0, EYES, .5, 1 / BAY]), gain: new Float32Array([1, 1, 1, all]), light: { c: [0, 1, 2].map(c => air[c] + Math.max(0, air[3 + c] * d[0] + air[6 + c] * d[1] + air[9 + c] * d[2])), way: d.map(v => v * much), much: 1 } });
+  }
+  /** Draws it over the lane that is already there. */
+  function inHand(arm, { w, h, c, t, dt, yd, acc, view, night, still }) {
+    const B = bayOf(yd, acc, view), dim = 1 - .92 * (night?.on ?? 0), open = 1.75 * dim, hex = v => '#' + v.map(x => Math.round(clamp(x) ** (1 / 1.6) * 255).toString(16).padStart(2, '0')).join(''), hue = hex(B.hue), rim = hex(B.hue.map((v, i) => mix(v, [.42, .50, .62][i], .66) * .5)), at = [0, EYES, 0], small = Math.min(innerWidth, innerHeight) < 600, points = arm.gunFire ? [{ at: arm.gunFire.at.map((v, i) => v / (root.House?.FOOT ?? .816) + at[i]), c: arm.gunFire.c.map(v => v * .30 * dim) }] : [];
+    const tone = f => f.map(v => Math.pow(1 - Math.exp(-Math.max(v, 0) * 1.1), 1 / 2.2)), things = [arm.thing, ...arm.also ?? []];
+    Show.draw(null, { w, h, f: arm.gunF, c, z: 900, t: t % 600, cam: { at: [0, 0, 0], ...FRONT, az: 0, near: .02 }, hues: [hue, rim, hue, rim, hue], acc: rim, glow: Array(5).fill(.42 * dim), beat: 0, lamp: .82 * dim, dry: true, things, fire: arm.gunFire,
+      here: { tone: Show.toneGLSL, open, at, way: FRONT, dt, air: B.air, env: B.env, roomOf: () => 0, lo: B.lo, hi: B.hi, mid: B.mid, gain: B.gain, rows: B.rows, level: [1, 1, 1], rest: 0, solids: [], points, lights: [] },
+      hall: { mirror() {}, room() { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT); }, air: set => {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null); if (arm.arms) { gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LESS); root.Arms.draw(arm.arms, { P: set.P, w, h, F: arm.gunF, c, t, dt, small, at, right: FRONT.right, up: FRONT.up, ahead: FRONT.ahead, light: B.light, open, tone, toneGLSL: Show.toneGLSL, hue, rim, dim, flashes: points.map(p => ({ at: arm.gunFire.at, c: p.c.map(v => v * 25 * open) })), beams: [], gunFire: arm.gunFire, night: night?.on ?? 0, things, sight: arm.sight }); gl.bindVertexArray(null); gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); }
+        if (arm.flare && !still) { gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.bindVertexArray(flat()); use('flare', { uR: [w, h], uAt: arm.flare.at, uHot: arm.flare.c, uKind: [1, 0] }); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindVertexArray(null); gl.disable(gl.BLEND); }
+      } } });
+  }
+
   /* ---------- the scene ---------- */
   const calm = Film.calm, PLASTIC = { '#a8202c': [.42, .018, .022], '#2f63b8': [.02, .075, .36], '': [.10, .10, .11] };
   /** How far a gun is from its middle to its muzzle, and how big it is. Lights and lasers can stick out past the barrel, so they don't count. */
@@ -692,7 +745,7 @@ void main(){vec2 at=gl_FragCoord.xy/uR,a=vec2(uR.x/uR.y,1.),px=vec2(1./a.x,1.);v
     /** The graphics chip stops for a moment the first time it draws anything new. So once, before the first shot can be fired, a frame of every scene goes to a canvas nobody sees. */
     const rehearse = (w, h, t) => { const q = (sc.live ? [p.cut - .2, p.cut - .1, p.touch + .04, p.touch + .6] : [p.cut - .2, p.fire + .02, p.still + .6, p.touch + .04, p.touch + .6, p.muzzle + 1, p.meet + .3])[scene++]; if (q === undefined) rehearsed[sort] = true; else { to = spare; const now = p.lab(q); if (now) lab(now, w, h, t, .5); else hall(q, w, h, 0, t, .5, false); to = cv; v.beats = v.look = null; } return true; };
     v.step = (dt, t) => {
-      const [w, h] = Film.pixels(cv, 1.75e6); if (w < 8) return true; if (!loaded || !ask(!!sc.live)) return true; ready3d(); slug ??= turnedBullet(body); if (!rehearsed[sort] && !calm.matches && !v.ready) return rehearse(w, h, t); if (!v.ready) { v.ready = true; cv.dataset.ready = 1; v.onReady?.(); }
+      const [w, h] = Film.pixels(cv, sc.live ? 1.6e6 : 1.75e6); if (w < 8) return true; if (!loaded || !ask(!!sc.live)) return true; ready3d(); slug ??= turnedBullet(body); if (!rehearsed[sort] && !calm.matches && !v.ready) return rehearse(w, h, t); if (!v.ready) { v.ready = true; cv.dataset.ready = 1; v.onReady?.(); }
       if (sc.live) { hall(0, w, h, dt, t, 0, calm.matches, sc.live(dt, t, w / h, p)); return true; }
       const still = calm.matches, run = v.q >= 0; if (run && !still) v.q += dt; const q = v.q; for (const i of [0, 1]) v.lean[i] = near(v.lean[i], v.aim[i], 3, dt); far = still || Math.abs(far - p.Z) < .05 ? p.Z : Math.exp(near(Math.log(far), Math.log(p.Z), 3.2, dt));
       if (run) { v.hit = q >= p.touch; v.phase = q < p.fire ? 'aim' : q < p.touch ? 'fly' : q < p.shut ? 'hit' : q < p.off ? 'lab' : q < p.done ? 'back' : 'done'; if (!still) say(q); }
@@ -748,10 +801,13 @@ void main(){vec2 at=gl_FragCoord.xy/uR,a=vec2(uR.x/uR.y,1.),px=vec2(1./a.x,1.);v
             gl.blendFunc(gl.ONE, gl.ONE); if (since > 0 && since < .8 && O < 12 && !still && !G) { use('sparks', { ...see, uFrom: [0, 0, .01 - O], uWhen: [since, .012, size.hush ? 1.4 : 4, .3], uWay: 1, uShow: size.hush ? .2 : .55 }); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 110); }
             if (after >= 0 && run && struck2 && spark < 1.7 && !still) { use('sparks', { ...see, uFrom: [H[0], H[1], Z - O - .012], uWhen: [spark + .004, mix(.007, .022, smooth(0, .08, spark)), power, 1], uWay: 0, uShow: mix(.28, 1, smooth(0, .11, spark)) }); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, Math.round((tall ? 300 : 560) * clamp(power, .4, 1))); }
             gl.bindVertexArray(null); over(); gl.depthMask(true); gas.lay(view, 1);
-            if (fire && !still) { const f = fire.at.map((x, i) => x - at[i]), dot = a => f[0] * a[0] + f[1] * a[1] + f[2] * a[2], z = dot(eye.ahead); if (z > .02) { gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.bindVertexArray(view.tri); const m = Math.max(...fire.c) / .30; use('flare', { uR: [w, h], uAt: [dot(eye.right) * k.F / asp / z + c[0], dot(eye.up) * k.F / z + c[1]], uHot: fire.c.map(x => x / .30 * m * (run && after > 0 ? .7 : .5)), uKind: [after > 0 && run ? 1.6 : 1, 0] }); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindVertexArray(null); } }
+            if (fire && !still && !(G?.arm && after < 0)) { const f = fire.at.map((x, i) => x - at[i]), dot = a => f[0] * a[0] + f[1] * a[1] + f[2] * a[2], z = dot(eye.ahead); if (z > .02) { gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.bindVertexArray(view.tri); const m = Math.max(...fire.c) / .30; use('flare', { uR: [w, h], uAt: [dot(eye.right) * k.F / asp / z + c[0], dot(eye.up) * k.F / z + c[1]], uHot: fire.c.map(x => x / .30 * m * (run && after > 0 ? .7 : .5)), uKind: [after > 0 && run ? 1.6 : 1, 0] }); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindVertexArray(null); } }
             const nv = G?.night, lamp = G?.lamp;   // what the gun lights up goes into the hall before the sight does. Infrared is there for the tube to see
             if (lamp) { gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.bindVertexArray(view.tri); for (const [part, show] of lamp.show.entries()) if (show > 0) { gl.blendFunc(part ? gl.ONE : gl.DST_COLOR, gl.ONE); use('ir', { uR: [w, h], uAt: lamp.at, uFrom: lamp.from ?? [0, -9], uTint: lamp.tints[part], uPart: part, uTime: still ? 0 : t, uShow: show }); gl.drawArrays(gl.TRIANGLES, 0, 3); } gl.bindVertexArray(null); }
-            if (look) sighted({ w, h, c, t: still ? 0 : t, look, sight, acc: v.sc.acc, eye: EYE, live: !!G, brass: G?.brass, flash: still ? 0 : blast, still, night: nv, trace: G?.trace, tail: G?.tail, blown: G?.blown });
+            if (G?.arm) {
+              if (look.times > 1.05 && !still) { bind(0, null); grab(w, h); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.bindVertexArray(view.tri); use('stir', { uR: [w, h], uC: c, uPic: 0, uTime: t % 600, uSize: big, uWarm: .0011 * Math.sqrt(look.times), uBlow: G.blown * 2.2, uTrace: G.trace ?? [0, 0, 1, 0], uTail: G.tail ?? [0, 0, 1] }); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindVertexArray(null); }
+              inHand(G.arm, { w, h, c, t: still ? 0 : t, dt, yd: v.sc.yd, acc: v.sc.acc, view, night: nv, still }); if (nv) sighted({ w, h, c, t: still ? 0 : t, live: true, still, night: nv });
+            } else if (look && !G?.bare) sighted({ w, h, c, t: still ? 0 : t, look, sight, acc: v.sc.acc, eye: EYE, live: !!G, brass: G?.brass, flash: still ? 0 : blast, still, night: nv, trace: G?.trace, tail: G?.tail, blown: G?.blown });
             close(view, shut);
           },
         },

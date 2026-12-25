@@ -19,7 +19,7 @@
     { name: 'Office', say: 'Desks and half walls. Some targets are partly hidden.', w: 28, d: 28, in: 6, out: -8, walls: [[-3, 9, -2.5, 19, 4.2], [-3, 18.5, 5, 19, 4.2]], props: [[8.5, 13, 6, 2.6, 2.6, 'desk'], [-9, 8, 2.6, 6, 2.6, 'desk'], [10.5, 22, 3, 3, 3, 'crate']], spots: [[8.5, 16.4, 'still'], [-11, 14, 'still'], [1, 22.4, 'still'], [11.4, 25.4, 'turn'], [-6.6, 12.4, 'still'], [4.6, 25.4, 'still']], hold: [[-7, 24.6, 'still'], [6.6, 21.6, 'still'], [-11.6, 21, 'still']], count: 4, held: 1 },
     { name: 'Dark room', say: 'The lights are out. Use a light or night vision, or let your eyes adjust.', dark: true, w: 26, d: 28, in: 4, out: 7, walls: [[-2, 8, 5.5, 8.5], [-7, 17, -6.5, 28]], props: [[7.5, 14.5, 2.6, 2.6, 2.6, 'drum'], [-9.6, 11, 3.2, 3.2, 3.2, 'crate']], spots: [[2, 12, 'still'], [-9.8, 23.5, 'still'], [10.6, 20.5, 'still'], [-3.4, 24.6, 'still'], [-10.6, 6.4, 'still']], hold: [[2.6, 24.8, 'still'], [10.4, 10.8, 'still']], count: 3, held: 1 },
     { name: 'Long bay', say: 'Out to 25 yards, and two of them move.', w: 26, d: 78, in: -6, out: 0, props: [[-6.4, 9, 4, 1.6, 3.6, 'crate'], [4.6, 15, 4, 1.6, 3.6, 'crate'], [-9.6, 42, 2.4, 2.4, 9, 'pillar'], [9.6, 42, 2.4, 2.4, 9, 'pillar'], [0, 52, 3, 3, 3, 'crate']], spots: [[-7.5, 34, 'still'], [7.6, 50, 'still'], [-4, 74, 'still'], [4.6, 73, 'still'], [0, 40, 'slide'], [0, 62, 'slide']], hold: [[8.8, 74, 'still'], [-8.8, 58, 'still']], count: 5, held: 1, always: 'slide' },
-    { name: 'Last room', say: 'They turn to face you, and turn away again.', w: 32, d: 32, in: 0, out: 0, props: [[-7, 13, 1.8, 1.8, 9, 'pillar'], [7, 13, 1.8, 1.8, 9, 'pillar'], [0, 21, 5, 2.4, 3, 'crate'], [-12, 24, 3, 3, 3, 'drum']], spots: [[-11, 17.5, 'turn'], [11, 17.5, 'turn'], [-5, 27.5, 'turn'], [5.4, 28, 'turn'], [0, 29, 'turn'], [12.4, 26, 'turn']], hold: [[-1.8, 25.4, 'turn'], [8.4, 23, 'turn']], count: 5, held: 2 },
+    { name: 'Last room', bars: [.36, .64], say: 'They turn to face you, and turn away again.', w: 32, d: 32, in: 0, out: 0, props: [[-7, 13, 1.8, 1.8, 9, 'pillar'], [7, 13, 1.8, 1.8, 9, 'pillar'], [0, 21, 5, 2.4, 3, 'crate'], [-12, 24, 3, 3, 3, 'drum']], spots: [[-11, 17.5, 'turn'], [11, 17.5, 'turn'], [-5, 27.5, 'turn'], [5.4, 28, 'turn'], [0, 29, 'turn'], [12.4, 26, 'turn']], hold: [[-1.8, 25.4, 'turn'], [8.4, 23, 'turn']], count: 5, held: 2 },
   ];
   /** A turning target faces you for 2.6 seconds, then stands edge-on for 1.5. */
   const SHOWS = [2.6, 1.5];
@@ -89,7 +89,22 @@
    * How far a place is outside the gel, in inches; below 0 is inside. A head, neck and torso the size of an adult's, 9 inches through the chest. One you must not hit has its hands up.
    * house.js has the same shape for the picture, and test/course.test.mjs compares the two line by line.
    */
-  function gel([x, y, z], hold = false) {
+  /**
+   * What the mold gave the gel, over its plain shape: chest, collarbones, belly, shoulder blades and the features of a shop-window head. Each row is one soft rise (or hollow, less than 0), the same left and right:
+   * [how high in inches, how far from the middle, how wide, how high up, how tall, how much higher it lies for every inch outward, 1 front, -1 back or 0 all round, and for the ears: how far back, how deep]. house.js writes its own version from these rows, so a round goes in where you see the skin.
+   */
+  const MOLD = [
+    [.42, 3.9, 3, 50.9, 2.6, 0, 1], [-.17, 3.9, 2.4, 47.8, .5, 0, 1], [-.24, 0, .75, 50.4, 4, 0, 1], [.24, 3.7, 2.7, 55.1, .45, .14, 1], [-.17, 2.9, 1.9, 56.5, .55, .12, 1], [.17, 3.5, 2.2, 47.9, .8, -1.15, 1],
+    [-.15, 0, .5, 39.6, 5, 0, 1], [-.14, 3.8, .6, 40, 4.6, 0, 1], [-.10, 0, 3, 43.4, .34, 0, 1], [-.10, 0, 3, 40.3, .34, 0, 1], [-.09, 0, 2.9, 37.3, .34, 0, 1], [-.26, 0, .36, 35.7, .42, 0, 1],
+    [.28, 8.6, 1.8, 51.6, 3, 0, 0], [.34, 3.3, 1.7, 57.4, 1.3, 0, 0], [-.30, 0, .9, 44, 10, 0, -1], [.30, 4.2, 2, 50.6, 3.3, 0, -1], [-.14, 4.4, 2, 46.6, .7, .2, -1],
+    [.16, .9, 1.5, 66.75, .42, 0, 1], [-.30, 1.25, .85, 65.75, .62, 0, 1], [.17, 1.25, .5, 65.72, .30, 0, 1], [.34, 2.3, .9, 62.4, .9, .5, 1], [.50, 0, .5, 64.75, .95, 0, 1], [.26, 0, .6, 63.95, .36, 0, 1], [-.12, 0, .8, 63.2, .25, 0, 1], [.18, 1.9, .7, 64.5, .6, 0, 1], [.14, 0, .85, 62.4, .44, 0, 1], [-.13, 0, .95, 62.42, .13, 0, 1], [.42, 0, 1, 60.9, .7, 0, 1],
+    [.42, 3, .8, 65, .95, 0, 0, .95, .40], [-.24, 3.1, .8, 65.1, .5, 0, 0, .9, .20],
+  ];
+  /** Above this height a row belongs to the head, and only the head has it. RISE: no row, nor any few that lie together, stands higher. */
+  const NECK = 59.3, RISE = .85;
+  function molded([x, y, z]) { const s = Math.abs(x), f = smooth(-.3, 2.2, -z), b = smooth(-.3, 2.2, z); let h = 0; for (const [up, x0, w, y0, t, lean, side, z0, d] of MOLD) if ((y > NECK) === (y0 > NECK)) h += up * Math.exp(-(((s - x0) / w) ** 2 + ((y - y0 - lean * s) / t) ** 2 + (d ? ((z - z0) / d) ** 2 : 0))) * (side > 0 ? f : side < 0 ? b : 1); return h; }
+  function gel(p, hold = false) { const d = plain(p, hold); return d > 1.5 ? d - RISE : d < -2 ? d : d - molded(p); }
+  function plain([x, y, z], hold) {
     const t = clamp((y - 27) / 31), top = clamp((y - 52.5) / 7), w = (6.5 + 2.6 * smooth(.32, .86, t)) * Math.sqrt(1 - top * top * .86), deep = (4.1 + .5 * smooth(.35, .8, t)) * Math.sqrt(1 - top * top * .5);
     const k = Math.cbrt((Math.abs(x) / w) ** 3 + (Math.abs(z) / deep) ** 3), side = (k - 1) * Math.min(w, deep) * .82, cap = Math.abs(y - 42.6) - 15.8, a = Math.max(side + 1.2, 0), b = Math.max(cap + 1.2, 0), torso = Math.min(Math.max(side, cap) + 1.2, 0) + Math.hypot(a, b) - 1.2;
     const hx = x / 3.05, hy = (y - 65.4) / 4.7, hz = z / 3.9, hr = Math.hypot(hx, hy, hz), head = (hr - 1) * 3.05 * .92; let all = smin(smin(torso, rod([x, y, z], [0, 55, -.2], [0, 62, .2], 2.5, 2.2), 1.6), head, 1.1);
@@ -406,6 +421,6 @@
   /** What a line meets, and how far away the thing itself is there: for holes, a laser's dot and whatever falls. */
   function touch(course, from, way, open, most) { const m = meets(course, from, way, open, most); return m && { ...m, far: m.far + sunk(m, from, way) }; }
 
-  const core = { shapes, touch, sunk, MADE, SUNK, dice, stance, STANCE, ROOMS, TALL, THICK, DOOR, EYES, BODY, SHOWS, lay, roomAt, step, meets, clear, gel, through, zone, habit, wound, slowed, shoot, local, world, gone, HINGE, ARM, strike, done, mark, par, grade, total, run, aimAt, route, search, stands, LOW, LEAN, MOVES, inView, leanRoom, leanSide, corner, maneuver };
+  const core = { shapes, touch, sunk, MADE, SUNK, dice, stance, STANCE, ROOMS, TALL, THICK, DOOR, EYES, BODY, SHOWS, lay, roomAt, step, meets, clear, gel, MOLD, NECK, RISE, molded, through, zone, habit, wound, slowed, shoot, local, world, gone, HINGE, ARM, strike, done, mark, par, grade, total, run, aimAt, route, search, stands, LOW, LEAN, MOVES, inView, leanRoom, leanSide, corner, maneuver };
   if (typeof module === 'object') module.exports = core; root.CourseCore = core;
 })(globalThis);

@@ -1310,6 +1310,13 @@ layout(location=0)in vec3 p;uniform mat4 uSL,uW;uniform vec3 uOff;uniform float 
     return least > SLANT[0] ? q.ends[0] : least > SLANT[1] ? q.ends[1] : q.n;
   }
   const HUE = { white: [1, .965, .90], ir: [1, 1, 1], red: [1, .035, .03], green: [.10, 1, .22] }, HALL = 5.2, ROOF = 3.1;
+  /** Which opening of a part (its glass) a laser comes out of, or null. light: 'ir' or a colour. A photographed laser's small openings are known only by where they usually are. */
+  function mouth(glass, light) {
+    const small = glass.filter(q => q.is === 'part ruby').sort((a, b) => a.y - b.y), lens = glass.filter(q => (q.is === 'lens' || q.is === 'part glass') && (q.faces ? q.faces === 1 : true)).sort((a, b) => b.x1 - a.x1)[0], ir = light === 'ir';
+    return small.length ? small[Math.min(small.length - 1, ir ? 1 : 0)] : lens ? { ...lens, z: ir ? -34 : -8, y: lens.y + (ir ? 6 : -26), h: 9, w: 9 } : null;
+  }
+  /** Where a fitted laser's light leaves a model, in the model's own measures: [x, y, z], or null. For whoever holds it. */
+  function laserOf(model, sku, light) { for (const p of model?.parts ?? []) { if (p.sku !== sku || !p.glass?.length) continue; const q = mouth(p.glass, light); if (q) return [q.x1 + 2 + p.off[0], q.y + p.off[1], q.z + (p.side ?? 0)]; } return null; }
   /**
    * Everything switched on in one model, placed in the room. A part says what is on with lit: [{ kind, light, shape, bright, level }] (see power.js), and its glass says where.
    * lamps: a weapon light's beam. rays: a laser's, to where it meets the hall. marks: lit lenses and reticles.
@@ -1319,12 +1326,12 @@ layout(location=0)in vec3 p;uniform mat4 uSL,uW;uniform vec3 uOff;uniform float 
     for (const p of g.model.parts) {
       if (!p.lit?.length || !p.glass?.length || p.hide || p.in < .9) continue; const m = p.move ?? [0, 0], put = (x, y, z) => { x += p.off[0] + m[0] * k; y += p.off[1] + m[1] * k; z += p.side ?? 0; return [0, 1, 2].map(i => W[i] * x + W[4 + i] * y + W[8 + i] * z + W[12 + i]); };
       const faces = (q, a) => q.faces ? q.faces === a : true, big = l => [...l].sort((a, b) => b.h * b.w - a.h * a.w)[0], front = l => [...l].sort((a, b) => b.x1 - a.x1)[0], glass = p.glass;
-      const bowl = front(glass.filter(q => q.is === 'part lamp')), lens = front(glass.filter(q => (q.is === 'lens' || q.is === 'part glass') && faces(q, 1))), small = glass.filter(q => q.is === 'part ruby').sort((a, b) => a.y - b.y);
+      const bowl = front(glass.filter(q => q.is === 'part lamp')), lens = front(glass.filter(q => (q.is === 'lens' || q.is === 'part glass') && faces(q, 1)));
       for (const d of p.lit) {
         if (d.level <= 0) continue; const c = HUE[d.light], mark = (q, x, shape, way, more = {}) => { const at = put(x + way * .9, q.y, q.z), to = eye.map((e, i) => e - at[i]), l = Math.hypot(...to), see = way * (to[0] * dir[0] + to[1] * dir[1] + to[2] * dir[2]) / l; if (see > .02) marks.push({ at, h: q.h * s, w: q.w * s, up, side, c, shape, round: q.is === 'lens' || q.is === 'part lamp' || Math.abs(q.h - q.w) < 1, level: d.level * clamp(see * 5), lean: [clamp((to[0] * side[0] + to[1] * side[1] + to[2] * side[2]) / l * .5, -.34, .34), clamp((to[0] * up[0] + to[1] * up[1] + to[2] * up[2]) / l * .5, -.3, .3)], ...more }); };
         if (d.kind === 'beam') { const q = bowl ?? lens; if (!q) continue; const x = q.rim ?? q.x1; lamps.push({ at: put(x, q.y, q.z), r: Math.max(q.h, 14) * s, dir, c: c.map(v => v * (d.bright ?? 1) * d.level), level: d.level }); mark(q, x, 0, 1); }
         else if (d.kind === 'laser') {
-          const q = small.length ? small[Math.min(small.length - 1, d.light === 'ir' ? 1 : 0)] : lens && { ...lens, z: d.light === 'ir' ? -34 : -8, y: lens.y + (d.light === 'ir' ? 6 : -26), h: 9, w: 9 }; if (!q) continue; const at = put(q.x1 + 2, q.y, q.z); let far = 40;   // a photographed laser's small openings are known only by where they usually are
+          const q = mouth(glass, d.light); if (!q) continue; const at = put(q.x1 + 2, q.y, q.z); let far = 40;
           for (const [i, v] of [[0, HALL], [0, -HALL], [1, FLOOR], [1, ROOF]]) { const t = (v - at[i]) / dir[i]; if (t > 0 && t < far) far = t; } const to = eye.map((e, i) => e - at[i]), l = Math.hypot(...to); rays.push({ at, end: at.map((v, i) => v + dir[i] * far), dir, c: c.map(v => v * d.level), level: d.level, see: (to[0] * dir[0] + to[1] * dir[1] + to[2] * dir[2]) / l }); mark({ ...q, h: Math.max(q.h, 9), w: Math.max(q.w, 9), is: 'lens' }, q.x1 + 1, 4, 1);
         } else {
           const windows = glass.filter(q => q.h > 14 && q.is !== 'part lamp'), nose = front(windows.filter(q => q.is === 'part ruby')) ?? front(windows.filter(q => faces(q, 1))) ?? big(windows); if (!nose) continue;
@@ -1435,5 +1442,5 @@ layout(location=0)in vec3 p;uniform mat4 uSL,uW;uniform vec3 uOff;uniform float 
   }
   let coinFace = texture(new Uint8Array([0, 0, 0, 255]), 1, 1); const setCoin = c => { gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true); const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); coinFace = t; };
 
-  root.Show = { gl, glc, maker, progress, model, draw, askHere, toneGLSL: FILM, place, setCoin, cache, ready, begin, program, turned, rgb, LIGHT, RAIN, NEON, FLOOR };
+  root.Show = { gl, glc, maker, progress, model, draw, askHere, toneGLSL: FILM, place, laserOf, setCoin, cache, ready, begin, program, turned, rgb, LIGHT, RAIN, NEON, FLOOR };
 })(globalThis);

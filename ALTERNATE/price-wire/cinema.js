@@ -134,6 +134,9 @@
     const inReel = !!el.closest('#reel'), b = inReel ? slides[reel?.at]?.b : route().b; if (!trains(b) || firing || Train.now() || window.Game?.now()) return; if (range?.v?.phase !== 'ready') range?.v?.reset?.();
     Train.open({ b, place: typeof place === 'string' ? place : undefined, back: () => { const k = typeof place === 'string' ? 'hunt' : 'train'; $(inReel ? `#reel [data-act=${k}]` : `[data-k=${k}]`)?.focus({ preventScroll: true }); if (inReel && !hero.hidden && !Film.live.has(reel)) Film.add(reel); } });
   };
+  /* Pressed in the same moment as the last one closes: it waits for that, so no press is lost. */
+  const settled = open => (...x) => { let n = 0; const go = () => { if ((window.Train?.now() || window.Game?.now()) && !document.querySelector('dialog.game[open]') && n++ < 40) setTimeout(go, 50); else open(...x); }; go(); };
+  act.game = settled(act.game); act.train = settled(act.train);
   act.fire = el => {
     const box = el.closest('.shot-film'), v = box.classList.contains('over') ? firing?.v : range?.v; if (!v?.ready) return; if (box.classList.contains('rolling')) { v.skip(); return; } box.classList.add('rolling'); box.classList.remove('landed'); $('.shot-say', box).textContent = ''; clearTimeout(firing?.end);
     if (v === range?.v) { const r = box.getBoundingClientRect(); if (r.top < 60 || r.bottom > innerHeight) scrollBy({ top: r.top - Math.max(64, (innerHeight - r.height) / 2), behavior: calm.matches ? 'auto' : 'smooth' }); } v.fire();

@@ -49,13 +49,18 @@ vec3 haze(vec3 p,int r){vec4 R=uRoom[r],M=uMood[r];vec3 d=p-uEye;float L=length(
   return c*uGlow;}
 vec3 far(vec3 c,vec3 p,int r){float k=1.-exp(-length(uEye-p)*.0045);return mix(c,uMood[r].rgb*(uMood[r].w>0.?.004:.02)+WHITE*.030*uMood[r].w,k*uGlow)+haze(p,r);}
 `;
+  /** MOLD from course.js as a program: the rows of the body and those of the head, so that no point works out both. */
+  const num = v => { const s = String(v); return /[.e]/.test(s) ? s : `${s}.`; }, row = ([up, x0, w, y0, t, lean, side, z0, d]) => `h${side > 0 ? 'f' : side < 0 ? 'b' : ''}+=${num(up)}*exp(-(sq((s-${num(x0)})*${num(+(1 / w).toFixed(4))})+sq((p.y-${num(y0)}${lean ? `-(${num(lean)})*s` : ''})*${num(+(1 / t).toFixed(4))})${d ? `+sq((p.z-${num(z0)})*${num(+(1 / d).toFixed(4))})` : ''}));`;
+  const MOLDED = `float molded(vec3 p){float s=abs(p.x),h=0.,hf=0.,hb=0.;if(p.y>${num(C.NECK)}){${C.MOLD.filter(m => m[3] > C.NECK).map(row).join('')}}else{${C.MOLD.filter(m => m[3] <= C.NECK).map(row).join('')}}return h+hf*smoothstep(-.3,2.2,-p.z)+hb*smoothstep(-.3,2.2,p.z);}`;
   const GEL = `float smin(float a,float b,float k){float h=max(k-abs(a-b),0.)/k;return min(a,b)-h*h*k*.25;}
 float rod(vec3 p,vec3 a,vec3 b,float r0,float r1){vec3 g=p-a,h=b-a;float t=clamp(dot(g,h)/dot(h,h),0.,1.);return length(g-h*t)-mix(r0,r1,t);}
-/* The same shape as gel() in course.js. */
-float gel(vec3 p){float t=clamp((p.y-27.)/31.,0.,1.),top=clamp((p.y-52.5)/7.,0.,1.),w=(6.5+2.6*smoothstep(.32,.86,t))*sqrt(1.-top*top*.86),deep=(4.1+.5*smoothstep(.35,.8,t))*sqrt(1.-top*top*.5);
+/* The same shape as gel() in course.js: plain() comes first, and the mold's figure comes on top of it near the skin, the only place where it shows. */
+float plain(vec3 p){float t=clamp((p.y-27.)/31.,0.,1.),top=clamp((p.y-52.5)/7.,0.,1.),w=(6.5+2.6*smoothstep(.32,.86,t))*sqrt(1.-top*top*.86),deep=(4.1+.5*smoothstep(.35,.8,t))*sqrt(1.-top*top*.5);
   vec2 q=abs(p.xz)/vec2(w,deep);float k=pow(q.x*q.x*q.x+q.y*q.y*q.y,1./3.),side=(k-1.)*min(w,deep)*.82,cap=abs(p.y-42.6)-15.8,a=max(side+1.2,0.),b=max(cap+1.2,0.),torso=min(max(side,cap)+1.2,0.)+length(vec2(a,b))-1.2;
   float head=(length(vec3(p.x/3.05,(p.y-65.4)/4.7,p.z/3.9))-1.)*3.05*.92,all=smin(smin(torso,rod(p,vec3(0.,55.,-.2),vec3(0.,62.,.2),2.5,2.2),1.6),head,1.1);
-  if(uHold>.5){vec3 q3=vec3(abs(p.x),p.yz);all=smin(all,min(rod(q3,vec3(7.6,54.6,0.),vec3(12.4,58.6,.8),2.3,1.9),rod(q3,vec3(12.4,58.6,.8),vec3(11.2,71.5,1.2),1.9,1.5)),1.4);}return all;}`;
+  if(uHold>.5){vec3 q3=vec3(abs(p.x),p.yz);all=smin(all,min(rod(q3,vec3(7.6,54.6,0.),vec3(12.4,58.6,.8),2.3,1.9),rod(q3,vec3(12.4,58.6,.8),vec3(11.2,71.5,1.2),1.9,1.5)),1.4);}return all;}
+${MOLDED}
+float gel(vec3 p){float d=plain(p);return d>1.5?d-${num(C.RISE)}:d<-2.?d:d-molded(p);}`;
   const FULL = `#version 300 es
 out vec2 vQ;void main(){vec2 p=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.);vQ=p*.5+.5;gl_Position=vec4(p,0.,1.);}`;
   const SRC = {
@@ -129,7 +134,9 @@ layout(location=0)in vec3 a;uniform mat4 uP,uW;uniform float uHold;out vec3 vL;v
     `${HEAD}in vec3 vL;out vec4 o;uniform mat4 uP,uW;uniform vec3 uFrom;uniform float uHold;uniform vec2 uR;uniform vec4 uHitA[${HITS}],uHitB[${HITS}],uHitC[${HITS}],uHitD[${HITS}],uJig;uniform int uHits,uIn;uniform sampler2D uPic;
 ${GEL}
 vec3 sway(vec3 p){float k=max(0.,(p.y-27.)/40.);p.xz-=uJig.xy*k*k;p.x-=uJig.z*sin(p.y*.42+uJig.w)*k;return p;}
-float map(vec3 p){p=sway(p);float d=gel(p);for(int i=0;i<uHits;i++){float age=uHitB[i].w,b=uHitC[i].x;if(age>.5||b<=0.)continue;vec3 a=uHitA[i].xyz,h=uHitB[i].xyz-a;float l=length(h),t=clamp(dot(p-a,h)/(l*l),0.,1.),e=length(p-a-h*t),pk=exp(-sq((t*l-uHitC[i].y)/(l*.45+1.))),env=sin(min(age/.17,1.)*3.14159)*smoothstep(0.,.02,age)+.18*sin(age*60.)*exp(-age*9.);d-=b*.55*env*pk*exp(-e*e/(b*b*2.6+6.));}return d;}
+float dents(vec3 p,float d){for(int i=0;i<uHits;i++){float age=uHitB[i].w,b=uHitC[i].x;if(age>.5||b<=0.)continue;vec3 a=uHitA[i].xyz,h=uHitB[i].xyz-a;float l=length(h),t=clamp(dot(p-a,h)/(l*l),0.,1.),e=length(p-a-h*t),pk=exp(-sq((t*l-uHitC[i].y)/(l*.45+1.))),env=sin(min(age/.17,1.)*3.14159)*smoothstep(0.,.02,age)+.18*sin(age*60.)*exp(-age*9.);d-=b*.55*env*pk*exp(-e*e/(b*b*2.6+6.));}return d;}
+/* map: the skin. core: the same without the figure on it, for the light inside, where nobody can tell and it costs a third less. */
+float map(vec3 p){p=sway(p);return dents(p,gel(p));}float core(vec3 p){p=sway(p);return dents(p,plain(p));}
 /* The nearest two lines come: x how far apart, y how far along the first, z how far along the second (0 to 1). */
 vec3 near2(vec3 o1,vec3 d1,vec3 a,vec3 b,float most){vec3 h=b-a,w=o1-a;float B=dot(d1,h),C=dot(h,h),D=dot(d1,w),E=dot(h,w),den=max(C-B*B,1e-4),t=clamp((E-B*D)/den,0.,1.),s=clamp(t*B-D,0.,most);t=clamp((dot(o1+d1*s-a,h))/C,0.,1.);return vec3(length(o1+d1*s-a-h*t),s,t);}
 vec3 e1_(vec3 u){return unit(cross(u,vec3(.02,1.,.05)));}vec3 e2_(vec3 u){return cross(u,e1_(u));}
@@ -143,10 +150,11 @@ void main(){vec3 rd=unit(vL-uFrom),lo=vec3(uHold>.5?-15.:-10.8,25.,-6.6),hi=vec3
   vec3 behind=(texture(uPic,q2).rgb*.4+texture(uPic,q2+vec2(.004,.003)).rgb*.2+texture(uPic,q2-vec2(.004,-.003)).rgb*.2+texture(uPic,q2+vec2(0.,-.005)).rgb*.2)/uPre;
   /* light comes in from the nearer lamp and from all round, is thrown about inside, and loses its blue (or its red) on the way: thin parts glow, the deep middle is darker */
   vec4 R=uRoom[uIn],M=uMood[uIn];vec2 l0=vec2(mix(R.x,R.y,uBars[uIn].x),8.7)-wp.xy,l1=vec2(mix(R.x,R.y,uBars[uIn].y),8.7)-wp.xy;vec3 L=unit(vec3(dot(l0,l0)<dot(l1,l1)?l0:l1,0.)),Li=unit(transpose(mat3(uW))*L);
-  vec3 tint=uHold>.5?vec3(.46,.76,1.):vec3(1.,.86,.64),sig=uHold>.5?vec3(.120,.044,.016):vec3(.010,.030,.088),key=lightOn(wp,L,L,uIn,true),amb=(lit(wp,wn,uIn)+lit(wp,-wn,uIn))*.5,light=key*.45+amb*.6,in1=vec3(0.),T=vec3(1.),sum=sig+.045;float dx=thick/4.;
+  vec3 tint=uHold>.5?vec3(.46,.76,1.):vec3(1.,.86,.64),sig=uHold>.5?vec3(.120,.044,.016):vec3(.010,.030,.088),key=lightOn(wp,L,L,uIn,true),amb=(lit(wp,wn,uIn)+lit(wp,-wn,uIn))*.5,light=key*.45+amb*.6,in1=vec3(0.),T=vec3(1.),sum=sig+.030;float dx=thick/4.;
   if(uBeamC.w>0.||uFireC.x>0.)amb+=lamps(wp,wn)*.6;
-  for(int j=0;j<4;j++){vec3 s=p1+rr*(float(j)+.5)*dx;float d0=max(-map(s),.04),d1=-map(s+Li*1.6),way=clamp(d0*1.6/max(d0-d1,.10),d0,15.);in1+=T*(key*exp(-sum*way)+amb*.95*exp(-(sig+.03)*d0))*tint*dx*.040;T*=exp(-sum*dx);}
-  vec3 c=behind*exp(-(sig+.020)*thick)+in1;
+  for(int j=0;j<4;j++){vec3 s=p1+rr*(float(j)+.5)*dx;float d0=max(-core(s),.04),d1=-core(s+Li*1.6),way=clamp(d0*1.6/max(d0-d1,.10),d0,15.);in1+=T*(key*1.25*exp(-sum*way)+amb*.95*exp(-(sig+.03)*d0))*tint*dx*.026;T*=exp(-sum*dx);}
+  vec3 c=behind*exp(-(sig+.013)*thick)+in1;
+  {float fold=clamp(1.+1.5*min(molded(sway(p)),0.),.3,1.);c=mix(c,tint*(uHold>.5?vec3(.80,.95,1.):vec3(1.,.88,.64))*(key*(max(dot(n,Li),0.)*.62+.05)+amb*.26)*fold,.20)*mix(1.,fold,.45);c*=mix(1.,.62,sq(1.-clamp(dot(n,-rd)*1.35,0.,1.)))*(M.w>.01?1.:1.55);}   /* its skin has gone a little cloudy: that is what shows the figure. Where the lamps are out it gathers what little light there is, so it stands out from the wall, in night vision too */
   /* the parts that count most, a denser gel set inside: the middle of the chest and the head */
   {vec3 s=sway(p);float dens=0.;for(int k=0;k<2;k++){vec3 cc=k==0?vec3(0.,50.,0.):vec3(0.,65.6,0.),ra=k==0?vec3(3.,6.,2.6):vec3(1.9,3.1,2.3),oo=(s-cc)/ra,dd=rr/ra;float A=dot(dd,dd),B=dot(oo,dd),D=B*B-A*(dot(oo,oo)-1.);if(D>0.){D=sqrt(D);float u=max(0.,(-B-D)/A),v=min(thick,(-B+D)/A);dens+=max(0.,v-u);}}vec3 cc=uHold>.5?vec3(.05,.24,.72):vec3(.92,.20,.022);c=mix(c,cc*(light*.85+.004),(1.-exp(-dens*.15))*.55);}
   /* what has gone through it */
