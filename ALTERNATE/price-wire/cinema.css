@@ -243,3 +243,4 @@
 .train.over .sheet .row{position:sticky;bottom:calc(-1*var(--py));margin:0 calc(-1*var(--px)) calc(-1*var(--py));padding:12px var(--px) max(18px,var(--py));background:linear-gradient(transparent,rgb(9 10 15) 12px)}
 .train>canvas.solid:focus,.train>canvas.solid:focus-visible{outline:0}
 @media(max-height:560px) and (min-aspect-ratio:1/1){.train:has(.wheel:not([hidden])) .watch{visibility:hidden}}
+.train .row .wait{flex:1 1 15rem;margin:0;font-size:.85rem;line-height:1.35}.train .fault{margin-top:.7rem;font-size:.8rem;opacity:.65;overflow-wrap:anywhere}.train .fault+.row{margin-top:1rem}

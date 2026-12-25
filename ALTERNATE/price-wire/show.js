@@ -1052,9 +1052,13 @@ void main(){vec3 c=vec3(0.);
   o=vec4(tube(1.-exp(-c*uLevel*1.2),gl_FragCoord.xy),0.);}`;
   /* On the few devices that can't draw to pictures brighter than white, each color would stop at white on its own: fire turned green and marble blue. There, light that is too bright is brought down as a whole, so it keeps its color. */
   const PLAIN = !gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float'), kept = f => /out vec4 o;/.test(f) && /void main\(\)/.test(f) ? `${f.replace(/void main\(\)/, 'void shade0()')}\nvoid main(){shade0();float most=max(o.r,max(o.g,o.b));if(most>1.)o.rgb/=most;}` : f;
+  const making = new Set(), aside = gl.getExtension('KHR_parallel_shader_compile'); let wanted = 0;
+  /** How far the browser is with the programs asked for so far, 0 to 1. A driver that sees them for the first time can need a while. */
+  const progress = () => { if (aside) for (const p of making) if (gl.getProgramParameter(p, aside.COMPLETION_STATUS_KHR)) making.delete(p); return wanted ? 1 - making.size / wanted : 0; };
   /** Asks for a program without waiting for it: the browser can make it on another thread. */
-  function begin(v, f) { if (PLAIN) f = kept(f); const p = gl.createProgram(); p.made = [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]].map(([t, s]) => { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); gl.attachShader(p, x); return x; }); gl.linkProgram(p); return p; }
+  function begin(v, f) { if (PLAIN) f = kept(f); const p = gl.createProgram(); wanted++; making.add(p); p.made = [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]].map(([t, s]) => { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); gl.attachShader(p, x); return x; }); gl.linkProgram(p); return p; }
   function program(v, f, p = begin(v, f)) {
+    making.delete(p);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(p.made.map(x => gl.getShaderInfoLog(x)).join(' ').trim() || gl.getProgramInfoLog(p));
     const u = {}; for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) { const a = gl.getActiveUniform(p, i); u[a.name.replace('[0]', '')] = gl.getUniformLocation(p, a.name); } return { p, u };
   }
@@ -1430,5 +1434,5 @@ layout(location=0)in vec3 p;uniform mat4 uSL,uW;uniform vec3 uOff;uniform float 
   }
   let coinFace = texture(new Uint8Array([0, 0, 0, 255]), 1, 1); const setCoin = c => { gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true); const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); coinFace = t; };
 
-  root.Show = { gl, glc, model, draw, askHere, toneGLSL: FILM, place, setCoin, cache, ready, begin, program, turned, rgb, LIGHT, RAIN, NEON, FLOOR };
+  root.Show = { gl, glc, maker, progress, model, draw, askHere, toneGLSL: FILM, place, setCoin, cache, ready, begin, program, turned, rgb, LIGHT, RAIN, NEON, FLOOR };
 })(globalThis);
