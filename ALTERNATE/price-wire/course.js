@@ -59,6 +59,13 @@
     }
     return [x, z];
   }
+  /** Where a line meets a drum: { far, face }, or null when it goes past. A drum is as wide as the shorter side of its box. */
+  function barrel(b, from, way) {
+    const r = Math.min(b.to[0] - b.at[0], b.to[2] - b.at[2]) / 2, x = from[0] - (b.at[0] + b.to[0]) / 2, z = from[2] - (b.at[2] + b.to[2]) / 2, A = way[0] ** 2 + way[2] ** 2, B = x * way[0] + z * way[2], q = B * B - A * (x * x + z * z - r * r), h = b.to[1]; let best = null;
+    if (way[1] < -1e-9) { const t = (h - from[1]) / way[1]; if (t > 0 && Math.hypot(x + way[0] * t, z + way[2] * t) <= r) best = { far: t, face: [0, 1, 0] }; }
+    if (q > 0 && A > 1e-12) { const t = (-B - Math.sqrt(q)) / A, y = from[1] + way[1] * t; if (t > 0 && y >= b.at[1] && y <= h && t < (best?.far ?? Infinity)) best = { far: t, face: [(x + way[0] * t) / r, 0, (z + way[2] * t) / r] }; }
+    return best;
+  }
   /** Where a line first meets a wall, a prop, a door or the floor: { far, box, face }, or null. */
   function meets(course, from, way, open = [], most = 400) {
     let best = null; const try2 = (far, b, face) => { if (far > 1e-4 && far < (best?.far ?? most)) best = { far, box: b, face }; };
@@ -66,7 +73,7 @@
     for (const b of course.boxes) {
       const lift = b.door != null ? (open[b.door] ?? 0) * DOOR[1] : 0; let t0 = -Infinity, t1 = Infinity, axis = 0;
       for (let i = 0; i < 3 && t0 <= t1; i++) { const lo = b.at[i] + (i === 1 ? lift : 0), hi = b.to[i] + (i === 1 ? lift : 0); if (Math.abs(way[i]) < 1e-9) { if (from[i] < lo || from[i] > hi) t1 = -Infinity; continue; } let a = (lo - from[i]) / way[i], c = (hi - from[i]) / way[i]; if (a > c) [a, c] = [c, a]; if (a > t0) { t0 = a; axis = i; } t1 = Math.min(t1, c); }
-      if (t0 <= t1 && t0 > 0) try2(t0, b, [0, 1, 2].map(i => i === axis ? -Math.sign(way[i]) : 0));
+      if (t0 > t1 || t1 <= 0) continue; if (b.is === 'drum') { const m = barrel(b, from, way); if (m) try2(m.far, b, m.face); } else if (t0 > 0) try2(t0, b, [0, 1, 2].map(i => i === axis ? -Math.sign(way[i]) : 0));
     }
     return best;
   }
@@ -268,6 +275,137 @@
   const STANCE = { near: 36, far: 48, few: 18, steady: .88, slow: 1.15, walk: 5 };
   const stance = ({ kind, far = null, part = 1, aim = false, pace = 0, side = false, over = false, was = 0 }) => { if (kind !== 'pistol') return 0; if (side) return 1; if (over || !aim || far == null || pace > STANCE.walk) return 0; const from = part < .5 ? STANCE.few : was > .5 ? STANCE.near : STANCE.far; return far > from ? 1 : 0; };
 
-  const core = { dice, stance, STANCE, ROOMS, TALL, THICK, DOOR, EYES, BODY, SHOWS, lay, roomAt, step, meets, clear, gel, through, zone, habit, wound, slowed, shoot, local, world, gone, HINGE, ARM, strike, done, mark, par, grade, total, run, aimAt, route, search, stands, LOW, LEAN, MOVES, inView, leanRoom, leanSide, corner, maneuver };
+  /* ---------- what the rooms are made of, as triangles ---------- */
+  /** What a surface is, for house.js. */
+  const MADE = { wall: 0, crate: 1, desk: 2, drum: 3, pillar: 4, door: 5, floor: 7, ceiling: 8, lamp: 9, neon: 10, steel: 11, sign: 12, name: 13, lit: 14, board: 15, paint: 16, zinc: 17, red: 18, dark: 19, paper: 20 };
+  /** How far things step back from the box they keep you out of. A crate: its boards, how wide its frame is, half the width of the brace across them, and how far that steps back. A cabinet: its drawers, its ends and its foot, how thick its top is and how high its foot. A drum: its lid, and its side between the ribs. */
+  const SUNK = { crate: .055, rim: .30, brace: .13, over: .012, drawer: .095, end: .112, foot: .22, top: .13, plinth: .24, lid: .085, skin: .055 };
+  /** How far along its wall a room's fuse box hangs. */
+  const FUSES = .30;
+  const unit = v => { const l = Math.hypot(...v) || 1; return v.map(x => x / l); }, over3 = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  /** Two triangles from four corners, in order around them. Every corner is twelve numbers: where, the way it faces, where it is on its own surface in feet, and k: what it is, its room, and how wide and high that surface is. */
+  function face(out, p, n, uv, k) { for (const i of [0, 1, 2, 0, 2, 3]) out.push(...p[i], ...n, ...uv[i], ...k); }
+  /** A side to build on: o is its lower left corner, u and v go along it and n out of it. */
+  const side = (o, u, v, n) => ({ at: (a, b, d = 0) => o.map((x, i) => x + u[i] * a + v[i] * b + n[i] * d), way: (a, b, d) => unit(u.map((x, i) => x * a + v[i] * b + n[i] * d)), u, v, n });
+  /** The four sides and the top of a box, each with its width and height. */
+  const sidesOf = ([x0, y0, z0], [x1, y1, z1]) => [[[x0, y0, z0], [1, 0, 0], [0, 1, 0], [0, 0, -1], x1 - x0, y1 - y0], [[x0, y0, z1], [1, 0, 0], [0, 1, 0], [0, 0, 1], x1 - x0, y1 - y0], [[x0, y0, z0], [0, 0, 1], [0, 1, 0], [-1, 0, 0], z1 - z0, y1 - y0], [[x1, y0, z0], [0, 0, 1], [0, 1, 0], [1, 0, 0], z1 - z0, y1 - y0], [[x0, y1, z0], [1, 0, 0], [0, 0, 1], [0, 1, 0], x1 - x0, z1 - z0]].map(([o, u, v, n, W, H]) => ({ ...side(o, u, v, n), W, H }));
+  /**
+   * A plate on a side, from depth d0 up to d1, its edges cut at an angle so that they catch the light. edges: below, right, above, left. 'full' has the cut and the wall under it, 'cut' only the cut, 'bare' leaves room for one, and 'flush' runs on to the end.
+   */
+  function plate(out, s, [a0, b0, a1, b1], d0, d1, cut, k, edges = ['full', 'full', 'full', 'full'], lip = k) {
+    const B = Math.min(cut, d1 - d0, (a1 - a0) / 3, (b1 - b0) / 3), e = edges.map(x => x === 'flush' ? 0 : B), rim = [[a0, b0], [a1, b0], [a1, b1], [a0, b1]], top = [[a0 + e[3], b0 + e[0]], [a1 - e[1], b0 + e[0]], [a1 - e[1], b1 - e[2]], [a0 + e[3], b1 - e[2]]];
+    face(out, top.map(([a, b]) => s.at(a, b, d1)), s.way(0, 0, 1), top, k);
+    [[0, -1], [1, 0], [0, 1], [-1, 0]].forEach(([x, y], i) => { const j = (i + 1) % 4; if (edges[i] !== 'full' && edges[i] !== 'cut') return; face(out, [s.at(...rim[i], d1 - B), s.at(...rim[j], d1 - B), s.at(...top[j], d1), s.at(...top[i], d1)], s.way(x, y, 1), [rim[i], rim[j], top[j], top[i]], k); if (edges[i] === 'full' && d1 - B - d0 > 1e-4) face(out, [s.at(...rim[i], d0), s.at(...rim[j], d0), s.at(...rim[j], d1 - B), s.at(...rim[i], d1 - B)], s.way(x, y, 0), [rim[i], rim[j], rim[j], rim[i]], lip); });
+  }
+  /** A box with its edges cut. bare: sides nobody can see, as 'x-', 'y+' and so on. */
+  function block(out, lo, hi, cut, kind, room, bare = []) {
+    const B = Math.min(cut, ...lo.map((v, i) => (hi[i] - v) / 3)), size = hi.map((v, i) => v - lo[i]), put = (axis, s, a, sa, b, sb, inA = B, inB = B, inC = 0) => { const p = [0, 0, 0]; p[axis] = s > 0 ? hi[axis] - inC : lo[axis] + inC; p[a] = sa > 0 ? hi[a] - inA : lo[a] + inA; p[b] = sb > 0 ? hi[b] - inB : lo[b] + inB; return p; };
+    for (let c = 0; c < 3; c++) for (const s of [-1, 1]) {
+      const [a, b] = [[2, 1], [0, 2], [0, 1]][c], n = [0, 0, 0], k = [kind, room, size[a], size[b]], uv = p => [p[a] - lo[a], p[b] - lo[b]]; n[c] = s; if (bare.includes('xyz'[c] + (s > 0 ? '+' : '-'))) continue; const q = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => put(c, s, a, x, b, y)); face(out, q, n, q.map(uv), k);
+      if (B > 1e-4) for (const t of [-1, 1]) for (const [e, g] of [[a, b], [b, a]]) { if (e < c) continue; const m = [0, 0, 0]; m[c] = s; m[e] = t; if (bare.includes('xyz'[e] + (t > 0 ? '+' : '-'))) continue; const r = [put(c, s, e, t, g, -1), put(c, s, e, t, g, 1), put(c, s, e, t, g, 1, 0, B, B), put(c, s, e, t, g, -1, 0, B, B)]; face(out, r, unit(m), r.map(uv), k); }
+    }
+  }
+  /** A round bar from one place to another. ends: whether it has flat ends. */
+  function pipe(out, from, to, r, kind, room, n = 8, ends = false) {
+    const way = unit(to.map((v, i) => v - from[i])), a = unit(over3(way, Math.abs(way[1]) > .9 ? [1, 0, 0] : [0, 1, 0])), b = over3(way, a), L = Math.hypot(...to.map((v, i) => v - from[i])), k = [kind, room, r * 6.2832, L], ring = t => a.map((v, i) => v * Math.cos(t) + b[i] * Math.sin(t));
+    for (let i = 0; i < n; i++) { const t0 = i / n * TAU, t1 = (i + 1) / n * TAU, n0 = ring(t0), n1 = ring(t1), p = (o, w) => o.map((v, j) => v + w[j] * r), q = [[p(from, n0), n0, [t0 * r, 0]], [p(from, n1), n1, [t1 * r, 0]], [p(to, n1), n1, [t1 * r, L]], [p(to, n0), n0, [t0 * r, L]]]; for (const j of [0, 1, 2, 0, 2, 3]) out.push(...q[j][0], ...q[j][1], ...q[j][2], ...k); if (ends) for (const [o, w] of [[from, way.map(v => -v)], [to, way]]) for (const [m, u] of [[o, [r, r]], [p(o, n0), [r, 0]], [p(o, n1), [0, r]]]) out.push(...m, ...w, ...u, ...k); }
+  }
+  /** Something turned on a lathe: line is its outline from the bottom up, as [how wide, how high]. Where the outline lies flat it is a lid. */
+  function turned(out, x, z, line, kind, room, n = 32) {
+    const R = Math.max(...line.map(p => p[0])), H = line.at(-1)[1] - line[0][1], y = line[0][1];
+    for (let s = 1; s < line.length; s++) { const [r0, y0] = line[s - 1], [r1, y1] = line[s], d = unit([y1 - y0, r0 - r1]), lid = Math.abs(d[1]) > .97, k = [kind, room, R * 2, lid ? R * 2 : H];
+      for (let i = 0; i < n; i++) { const t = [i / n * TAU, (i + 1) / n * TAU], c = (r, h, a) => { const X = Math.cos(a) * r, Z = Math.sin(a) * r; return [x + X, h, z + Z, Math.cos(a) * d[0], d[1], Math.sin(a) * d[0], ...(lid ? [X + R, Z + R] : [a * R, h - y]), ...k]; }, q = [c(r0, y0, t[0]), c(r0, y0, t[1]), c(r1, y1, t[1]), c(r1, y1, t[0])]; for (const j of r0 < 1e-6 ? [0, 2, 3] : r1 < 1e-6 ? [0, 1, 2] : [0, 1, 2, 0, 2, 3]) out.push(...q[j]); } }
+  }
+  /** A plain box, as walls are: its surface is called what the room calls it, so concrete runs on from one to the next. */
+  function boxOf(out, [x0, y0, z0], [x1, y1, z1], kind, room, { back = room, top = y1 < TALL - .01, own = false } = {}) {
+    const w = x1 - x0, h = y1 - y0, d = z1 - z0, U = (a, b, m, n) => [[a, b], [m, b], [m, n], [a, n]], ux = own ? U(0, 0, w, h) : U(x0, y0, x1, y1), uz = own ? U(0, 0, d, h) : U(z0, y0, z1, y1), uy = own ? U(0, 0, w, d) : U(x0, z0, x1, z1);
+    face(out, [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0]], [0, 0, -1], ux, [kind, room, w, h]); face(out, [[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], [0, 0, 1], ux, [kind, back, w, h]);
+    face(out, [[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]], [-1, 0, 0], uz, [kind, room, d, h]); face(out, [[x1, y0, z0], [x1, y0, z1], [x1, y1, z1], [x1, y1, z0]], [1, 0, 0], uz, [kind, room, d, h]);
+    if (top) face(out, [[x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]], [0, 1, 0], uy, [kind, room, w, d]); if (y0 > .01) face(out, [[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]], [0, -1, 0], uy, [kind, room, w, d]);
+  }
+  /** A crate: boards behind a frame, and one across them to keep it square. */
+  function crate(out, b) {
+    const r = SUNK.rim, D = SUNK.crate, C1 = .014; sidesOf(b.at, b.to).forEach((s, i) => { const { W, H } = s, k = [MADE.crate, b.room, W, H], q = [[r, r], [W - r, r], [W - r, H - r], [r, H - r]], lid = i === 4, end = i < 2 ? 'cut' : 'bare', low = lid ? 'bare' : 'flush', high = lid ? 'bare' : 'cut';
+      face(out, q.map(([a, c]) => s.at(a, c, -D)), s.n, q, k);
+      plate(out, s, [0, 0, r, H], -D, 0, C1, k, [low, 'full', high, lid ? 'bare' : end]); plate(out, s, [W - r, 0, W, H], -D, 0, C1, k, [low, lid ? 'bare' : end, high, 'full']); plate(out, s, [r, 0, W - r, r], -D, 0, C1, k, [low, 'flush', 'full', 'flush']); plate(out, s, [r, H - r, W - r, H], -D, 0, C1, k, ['full', 'flush', high, 'flush']);
+      if (!lid && W > 2 && H > 2) { const L = Math.hypot(W - r, H - r), c = (W - r) / L, e = (H - r) / L, f = i % 3 ? -1 : 1, u = s.u.map((v, j) => v * c * f + s.v[j] * e), v = s.u.map((v, j) => -v * e * f + s.v[j] * c), o = s.at(f > 0 ? r / 2 : W - r / 2, r / 2).map((x, j) => x - v[j] * SUNK.brace); plate(out, side(o, u, v, s.n), [0, 0, L, SUNK.brace * 2], -D, -SUNK.over, .012, [MADE.board, b.room, L, .26]); } });
+  }
+  /** A steel cabinet with drawers on its two long sides, under a wooden top. */
+  function cabinet(out, b, d) {
+    const [x0, , z0] = b.at, [x1, h, z1] = b.to, I = SUNK.top, P = SUNK.plinth, lo = [x0 + I, P - .02, z0 + I], hi = [x1 - I, h - I, z1 - I], long = x1 - x0 > z1 - z0, room = b.room;
+    block(out, [x0, h - I, z0], [x1, h, z1], .022, MADE.desk, room); block(out, [x0 + SUNK.foot, 0, z0 + SUNK.foot], [x1 - SUNK.foot, P, z1 - SUNK.foot], 0, MADE.dark, room, ['y-', 'y+']); block(out, lo, hi, .012, MADE.paint, room, ['y+']);
+    sidesOf(lo, hi).slice(0, 4).forEach((s, i) => { const { W, H } = s; if (i < 2 !== long) { plate(out, s, [.10, .10, W - .10, H - .10], 0, SUNK.top - SUNK.end, .012, [MADE.paint, room, W, H]); return; }
+      const many = Math.max(1, Math.round(W / 1.45)), g = .028, w = (W - g) / many, rows = 2, t = (H - g) / rows; for (let c = 0; c < many; c++) for (let r = 0; r < rows; r++) { const a0 = g + c * w, a1 = a0 + w - g, b0 = g + r * t, b1 = b0 + t - g, m = (a0 + a1) / 2, y = b1 - .20, q = SUNK.top - SUNK.drawer; plate(out, s, [a0, b0, a1, b1], 0, q, .012, [MADE.paint, room, a1 - a0, b1 - b0]); for (const e of [-.20, .20]) pipe(out, s.at(m + e, y, q), s.at(m + e, y, q + .052), .014, MADE.zinc, room, 6); pipe(out, s.at(m - .25, y, q + .056), s.at(m + .25, y, q + .056), .020, MADE.zinc, room, 8, true); plate(out, s, [m - .17, y - .32, m + .17, y - .17], q, q + .010, .006, [MADE.zinc, room, .34, .15]); const e = [[m - .15, y - .30], [m + .15, y - .30], [m + .15, y - .19], [m - .15, y - .19]]; face(out, e.map(([a, c2]) => s.at(a, c2, q + .0115)), s.n, e, [MADE.paper, room, 0, 0]); } });
+    for (let i = 0; i < 3; i++) { const cx = mix(x0 + .7, x1 - .7, d()), cz = mix(z0 + .7, z1 - .7, d()), a = d() * .9 - .45 + (long ? 0 : Math.PI / 2), c = Math.cos(a), s = Math.sin(a), w = .354, l = .458; face(out, [[-w, -l], [w, -l], [w, l], [-w, l]].map(([u, v]) => [cx + u * c - v * s, h + .004 + i * .002, cz + u * s + v * c]), [0, 1, 0], [[0, 0], [w * 2, 0], [w * 2, l * 2], [0, l * 2]], [MADE.paper, room, w * 2, l * 2]); }
+  }
+  /** A steel drum: two ribs rolled into it, a rim, and a sunk lid with its two plugs. */
+  function drum(out, b) {
+    const r = Math.min(b.to[0] - b.at[0], b.to[2] - b.at[2]) / 2, H = b.to[1], x = (b.at[0] + b.to[0]) / 2, z = (b.at[2] + b.to[2]) / 2, q = r - SUNK.skin, rib = h => [[q, h - .10], [q + .035, h - .06], [r, h - .02], [r, h + .02], [q + .035, h + .06], [q, h + .10]];
+    turned(out, x, z, [[r, 0], [r, .07], [q, .12], ...rib(H / 3), ...rib(H * 2 / 3), [q, H - .11], [r, H - .07], [r, H - .012], [r - .012, H], [q + .006, H], [q - .006, H - SUNK.lid], [0, H - SUNK.lid]], MADE.drum, b.room, 36); for (const [s, w] of [[.62, .11], [-.62, .065]]) turned(out, x + r * s, z, [[w, H - .085], [w, H - .035], [w * .72, H - .030], [0, H - .030]], MADE.steel, b.room, 12);
+  }
+  /** A concrete pillar. Its corners are cut, as a form leaves them. */
+  function pillar(out, b) {
+    const c = .11, [x0, y0, z0] = b.at, [x1, y1, z1] = b.to, k = [MADE.pillar, b.room, x1 - x0, y1 - y0], up = (p, q, n, a, e) => face(out, [[p[0], y0, p[1]], [q[0], y0, q[1]], [q[0], y1, q[1]], [p[0], y1, p[1]]], unit(n), [[a, y0], [e, y0], [e, y1], [a, y1]], k);
+    for (const [z, n] of [[z0, -1], [z1, 1]]) up([x0 + c, z], [x1 - c, z], [0, 0, n], x0 + c, x1 - c); for (const [x, n] of [[x0, -1], [x1, 1]]) up([x, z0 + c], [x, z1 - c], [n, 0, 0], z0 + c, z1 - c);
+    for (const [x, n] of [[x0, 1], [x1, -1]]) for (const [z, m] of [[z0, 1], [z1, -1]]) up([x + n * c, z], [x, z + m * c], [-n, 0, -m], x, x + c * 1.4);
+  }
+  /** A door that goes up: a steel leaf with pressed panels. It belongs to the room in front of it, and its far side is lit by the one behind. */
+  function door(out, b, back) {
+    const [x0, y0, z0] = b.at, [x1, y1, z1] = b.to, t = .03; boxOf(out, [x0, y0, z0 + t], [x1, y1, z1 - t], MADE.door, b.room, { back, top: true, own: true });
+    for (const [s, room] of [[sidesOf([x0, y0, z0 + t], [x1, y1, z1 - t])[0], b.room], [sidesOf([x0, y0, z0 + t], [x1, y1, z1 - t])[1], back]]) for (let c = 0; c < 2; c++) for (let r = 0; r < 6; r++) { const W = s.W / 2, H = s.H / 6; plate(out, s, [c * W + .05, r * H + .05, (c + 1) * W - .05, (r + 1) * H - .05], 0, t, .022, [MADE.door, room, s.W, s.H], undefined, [MADE.door, b.room, s.W, s.H]); }
+  }
+  /** The frame around a doorway, on one side of its wall. s: that side, as a place to build on, with x along it. */
+  function frame(out, s, a, b, h, room) { const J = .26, k = [MADE.paint, room, J, h], d = .06; plate(out, s, [a - J, 0, a, h + J], 0, d, .016, k, ['flush', 'full', 'full', 'full']); plate(out, s, [b, 0, b + J, h + J], 0, d, .016, k, ['flush', 'full', 'full', 'full']); plate(out, s, [a, h, b, h + J], 0, d, .016, [MADE.paint, room, b - a, J], ['full', 'flush', 'full', 'flush']); }
+  /** Everything on a room's walls and under its ceiling: lamps, neon, the fire main, cables, a fuse box and an extinguisher. None of it is in your way. */
+  function fittings(out, signs, r, last) {
+    const { i, x0, x1, z0, z1, out: o } = r, [dw, dh] = DOOR, P = MADE.paint, Z = MADE.zinc, wall = z1 + THICK, deep = z1 - z0;
+    for (const [y, n, kind] of [[0, 1, MADE.floor], [TALL, -1, MADE.ceiling]]) face(out, [[x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1]], [0, n, 0], [[x0, z0], [x1, z0], [x1, z1], [x0, z1]], [kind, i, 1, 1]);
+    face(out, [[o - 2, 0, z1], [o + 2, 0, z1], [o + 2, 0, wall], [o - 2, 0, wall]], [0, 1, 0], [[o - 2, z1], [o + 2, z1], [o + 2, wall], [o - 2, wall]], [MADE.floor, i, 1, 1]);
+    /* the strip lights: a tray with a ribbed cover over two tubes, in lengths of about four feet */
+    for (const q of new Set(r.bars)) { const x = mix(x0, x1, q), a = z0 + 1.5, b = z1 - 1.5, n = Math.floor((b - a) / 4 + .5); boxOf(out, [x - .22, 8.72, a], [x + .22, 8.90, b], MADE.lamp, i, { top: false, own: true }); block(out, [x - .30, 8.86, a - .1], [x + .30, TALL, b + .1], .02, P, i, ['y+']); for (const z of [a - .05, b + .05]) block(out, [x - .255, 8.69, z - .05], [x + .255, 8.88, z + .05], .012, P, i, ['y+']); for (let j = 1; j < n; j++) { const z = mix(a, b, j / n); block(out, [x - .232, 8.708, z - .018], [x + .232, 8.88, z + .018], 0, P, i, ['y+']); } }
+    /* the neon: a glass tube on clips in front of a steel channel */
+    for (const [x, s] of [[x0, 1], [x1, -1]]) { const lo = (a, b) => Math.min(x + a * s, x + b * s), hi = (a, b) => Math.max(x + a * s, x + b * s); pipe(out, [x + .16 * s, 8.45, z0 + .4], [x + .16 * s, 8.45, z1 - .4], .05, MADE.neon, i, 10, true); boxOf(out, [lo(0, .06), 8.35, z0 + .3], [hi(0, .06), 8.55, z1 - .3], MADE.steel, i, { own: true }); for (let j = 0, n = Math.round(deep / 3); j <= n; j++) { const z = mix(z0 + .55, z1 - .55, j / n); block(out, [lo(.05, .22), 8.392, z - .022], [hi(.05, .22), 8.508, z + .022], 0, MADE.steel, i); }
+      /* a cable in its pipe along the wall, down to a box: a switch on one side, the fuses on the other */
+      const c = x + .045 * s, y = 7.35, zc = z0 + deep * (s > 0 ? .42 : FUSES); pipe(out, [c, y, z0], [c, y, z1], .040, Z, i, 8); for (let j = 0, n = Math.round(deep / 6); j <= n; j++) { const z = mix(z0 + .8, z1 - .8, j / n); block(out, [lo(0, .012), y - .10, z - .03], [hi(0, .012), y + .10, z + .03], 0, Z, i); pipe(out, [c, y, z - .03], [c, y, z + .03], .050, Z, i, 8, true); } block(out, [lo(0, .15), y - .19, zc - .19], [hi(0, .15), y + .19, zc + .19], .014, P, i);
+      if (s > 0) { pipe(out, [c, 4.2, zc], [c, y - .19, zc], .040, Z, i, 8); block(out, [lo(0, .11), 3.92, zc - .12], [hi(0, .11), 4.24, zc + .12], .014, P, i); block(out, [lo(.11, .125), 3.96, zc - .09], [hi(.11, .125), 4.20, zc + .09], .005, Z, i); block(out, [lo(.12, .17), 4.05, zc - .018], [hi(.12, .17), 4.12, zc + .018], .004, MADE.dark, i); }
+      else { pipe(out, [c, 5.0, zc], [c, y - .19, zc], .040, Z, i, 8); block(out, [lo(0, .24), 2.6, zc - .72], [hi(0, .24), 5.0, zc + .72], .022, P, i); const f = side([x + .24 * s, 2.6, zc - .72], [0, 0, 1], [0, 1, 0], [s, 0, 0]); plate(out, f, [.07, .07, 1.37, 2.33], 0, .022, .014, [P, i, 1.30, 2.26]); pipe(out, f.at(.22, 1.2, .022), f.at(.22, 1.2, .06), .055, Z, i, 12, true); block(out, [lo(.29, .31), 3.72, zc - .56], [hi(.29, .31), 3.88, zc - .44], .004, MADE.dark, i); for (const v of [.25, 2.1]) pipe(out, f.at(1.40, v, -.01), f.at(1.40, v + .18, -.01), .028, Z, i, 8, true); } }
+    /* the fire main */
+    { const x = (x0 + x1) / 2 + .95, y = 8.76, red = MADE.red; pipe(out, [x, y, z0], [x, y, z1], .085, red, i, 12); for (let j = 0, n = Math.max(1, Math.round(deep / 8)); j <= n; j++) { const z = mix(z0 + 1.1, z1 - 1.1, j / n); pipe(out, [x, y, z - .035], [x, y, z + .035], .097, Z, i, 12, true); pipe(out, [x, y + .09, z], [x, TALL, z], .016, Z, i, 6); } for (let j = 0, n = Math.max(1, Math.round(deep / 10)); j < n; j++) { const z = mix(z0, z1, (j + .5) / n); pipe(out, [x, y, z - .09], [x, y, z + .09], .108, red, i, 12, true); pipe(out, [x, 8.50, z], [x, y - .08, z], .030, Z, i, 8); pipe(out, [x, 8.485, z], [x, 8.50, z], .072, Z, i, 12, true); } }
+    /* the way out: its frame on both sides, and the lamp over it */
+    frame(out, side([0, 0, z1], [1, 0, 0], [0, 1, 0], [0, 0, -1]), o - dw / 2, o + dw / 2, dh, i); if (!last) frame(out, side([0, 0, wall], [1, 0, 0], [0, 1, 0], [0, 0, 1]), o - dw / 2, o + dw / 2, dh, i + 1);
+    block(out, [o - .98, 7.56, z1 - .09], [o + .98, 7.82, z1], .02, P, i, ['z+']); boxOf(out, [o - .90, 7.60, z1 - .13], [o + .90, 7.78, z1 - .08], MADE.sign, i, { own: true });
+    if (i === 0) { const s = side([-1.9, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]); frame(out, side([0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]), -1.9, 1.9, dh, 0); for (const c of [0, 1.9]) for (const [a, b] of [[.1, 2.5], [2.6, 4.4], [4.5, 7.1]]) plate(out, s, [c + .05, a, c + 1.85, b], 0, .035, .02, [P, 0, 1.8, b - a]); face(out, [[0, 0], [3.8, 0], [3.8, dh], [0, dh]].map(([a, b]) => s.at(a, b, .004)), [0, 0, 1], [[0, 0], [3.8, 0], [3.8, dh], [0, dh]], [P, 0, 3.8, dh]); pipe(out, s.at(1.72, 3.3, .09), s.at(1.72, 4.1, .09), .03, Z, 0, 8, true); pipe(out, s.at(2.08, 3.3, .09), s.at(2.08, 4.1, .09), .03, Z, 0, 8, true); }
+    /* the room's name on one side of the way out, and an extinguisher on the other */
+    const to = o - x0 > 8.2 ? -1 : 1, x = o + to * 5, w = 2.6; if (x - w > x0 && x + w < x1) face(signs, [[x - w, 4.1, z1 - .015], [x + w, 4.1, z1 - .015], [x + w, 6.1, z1 - .015], [x - w, 6.1, z1 - .015]], [0, 0, -1], [[0, 0], [1, 0], [1, 1], [0, 1]], [MADE.name, i, 1, 1]);
+    const e = o - to * (dw / 2 + 1.0); if (e > x0 + .5 && e < x1 - .5) { const z = z1 - .27; turned(out, e, z, [[.17, 2.30], [.20, 2.34], [.20, 3.36], [.185, 3.44], [.14, 3.52], [.07, 3.57], [.05, 3.60], [0, 3.60]], MADE.red, i, 24); pipe(out, [e, 3.58, z], [e, 3.70, z], .045, Z, i, 10, true); block(out, [e - .03, 3.68, z - .20], [e + .03, 3.73, z + .05], .008, MADE.dark, i); block(out, [e - .025, 3.77, z - .18], [e + .025, 3.81, z + .04], .008, MADE.dark, i); const hose = [[.05, 3.66, 0], [.20, 3.62, -.02], [.27, 3.45, -.04], [.27, 3.1, -.05], [.24, 2.75, -.06]].map(([a, y, d]) => [e + a, y, z + d]); for (let j = 1; j < hose.length; j++) pipe(out, hose[j - 1], hose[j], .026, MADE.dark, i, 8, j === 4); block(out, [e - .06, 2.6, z + .19], [e + .06, 3.3, z1], .008, MADE.steel, i); for (const y of [2.7, 3.2]) turned(out, e, z, [[.201, y], [.208, y + .005], [.208, y + .055], [.201, y + .06]], MADE.steel, i, 24); const s = side([e - .22, 4.35, z1], [1, 0, 0], [0, 1, 0], [0, 0, -1]); plate(out, s, [0, 0, .44, .62], 0, .012, .006, [MADE.red, i, .44, .62]); }
+  }
+  /** The whole course: every room's triangles, the names on the walls, the stand a target is on, and what throws shadows in each room, a little smaller than it looks, so that nothing lies in its own. */
+  function shapes(course) {
+    const parts = course.rooms.map(() => []), signs = [], stands = course.rooms.map(() => []), d = dice(course.seed + 77), end = course.rooms.length - 1;
+    for (const b of course.boxes) {
+      const out = parts[b.room], back = Math.min(b.room + 1, end), kind = MADE[b.is], r = course.rooms[b.room], low = b.is === 'wall' && b.to[1] < TALL - .01;
+      if (b.is === 'crate') crate(out, b); else if (b.is === 'desk') cabinet(out, b, d); else if (b.is === 'drum') drum(out, b); else if (b.is === 'pillar') pillar(out, b); else if (b.is === 'door') door(out, b, back); else { boxOf(out, b.at, b.to, kind, b.room, { back: b.between ? back : b.room, top: false }); if (low) block(out, [b.at[0] - .05, b.to[1] - .09, b.at[2] - .05], [b.to[0] + .05, b.to[1] + .012, b.to[2] + .05], .02, MADE.steel, b.room); }
+      if (b.is === 'door' || b.between || !(b.at[0] > r.x0 - .1 && b.to[0] < r.x1 + .1 && b.at[2] > r.z0 - .1)) continue; const cx = (b.at[0] + b.to[0]) / 2, cz = (b.at[2] + b.to[2]) / 2, w = (b.to[0] - b.at[0]) / 2, l = (b.to[2] - b.at[2]) / 2, put = (a, c) => stands[b.room].push([cx - a, b.at[1], cz - c, 1, cx + a, b.to[1], cz + c, kind]);
+      if (b.is === 'drum') { const q = Math.min(w, l); put(q * .94, q * .30); put(q * .30, q * .94); put(q * .70, q * .70); } else { const s = { crate: .10, desk: .16, pillar: .065 }[b.is] ?? 0; put(w - s, l - s); }
+    }
+    course.rooms.forEach((r, i) => { fittings(parts[i], signs, r, i === end); const z = r.z0 + (r.z1 - r.z0) * FUSES, s = .03; stands[i].push([r.x1 - .24 + s, 2.6 + s, z - .72 + s, 1, r.x1, 5.0 - s, z + .72 - s, MADE.paint]); });   // the fuse box hangs out far enough to throw a shadow too
+    for (const t of course.targets) if (t.how === 'slide') { block(parts[t.room], [t.x - 7, 0, t.z - .18], [t.x + 7, .10, t.z + .18], .02, MADE.steel, t.room, ['y-']); block(parts[t.room], [t.x - 7, .10, t.z - .05], [t.x + 7, .115, t.z + .05], 0, MADE.dark, t.room, ['y-']); }
+    const stand = []; turned(stand, 0, 0, [[.95, 0], [.95, .07], [.92, .10], [.62, .10]], MADE.steel, 0, 40); turned(stand, 0, 0, [[.62, .10], [.60, .16], [.16, .17], [0, .17]], MADE.lit, 0, 40); turned(stand, 0, 0, [[.17, .165], [.17, .30], [.11, .34], [.11, 2.27], [.16, 2.29], [.16, 2.35], [0, 2.35]], MADE.steel, 0, 20);
+    return { parts, signs, stand, stands };
+  }
+  /** How far behind the front of its box something really is where a line from `from` along `way` met it, along that line. m: what meets() gave. */
+  function sunk(m, from, way) {
+    const b = m?.box, n = m?.face; if (!b || !n) return 0; const p = from.map((v, i) => v + way[i] * m.far), c = Math.abs(way[0] * n[0] + way[1] * n[1] + way[2] * n[2]); let d = 0;
+    if (b.is === 'crate') {
+      const k = n[0] ? 0 : n[1] ? 1 : 2, [a, h] = [[2, 1], [0, 2], [0, 1]][k], W = b.to[a] - b.at[a], H = b.to[h] - b.at[h], x = p[a] - b.at[a], y = p[h] - b.at[h], r = SUNK.rim; if (Math.min(x, y, W - x, H - y) > r) d = SUNK.crate;
+      if (d && k !== 1 && W > 2 && H > 2) { const f = (k === 2) === (n[k] < 0) ? 1 : -1, L = Math.hypot(W - r, H - r); if (Math.abs(((x - (f > 0 ? r / 2 : W - r / 2)) * f * (H - r) - (y - r / 2) * (W - r)) / L) < SUNK.brace) d = SUNK.over; }
+    } else if (b.is === 'desk' && !n[1]) { const long = b.to[0] - b.at[0] > b.to[2] - b.at[2] ? 2 : 0; d = p[1] > b.to[1] - SUNK.top ? 0 : p[1] < SUNK.plinth ? SUNK.foot : n[long] ? SUNK.drawer : SUNK.end; }
+    else if (b.is === 'drum') { const h = b.to[1], y = p[1], r = Math.min(b.to[0] - b.at[0], b.to[2] - b.at[2]) / 2, rib = Math.min(Math.abs(y - h / 3), Math.abs(y - h * 2 / 3)) < .05 || y < .09 || y > h - .09; d = !n[1] ? rib ? 0 : SUNK.skin : Math.hypot(p[0] - (b.at[0] + b.to[0]) / 2, p[2] - (b.at[2] + b.to[2]) / 2) > r - SUNK.skin ? 0 : SUNK.lid; }
+    return Math.min(d / Math.max(c, .2), .4);
+  }
+  /** What a line meets, and how far away the thing itself is there: for holes, a laser's dot and whatever falls. */
+  function touch(course, from, way, open, most) { const m = meets(course, from, way, open, most); return m && { ...m, far: m.far + sunk(m, from, way) }; }
+
+  const core = { shapes, touch, sunk, MADE, SUNK, dice, stance, STANCE, ROOMS, TALL, THICK, DOOR, EYES, BODY, SHOWS, lay, roomAt, step, meets, clear, gel, through, zone, habit, wound, slowed, shoot, local, world, gone, HINGE, ARM, strike, done, mark, par, grade, total, run, aimAt, route, search, stands, LOW, LEAN, MOVES, inView, leanRoom, leanSide, corner, maneuver };
   if (typeof module === 'object') module.exports = core; root.CourseCore = core;
 })(globalThis);

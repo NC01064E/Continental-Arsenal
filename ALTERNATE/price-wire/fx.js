@@ -230,7 +230,8 @@ void main(){float t=uNow.x-aA.w;gl_Position=vec4(0.,0.,9.,1.);vP=vec3(0.);vB=1.;
   vec3 size=aC.w*vec3(1.,mix(.6,1.,r2)*aM.z,mix(.55,1.,r3)*aM.w);mat3 R=turn(vec3(0.,1.,0.),r1*6.28);vec3 k=normalize(vec3(r1-.5,r2-.5,r3-.5)+1e-3);float ang=aM.y*(land-m)*(1.-rest)+(aK.x>1.5||rest>0.?.0:.6*r2)+(t<land?0.:.10*r2);R=R*turn(k,ang);
   int f=gl_VertexID/3;vec3 a=R*(C[I[f*3]]*size),b=R*(C[I[f*3+1]]*size),c=R*(C[I[f*3+2]]*size),q=gl_VertexID%3==0?a:gl_VertexID%3==1?b:c;vec3 nn=cross(b-a,c-a);vN=nn/max(length(nn),1e-12);p.y+=min(abs(size.y),abs(size.x))*.55*step(land,t);vP=p+q*.6;vB=f==0?float(gl_VertexID%3==2):f==1?float(gl_VertexID%3==1):1.;gl_Position=uP*vec4(vP,1.);}`,
       gls => `in vec3 vP;in float vB;flat in vec3 vN;flat in vec4 vC;flat in float vK;out vec4 o;${gls}
-void main(){vec3 V=dir(uEye-vP),n=dot(vN,V)<0.?-vN:vN,dif=vec3(0.),spe=vec3(0.);bool glass=vK>3.5&&vK<4.5;extra(vP,n,V,glass?.02:.35,vec3(glass?.08:.04),dif,spe);vec3 E=air(vP+vec3(0.,.1,0.)),s=side(vP);vec3 c=vC.rgb*(E*max(1.+.85*dot(s,n),.12)+dif);if(glass){vec3 R=reflect(-V,n);float e=1.-smoothstep(.05,.05+max(1.6*fwidth(vB),.02),vB);c=c*.34+E*(e*2.6+pow(max(dot(dir(s+vec3(0.,.6,0.)),R),0.),14.)*4.+.04+.4*min(vC.r,vC.b));}o=fit(vec4(haze(c+spe*(glass?1.:.4),vP),1.));}`],
+/* glass lets light through and is not lit up by it as paint is, so right under a lamp it stays dark. That goes for the bright edge too: seen flat, a small piece is nearly all edge. uMid: half of what is usual in this place */
+uniform float uMid;void main(){vec3 V=dir(uEye-vP),n=dot(vN,V)<0.?-vN:vN,dif=vec3(0.),spe=vec3(0.);bool glass=vK>3.5&&vK<4.5;extra(vP,n,V,glass?.02:.35,vec3(glass?.08:.04),dif,spe);vec3 E=air(vP+vec3(0.,.1,0.)),s=side(vP);vec3 c=vC.rgb*(E*max(1.+.85*dot(s,n),.12)+dif);if(glass){vec3 R=reflect(-V,n);float e=1.-smoothstep(.05,.05+max(1.6*fwidth(vB),.02),vB);float k=min(1.,uMid*3./max(dot(E,vec3(.2126,.7152,.0722)),1e-5));float w=max(dot(dir(s+vec3(0.,.6,0.)),R),0.);c=c*.34*k+E*min(1.,k*1.5)*(e*2.6+pow(max(w,0.),90.)*4.+(pow(max(w,0.),14.)*4.+.04+.4*min(vC.r,vC.b))*k);}o=fit(vec4(haze(c+spe*(glass?1.:.4),vP),1.));}`],
     /* what a round leaves in a surface. The hole is laid over the wall by brightening and darkening what is already there, so it takes the wall's own light, its shadows and its shine */
     holes: [`layout(location=0)in vec4 aA;layout(location=1)in vec4 aN;layout(location=2)in vec4 aL;layout(location=3)in vec4 aC;uniform mat4 uP;uniform vec3 uEye;uniform vec2 uNow;out vec2 vQ;out vec3 vP;flat out vec4 vN,vC,vL;flat out vec3 vS,vU;flat out vec2 vR;
 const vec2 Q[6]=vec2[6](vec2(-1.,-1.),vec2(1.,-1.),vec2(1.,1.),vec2(-1.,-1.),vec2(1.,1.),vec2(-1.,1.));
@@ -341,7 +342,7 @@ void main(){float f=float(gl_VertexID),B=15.;vec3 s=vec3(h1(f*1.13+.7),h1(f*2.31
 
     const sways = house?.mesh?.sways, stir = sways?.list?.length && !calm() ? stirring(worded(sways.list, map.parts), (at => i => at.get(i))(new Map(parts.boxes.map(b => [b.i, { lo: b.lo, hi: b.hi, lit: b.p.glow || b.p.m === 'lamp' }]))), parts.boxes.filter(b => !b.p.sways && !b.p.turn && (['box', 'quad', 'pierced'].includes(b.p.p) || ['extrude', 'arch'].includes(b.p.p) && Math.min(b.hi[0] - b.lo[0], b.hi[2] - b.lo[2]) < 1.5))) : null, gone2 = new WeakMap(), fires = (map?.fires ?? []).slice(0, 4).map((q, i) => ({ ...q, seed: i * .413 + .2, up: 0, next: 1 + d(), snap: 0 })); let swung = null, burn = 0, from2 = null;
     const fx = {
-      map, house, stir, floorOf, live, close, wet: (x, z) => wet(x, z), get now() { return now; }, get heat() { return heat; }, get glows() { return now < glows || fires.length > 0; }, get sparks() { return now < glows; }, fires, warm: false,
+      map, house, stir, floorOf, live, close, small, get calm() { return calm(); }, wet: (x, z) => wet(x, z), get now() { return now; }, get heat() { return heat; }, get glows() { return now < glows || fires.length > 0; }, get sparks() { return now < glows; }, fires, warm: false,
       /** What is at a point on something solid: a name in TAKES, and the part. */
       what(at, face, is) { const p = map ? parts.at(at, face) : null; return { kind: kindOf(p?.m, is), part: p }; },
       /**
@@ -367,7 +368,7 @@ void main(){float f=float(gl_VertexID),B=15.;vec3 s=vec3(h1(f*1.13+.7),h1(f*2.31
       step(at, run, still = false) { const on = floorOf(at[0], at[2]); if (on === 'water' || map?.rain && wet(at[0], at[2])) fx.splash([at[0], floorAt(at[0], at[2]), at[2]], run ? .42 : .14, run ? .55 : .22); else if (run && !still && on !== 'marble' && on !== 'tile') cloud(0, [at[0], floorAt(at[0], at[2]) + .05, at[2]], [r1() * .5, .5, r1() * .5], 1.1, TAKES[on]?.dust.c ?? [.4, .4, .4], .12, { show: .07, grow: 3.4, drag: 4 }); return on; },
       /** Somebody is hit: the dust of their coat, and a short dark mist. lined: it was stopped. */
       body(at, way, { k = 1, lined = null, c = [.10, .10, .11], ftlb = 360 } = {}) {
-        const back = way.map(v => -v), s = bite(ftlb) * k ** .5, rest = calm() ? .4 : 1; for (let i = 0; i < 3; i++) cloud(0, add(at, back, .24), jitter(back, .7).map(v => v * (3 + 5 * d())), .7 + .7 * d(), c.map(v => v * .45 + .30), .10 * s, { drag: 6, pull: 1, grow: 4.5, show: .58 * rest });   /* it starts a hand's width out, as the shape a round is stopped by lies inside the coat */ for (let i = 0; i < 6 * k; i++) chip(add(at, back, .05), jitter(back, .9).map(v => v * (2 + 5 * d())), c, .012 + .014 * d(), 3, { drag: 3.5 });
+        const back = way.map(v => -v), s = bite(ftlb) * k ** .5, rest = calm() ? .4 : 1; for (let i = 0; i < 3; i++) cloud(0, add(at, back, .24), jitter(back, .7).map(v => v * (3 + 5 * d())), .7 + .7 * d(), c.map(v => v * .45 + .30), .10 * s, { drag: 6, pull: 1, grow: 4.5, show: .58 * rest });   /* it starts a hand's width out, as the shape a round is stopped by lies inside the coat */ for (let i = 0; i < 9 * k; i++) { const pale = .06 + .14 * d(); chip(add(at, back, .05), jitter(back, .9).map(v => v * (3 + 6 * d())), c.map(v => v * .8 + pale), .018 + .018 * d(), 5, { drag: 3.4, spin: 6 }); }
         if (lined) { if (!calm()) for (let i = 0; i < (lined === 'plate' || lined === 'helmet' ? 14 : 4); i++) cloud(2, add(at, back, .05), jitter(back, .9).map(v => v * (10 + 26 * d())), .10 + .2 * d(), [1, 1, 1], .004, { drag: 2.4, pull: G, low: floorAt(at[0], at[2]), grow: 0, sway: .015, show: .8 }); } else { cloud(0, add(at, back, .26), back.map(v => v * 2.4), .42, [.060, .007, .008], .09 * s, { drag: 6, pull: 2, grow: 3.6, show: .52 * rest }); cloud(0, add(at, way, .5), way.map(v => v * 4), .5, [.055, .006, .007], .07 * s, { drag: 6, pull: 2, grow: 4, show: .38 * rest * (ftlb > 700 ? 1.2 : .6) }); }
       },
       /** A muzzle flash with its smoke. at: the muzzle, way: where it points. gun: { kind, inches, ftlb, hush }. mine: it is yours, close to your eye. */
@@ -478,6 +479,7 @@ void main(){float f=float(gl_VertexID),B=15.;vec3 s=vec3(h1(f*1.13+.7),h1(f*2.31
 
   /* ---------- a frame ---------- */
   /** Draws it all. s: what the stage hands over, written down at the top of e_stage.js. A place with no `glsl` and `tell` gets one plain light, from light(eye). */
+  const PLUME = 2.4, BEND = .015;      // how far above the flames the air still trembles, in feet, and how much it bends light at most, in radians
   const leave = new Set();       // for measuring and for finding faults: what not to draw
   /** The sheets of every fire in view: fewer when one fills the picture. */
   function blazes(u, list, fx) { gl.uniform4fv(u.uRise, fx.rise()); gl.bindVertexArray(gpu.none); for (const { q, near } of list) { gl.uniform4f(u.uFA, ...q.at, q.seed); gl.uniform4f(u.uFB, ...q.size, q.up); gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, near > .8 ? 3 : 5); } }
@@ -488,7 +490,7 @@ void main(){float f=float(gl_VertexID),B=15.;vec3 s=vec3(h1(f*1.13+.7),h1(f*2.31
       const a = new Float32Array(16), c = new Float32Array(12), to = (s.mid ?? .3) * 14 / 147, thick = 1.6 + 2.4 * clamp(fx.heat); (s.points ?? []).slice(0, 4).forEach((q, i) => { a.set([...q.at, i ? 2 : thick], i * 4); c.set(q.c.map(v => v * to), i * 3); }); gl.uniform4fv(u.uGlA, a); gl.uniform3fv(u.uGlC, c);
       const b = new Float32Array(8), d = new Float32Array(8), e = new Float32Array(6); (s.lamps ?? []).slice(0, 2).forEach((q, i) => { b.set([...q.at, 1], i * 4); d.set([...q.dir, q.tight ?? 260], i * 4); e.set(q.c, i * 3); }); if (u.uBeA) { gl.uniform4fv(u.uBeA, b); gl.uniform4fv(u.uBeD, d); gl.uniform3fv(u.uBeC, e); }
     };
-    const use = k => { const { p, u } = K[k]; gl.useProgram(p); (s.glsl ? s.tell : plain)(u); if (u.uGlA) lit(u); if (u.uLite) gl.uniform1f(u.uLite, 0); if (u.uP) gl.uniformMatrix4fv(u.uP, false, s.uP); if (u.uEye) gl.uniform3fv(u.uEye, s.eye); if (u.uRight) { gl.uniform3fv(u.uRight, s.right); gl.uniform3fv(u.uUp, s.up); } if (u.uNow) gl.uniform2f(u.uNow, s.t, px); if (u.uClose) gl.uniform2f(u.uClose, ...fx.close); if (u.uHot) gl.uniform3fv(u.uHot, hot); if (u.uSoft) gl.uniform4f(u.uSoft, s.depth ? 1 : 0, 1 / s.w, 1 / s.h, 0); return u; };
+    const use = k => { const { p, u } = K[k]; gl.useProgram(p); (s.glsl ? s.tell : plain)(u); if (u.uGlA) lit(u); if (u.uLite) gl.uniform1f(u.uLite, 0); if (u.uP) gl.uniformMatrix4fv(u.uP, false, s.uP); if (u.uEye) gl.uniform3fv(u.uEye, s.eye); if (u.uRight) { gl.uniform3fv(u.uRight, s.right); gl.uniform3fv(u.uUp, s.up); } if (u.uNow) gl.uniform2f(u.uNow, s.t, px); if (u.uClose) gl.uniform2f(u.uClose, ...fx.close); if (u.uMid) gl.uniform1f(u.uMid, s.mid ?? .3); if (u.uHot) gl.uniform3fv(u.uHot, hot); if (u.uSoft) gl.uniform4f(u.uSoft, s.depth ? 1 : 0, 1 / s.w, 1 / s.h, 0); return u; };
     gl.activeTexture(gl.TEXTURE13); gl.bindTexture(gl.TEXTURE_2D, gpu.noise); if (s.depth) { gl.activeTexture(gl.TEXTURE14); gl.bindTexture(gl.TEXTURE_2D, s.depth); } gl.disable(gl.CULL_FACE); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND);
     if ((n.bits || least) && !leave.has('bits')) { use('bits'); gl.bindVertexArray(gpu.bits.v); gl.drawArraysInstanced(gl.TRIANGLES, 0, 12, Math.max(least, n.bits)); }
     if ((n.loose.some(Boolean) || least) && !leave.has('loose')) { use('loose'); n.loose.forEach((c, i) => { if (!c && !least) return; const m = gpu.loose[i]; gl.bindVertexArray(m.v); gl.drawArraysInstanced(gl.TRIANGLES, 0, m.count, Math.max(least, c)); }); }
@@ -500,15 +502,28 @@ void main(){float f=float(gl_VertexID),B=15.;vec3 s=vec3(h1(f*1.13+.7),h1(f*2.31
     gl.bindVertexArray(null); gl.disable(gl.BLEND); gl.depthMask(true); gl.enable(gl.DEPTH_TEST);
   }
   /**
-   * The flames and sparks once more, as a mirror or a wet floor shows them. The stage calls it after it has drawn what stands in the mirror. It does nothing while nothing glows.
+   * The flames and sparks once more, as a mirror shows them. (Not for the wet floor: its picture is so soft that a flash changed it by 1 in 255.) The stage calls it after it has drawn what stands in the mirror. It does nothing while nothing glows, nor on a phone.
    * s: { uP, eye: of the mirrored view, n: the way the mirror faces, right, up: yours, F, h, t, me: your own eye, hot, mid, pre, glsl: as for draw() }. The stage's stencil and picture stay as they are.
    */
   function mirror(fx, s) {
-    const kit = fx && !leave.has('mirror') && kits.get(s.glsl ?? PLAIN); if (!kit?.ready) return false; fx.move(s.t, s.me ?? s.eye); const l = kit.done.fire.told ? fx.seen(s.uP, s.F) : [], shots2 = fx.sparks || fx.warm; if (!shots2 && !l.length) return false; const { p, u } = kit.done.soft, n = fx.send(), flip = d => add(d, s.n, -2 * dot(d, s.n)); 
+    const kit = fx && !fx.small && !leave.has('mirror') && kits.get(s.glsl ?? PLAIN); if (!kit?.ready) return false; fx.move(s.t, s.me ?? s.eye); const l = kit.done.fire.told ? fx.seen(s.uP, s.F) : [], shots2 = fx.sparks || fx.warm; if (!shots2 && !l.length) return false; const { p, u } = kit.done.soft, n = fx.send(), flip = d => add(d, s.n, -2 * dot(d, s.n)); 
     if (l.length) { const g = kit.done.fire; gl.activeTexture(gl.TEXTURE13); gl.bindTexture(gl.TEXTURE_2D, gpu.noise); gl.enable(gl.DEPTH_TEST); gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.useProgram(g.p); gl.uniformMatrix4fv(g.u.uP, false, s.uP); gl.uniform3fv(g.u.uEye, s.eye); gl.uniform4f(g.u.uSoft, 0, 0, 0, 0); blazes(g.u, l, fx); }
     if (!shots2 || !n.soft && !fx.warm) { gl.bindVertexArray(null); gl.disable(gl.BLEND); gl.depthMask(true); return l.length > 0; }
     gl.useProgram(p); gl.uniformMatrix4fv(u.uP, false, s.uP); gl.uniform3fv(u.uEye, s.eye); gl.uniform3fv(u.uRight, flip(s.right)); gl.uniform3fv(u.uUp, flip(s.up)); gl.uniform2f(u.uNow, s.t, s.F * s.h / 2); gl.uniform3fv(u.uHot, s.hot ? s.hot([1, 1, 1]) : [1, 1, 1].map(v => v * (s.mid ?? .3) * (s.pre ?? 1))); gl.uniform1f(u.uLite, 1); gl.uniform2f(u.uClose, ...fx.close); gl.uniform4f(u.uSoft, 0, 0, 0, 0);
     gl.activeTexture(gl.TEXTURE13); gl.bindTexture(gl.TEXTURE_2D, gpu.noise); gl.enable(gl.DEPTH_TEST); gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.bindVertexArray(gpu.soft.v); gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, Math.max(1, n.soft)); gl.bindVertexArray(null); gl.disable(gl.BLEND); gl.depthMask(true); return true;
   }
-  root.Fx = { ask, open, yours, draw, mirror, core, PLAIN, leave };
+  /**
+   * The air over an open fire trembles. This says where it does in the picture; the film bends what stands behind it. s: { uP, eye, F }, as for draw().
+   * Gives { heat: [x, y, x, y], where the hot air begins and ends, 0 to 1 across and up the picture, warp: [half its width in heights of the picture, feet to such a height, 1 / how far off its near side is, how strongly] }, or null: no fire in view or within 34 feet, burnt down, reduced motion, or a phone.
+   */
+  function heat(fx, s) {
+    if (!fx?.fires.length || fx.small || leave.has('heat') || fx.calm) return null; let best = null;
+    for (const { q } of fx.seen(s.uP, s.F)) {
+      const on = y => { const c = [0, 1, 3].map(r => s.uP[r] * q.at[0] + s.uP[4 + r] * (q.at[1] + y) + s.uP[8 + r] * q.at[2] + s.uP[12 + r]); return [c[0] / c[2] * .5 + .5, c[1] / c[2] * .5 + .5, c[2]]; }, a = on(q.size[1] * .5), b = on(q.size[1] + PLUME), far = Math.min(a[2], b[2]); if (far < 1.2 || best && far > best.far) continue;
+      const dx = q.at[0] - s.eye[0], dz = q.at[2] - s.eye[2], l = Math.hypot(dx, dz) || 1, wide = (Math.abs(dz) * q.size[0] + Math.abs(dx) * q.size[2]) / l, deep = (Math.abs(dx) * q.size[0] + Math.abs(dz) * q.size[2]) / l, k = BEND * Math.min(s.F, 2.5) / 2 * Math.min(1, q.up) * clamp((34 - l) / 16); if (k <= 0) continue;
+      best = { far, heat: [a[0], a[1], b[0], b[1]], warp: [(wide * .5 + .35) * s.F / (2 * a[2]), 2 * a[2] / s.F, 1 / Math.max(.3, a[2] - deep * .5 - .3), k] };
+    }
+    return best;
+  }
+  root.Fx = { ask, open, yours, draw, mirror, heat, core, PLAIN, leave };
 })(globalThis);

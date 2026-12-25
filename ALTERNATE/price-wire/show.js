@@ -141,7 +141,7 @@
      * One item, from its outline, its regions and its surface map. job: { data (RGBA outline), tone, rise (a byte per pixel), w, h, pad, px, py, box,
      * regions, finish, step }. Every region is a solid of its own width; together they are the item, and the relief is cut into that.
      */
-    function carve({ data, tone, rise, w, h, pad, px, py, box, regions, finish, step, loops, skip, left }) {
+    function carve({ data, tone, rise, w, h, pad, px, py, box, regions, finish, step }) {
       const n = w * h, mask = new Uint8Array(n), cover = new Uint8Array(n); let any = 0; const gap = i => { if (rise[i] >= 6) return false; let c = 0; for (const y of [-w, 0, w]) for (let x = -1; x < 2; x++) if (rise[i + y + x] < 6) c++; return c > 4; }, level = i => { if (rise[i] >= 6) return rise[i]; let s = 0, c = 0; for (const y of [-w, 0, w]) for (let x = -1; x < 2; x++) if (rise[i + y + x] >= 6) { s += rise[i + y + x]; c++; } return c ? s / c : 128; };   // a real opening, not a speck left by the picture's compression
       for (let i = 0; i < n; i++) { cover[i] = gap(i) ? 0 : data[i * 4 + 3]; if (cover[i] > 127) { mask[i] = 1; any++; } } if (!any) return null;
       step = step ?? clamp(Math.sqrt(any / 42000), 1.6, 5); const Z = new Float32Array(n), own = new Uint8Array(n), X = x => (x - box[0]) * px + pad, Y = y => (y - box[1]) * py + pad;
@@ -167,18 +167,6 @@
       // Anything no region names keeps the width around it, so nothing is left paper thin.
       for (let i = 0; i < n; i++) if (mask[i] && !own[i]) Z[i] = 6 * px;
       const at = i => regions[own[i] - 1] ?? regions[0], base = Z.slice(), near = blur(base, w, h, 5 * px), far = blur(base, w, h, 22 * px), out = new Uint8Array(n * 4), bump = new Uint8Array(n * 4);
-      if (loops) {   // true solids have their own walls and edges: the picture only adds what is on their faces, and is left out where a real edge is
-        const line = new Uint8Array(n); for (let i = 0; i < n; i++) line[i] = mask[i] && own[i] === own[i + 1 < n ? i + 1 : i] && own[i] === own[i + w < n ? i + w : i] ? 1 : 0; const E = distance(line, w, h), R = new Float32Array(n); for (let i = 0; i < n; i++) if (mask[i]) R[i] = (level(i) / 255 - .5) * 2 * (at(i).up ?? 2) * px * clamp((E[i] - 1 * px) / (4 * px)) * clamp((D[i] - 1.5 * px) / (4 * px));
-        const cut = blur(R, w, h, 2.2 * px), names = [...new Set(regions.map(r => finish[r.m] ? r.m : 'alloy'))], tall = h + names.length, o2 = new Uint8Array(w * tall * 4), b2 = new Uint8Array(w * tall * 4), soft = blur(Float32Array.from(tone), w, h, 5 * px);
-        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-          const i = y * w + x, f = finish[at(i).m] ?? finish.alloy, z = (a, b) => R[clamp(b, 0, h - 1) * w + clamp(a, 0, w - 1)], gx = clamp(-(z(x + 1, y) - z(x - 1, y)) / 2, -3, 3), gy = clamp(-(z(x, y + 1) - z(x, y - 1)) / 2, -3, 3), l = Math.hypot(gx, gy, 1), k = clamp((Math.min(E[i], D[i]) - px) / (3 * px)), v = mix(clamp(soft[i], 60, 150), tone[i], k) / 255;
-          const proud = clamp((R[i] - cut[i]) / (1.5 * px) - .12), s = Math.pow(v / .42, f[5] ?? 1.5) * (1 + 1.5 * proud), o = clamp(1 - Math.max(0, cut[i] - R[i]) / (2.6 * px)) * clamp(1 - Math.max(0, near[i] - base[i]) / (34 * px) - Math.max(0, far[i] - base[i]) / (120 * px), .25, 1);
-          for (let c = 0; c < 3; c++) o2[i * 4 + c] = clamp(Math.sqrt(f[c] * s)) * 255; o2[i * 4 + 3] = clamp(.25 + .75 * o) * 255; b2[i * 4] = (gx / l * .5 + .5) * 255; b2[i * 4 + 1] = (gy / l * .5 + .5) * 255; b2[i * 4 + 2] = clamp(f[3] + (.42 - v) * .35 - .16 * proud, .08, 1) * 255; b2[i * 4 + 3] = f[4] * 255;
-        }
-        names.forEach((m, r) => { const f = finish[m]; for (let x = 0; x < w; x++) { const i = ((h + r) * w + x) * 4; for (let c = 0; c < 3; c++) o2[i + c] = Math.sqrt(f[c]) * 255; o2[i + 3] = 255; b2[i] = b2[i + 1] = 128; b2[i + 2] = f[3] * 255; b2[i + 3] = f[4] * 255; } });
-        const half = (list, no) => pack(solids(loops, list, no), { w, h, pad, px, py, box }, list.map(r => names.indexOf(finish[r.m] ? r.m : 'alloy')), tall);
-        return { ...half(regions, skip), other: left ? half([...regions, ...left.bare.map(([p, m]) => ({ p, m, t: 999, cut: 1, bare: 1 }))], [...skip, ...left.no]) : null, tone: o2, bump: b2, w, h: tall, true: 1 };
-      }
       for (let i = 0; i < n; i++) if (mask[i]) Z[i] += (level(i) / 255 - .5) * 2 * (at(i).up ?? 2) * px * clamp((D[i] - 1) / (4 * px));
       // Right at the outline a steep curve jumps from pixel to pixel; evened out there, the side wall gets a clean top edge.
       { const lip = 7 * px, sum = blur(Z, w, h, 3 * px), all = blur(Float32Array.from(mask), w, h, 3 * px); for (let i = 0; i < n; i++) if (mask[i] && D[i] < lip) { const k = clamp((D[i] - 1.5) / (lip - 1.5)); Z[i] = mix(sum[i] / Math.max(all[i], .05), Z[i], k * k * (3 - 2 * k)); } }
@@ -209,6 +197,8 @@
       return out;
     }
     const yOf = (e, x) => e.y + e.k * x, nOf = (e, x) => { const q = e.e, t = clamp((x - q[0]) / (q[2] - q[0])); let a = mix(q[4], q[6], t), b = mix(q[5], q[7], t); const l = Math.hypot(a, b) || 1; return [a / l, b / l]; };
+    /** A gun's regions with the changes its solid needs (re, from solids.js: { number: what is different }; a number past the last is a new one). The page's own model never sees them. */
+    const redone = (list, re) => { if (!re) return list; const o = [...list]; for (const i in re) o[i] = { ...o[i], ...re[i] }; return o; };
     /** Loops of plain points as loops of edges, all with the inside on the same hand (holes the other way round). Short steps of an arc share their normals, real corners don't. */
     function rings(loops, sign = 0) {
       return loops.map(p => { let s = 0; for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length]; s += a[0] * b[1] - b[0] * a[1]; } return sign && Math.sign(s) !== sign ? [...p].reverse() : p; }).filter(p => p.length > 2).map(p => {
@@ -239,49 +229,82 @@
     }
 
     const boxed = p => p.length === 4 ? [[p[0], p[1]], [p[2], p[1]], [p[2], p[3]], [p[0], p[3]]] : Array.from({ length: p.length / 2 }, (_, i) => [p[i * 2], p[i * 2 + 1]]);
+    /** A shape cut into as few convex pieces as will do, all going round the same way as slices() has them: ears first, then every cut that wasn't needed is taken out again. */
+    function pieces(p) {
+      const turn = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]); let s = 0; p.forEach((a, i) => { const b = p[(i + 1) % p.length]; s += a[0] * b[1] - b[0] * a[1]; }); const l = (s < 0 ? [...p].reverse() : [...p]).filter((a, i, q) => Math.hypot(a[0] - q[(i + 1) % q.length][0], a[1] - q[(i + 1) % q.length][1]) > 1e-3), all = []; let parts = [];
+      const round = q => q.every((b, i) => turn(q[(i - 1 + q.length) % q.length], b, q[(i + 1) % q.length]) > -1e-6); if (l.length < 3) return []; if (round(l)) return [l];
+      while (l.length > 3) { const n = l.length; let i = l.findIndex((b, i) => { const a = l[(i - 1 + n) % n], c = l[(i + 1) % n]; return turn(a, b, c) > 1e-9 && !l.some(v => v !== a && v !== b && v !== c && turn(a, b, v) >= -1e-9 && turn(b, c, v) >= -1e-9 && turn(c, a, v) >= -1e-9); }); if (i < 0) i = l.findIndex((b, i) => Math.abs(turn(l[(i - 1 + n) % n], b, l[(i + 1) % n])) < 1e-6); if (i < 0) break; parts.push([l[(i - 1 + n) % n], l[i], l[(i + 1) % n]]); l.splice(i, 1); }
+      parts.push(l); parts = parts.filter(q => Math.abs(turn(...q)) > 1e-9);
+      for (let again = true; again;) { again = false; out: for (let i = 0; i < parts.length; i++) for (let j = i + 1; j < parts.length; j++) { const a = parts[i], b = parts[j]; for (let u = 0; u < a.length; u++) { const v = b.indexOf(a[u]); if (v < 0 || b[(v - 1 + b.length) % b.length] !== a[(u + 1) % a.length]) continue; const q = [...a.slice(u + 1), ...a.slice(0, u + 1)], w = Array.from({ length: b.length - 2 }, (_, k) => b[(v + 1 + k) % b.length]), one = [...q, ...w]; if (!round(one)) continue; parts[i] = one; parts.splice(j, 1); again = true; break out; } } }
+      return parts;
+    }
     /**
      * One item as true solids: its clean outline (loops, holes the other way round) cut with every region of its description. Walls and edges come out as
      * straight and as round as the numbers say, whatever the size of the picture. skip: regions that a modeled part takes the place of.
-     * Returns triangles: { p: 3 corners of [x, y, z, normal, where in the picture x, y], r: which region, plain: no picture, just its finish, worn: an edge }.
+     * left: what the gun's left side does without (no: regions, bare: more cuts, { p, m }, numbered after the regions). Both sides are made in one go: most of it is the same.
+     * Returns triangles: { p: 3 corners of [x, y, z, normal, where in the picture x, y], r: which region, plain: no picture, just its finish, worn: an edge, on: the sides that have it, 1 right, 2 left, 3 both }.
      */
-    function solids(loops, regions, skip = []) {
-      const out = rings(loops); let tris = [];
-      const quad = (r, a, b, c, d, more) => { tris.push({ p: [a, b, c], r, ...more }, { p: [a, c, d], r, ...more }); };
+    function solids(loops, regions, skip = [], left = null) {
+      const out = rings(loops), whole = left ? 3 : 1; let tris = [], on = whole;
+      const quad = (r, a, b, c, d, plain = false, worn = false) => { tris.push({ p: [a, b, c], r, plain, worn, on }, { p: [a, c, d], r, plain, worn, on }); };
       // What no region covers takes after its nearest neighbor.
-      const all = regions.map((r, k) => ({ ...r, k })), solid = all.filter(r => r.cut == null), bare = slices([out, ...solid.map(r => rings([boxed(r.p)], 1))], w => { if (w[0] <= 0) return false; for (let i = 1; i < w.length; i++) if (w[i] > 0) return false; return true; }), left = rim(bare).filter(l => { let a = 0; for (const e of l) a += e[0] * e[3] - e[2] * e[1]; const x = l.map(e => e[0]), y = l.map(e => e[1]); return a > 90 && Math.min(Math.max(...x) - Math.min(...x), Math.max(...y) - Math.min(...y)) > 5; });
-      const spare = left.map(l => { const x = l.reduce((s, e) => s + e[0], 0) / l.length, y = l.reduce((s, e) => s + e[1], 0) / l.length; let best = solid[0], d = Infinity; for (const r of solid) { const q = boxed(r.p); for (let i = 0; i < q.length; i++) { const a = q[i], b = q[(i + 1) % q.length], vx = b[0] - a[0], vy = b[1] - a[1], t = clamp(((x - a[0]) * vx + (y - a[1]) * vy) / (vx * vx + vy * vy || 1)), n = Math.hypot(x - a[0] - t * vx, y - a[1] - t * vy); if (n < d) { d = n; best = r; } } } return { ...best, own: l, as: 'flat', t: (Array.isArray(best.t) ? best.t[0] : best.t ?? 30) * .9, e: Math.min(best.e ?? 4, 4) }; });
+      const all = [...regions, ...(left?.bare ?? []).map(b => ({ ...b, t: 999, cut: 1, bare: 1 }))].map((r, k) => ({ ...r, k, on: k >= regions.length ? 2 : left?.no.includes(k) ? 1 : whole })), solid = all.filter(r => r.cut == null), bare = slices([out, ...solid.map(r => rings([boxed(r.p)], 1))], w => { if (w[0] <= 0) return false; for (let i = 1; i < w.length; i++) if (w[i] > 0) return false; return true; }), more = rim(bare).filter(l => { let a = 0; for (const e of l) a += e[0] * e[3] - e[2] * e[1]; const x = l.map(e => e[0]), y = l.map(e => e[1]); return a > 90 && Math.min(Math.max(...x) - Math.min(...x), Math.max(...y) - Math.min(...y)) > 5; });
+      const spare = more.map(l => { const x = l.reduce((s, e) => s + e[0], 0) / l.length, y = l.reduce((s, e) => s + e[1], 0) / l.length; let best = solid[0], d = Infinity; for (const r of solid) { const q = boxed(r.p); for (let i = 0; i < q.length; i++) { const a = q[i], b = q[(i + 1) % q.length], vx = b[0] - a[0], vy = b[1] - a[1], t = clamp(((x - a[0]) * vx + (y - a[1]) * vy) / (vx * vx + vy * vy || 1)), n = Math.hypot(x - a[0] - t * vx, y - a[1] - t * vy); if (n < d) { d = n; best = r; } } } return { ...best, on: whole, own: l, as: 'flat', t: (Array.isArray(best.t) ? best.t[0] : best.t ?? 30) * .9, e: Math.min(best.e ?? 4, 4) }; });
       // Thin plates that were only there to fill a coarse picture up to its outline: beside a tube, or inside a thicker plate of the same shape.
       const box = r => { const q = boxed(r.p), x = q.map(v => v[0]), y = q.map(v => v[1]); return [Math.min(...x), Math.min(...y), Math.max(...x), Math.max(...y)]; }, wide = r => Array.isArray(r.t) ? Math.max(...r.t) : r.t ?? 1e3, fin = r => r.cut == null && (r.as ?? 'flat') === 'flat' && solid.some(q => q !== r && wide(q) > wide(r) && (String(q.p) === String(r.p) || (wide(r) <= 8 && q.as === 'round' && box(q).every((v, i) => Math.abs(v - box(r)[i]) < 16))));
       // A stock described in lengths is one piece: one outline, and a width that flows from each length into the next.
-      const long = solid.filter(r => !fin(r) && !skip.includes(r.k) && (r.as ?? 'flat') === 'flat' && r.e >= 30), stock = long.length > 1 && long.every(r => r.m === long[0].m) ? (() => {
+      const long = solid.filter(r => !fin(r) && !skip.includes(r.k) && (r.as ?? 'flat') === 'flat' && r.e >= 30); if (long.some(r => r.on !== whole)) return [...solids(loops, regions, skip), ...solids(loops, [...regions, ...left.bare.map(b => ({ ...b, t: 999, cut: 1, bare: 1 }))], [...skip, ...left.no]).map(t => ({ ...t, on: 2 }))];   // a length of the stock that only one side has: two stocks
+      const stock = long.length > 1 && long.every(r => r.m === long[0].m) ? (() => {
         const S = slices([out, ...long.map(r => rings([boxed(r.p)], 1))], w => { if (w[0] <= 0) return false; for (let i = 1; i < w.length; i++) if (w[i] > 0) return true; return false; }), at = long.map(r => { const b = box(r), q = slices([out, rings([boxed(r.p)], 1)], w => w[0] > 0 && w[1] > 0); return { a: Math.min(...q.map(s => s.a)), b: Math.max(...q.map(s => s.b)), t: Array.isArray(r.t) ? r.t : [r.t, r.t] }; }), raw = x => { let t = 0; for (const o of at) if (x >= o.a - 1 && x <= o.b + 1) t = Math.max(t, mix(...o.t, clamp((x - o.a) / Math.max(1, o.b - o.a)))); return t; }, a = Math.min(...at.map(o => o.a)), b = Math.max(...at.map(o => o.b)), T = []; for (let x = a; x <= b + 30; x += 30) { let s = 0, n = 0; for (let j = -9; j <= 9; j++) { const v = raw(clamp(x + j * 10, a, b)), w = 1 - Math.abs(j) / 10; if (v) { s += v * w; n += w; } } T.push(n ? s / n : 40); }
         const at2 = T.map((_, i) => a + i * 30); return { S, cuts: at2, r: { ...long[0], e: Math.min(...long.map(r => r.e)), t: Math.max(...long.map(wide)) }, T: x => { const i = clamp((x - a) / 30, 0, T.length - 1.001), k = i | 0; return mix(T[k], T[k + 1] ?? T[k], i - k); } };
       })() : null;
-      const shapes = [...spare, ...all].filter(r => r.own || (!skip.includes(r.k) && !fin(r) && !(stock && long.includes(r) && r !== long[0]))).map(r => { const own = stock && r === long[0] ? stock : null, S = own ? own.S : r.own ? slices([[r.own]], w => w[0] > 0) : slices([out, rings([boxed(r.p)], 1)], w => w[0] > 0 && w[1] > 0); return { r: own?.r ?? r, T: own?.T, cuts: own?.cuts ?? [], S, at: S.length ? [Math.min(...S.map(s => s.a)), Math.min(...S.map(s => Math.min(yOf(s.t, s.a), yOf(s.t, s.b)))), Math.max(...S.map(s => s.b)), Math.max(...S.map(s => Math.max(yOf(s.u, s.a), yOf(s.u, s.b))))] : null }; }).filter(o => o.S.length);
-      for (const [me, { r, S, T: flow, cuts, at: [x0, y0, x1, y1] }] of shapes.entries()) {
-        const meets = q => q.at[0] < x1 && q.at[2] > x0 && q.at[1] < y1 && q.at[3] > y0;
+      // An opening right through a turned part: the part is turned whole, and the opening cut through it. Else it would come out as a bar above and a bar below, each round in itself.
+      const spanOf = l => { const x = l.map(v => v[0]), y = l.map(v => v[1]); return [Math.min(...x), Math.min(...y), Math.max(...x), Math.max(...y)]; }, holes = loops.slice(1).map(l => ({ l, at: spanOf(l) })), through = r => { if (r.as !== 'round' || r.cut != null || r.own) return []; const b = spanOf(boxed(r.p)); return holes.filter(h => h.at[0] > b[0] && h.at[1] > b[1] && h.at[2] < b[2] && h.at[3] < b[3]).map(h => h.l); };
+      const shapes = [...spare, ...all].filter(r => r.own || (!skip.includes(r.k) && !fin(r) && !(stock && long.includes(r) && r !== long[0]))).map(r => { const own = stock && r === long[0] ? stock : null, slots = through(r), S = own ? own.S : r.own ? slices([[r.own]], w => w[0] > 0) : slices([slots.length ? rings(loops.filter(l => !slots.includes(l))) : out, rings([boxed(r.p)], 1)], w => w[0] > 0 && w[1] > 0); return { r: own?.r ?? r, slots, T: own?.T, cuts: own?.cuts ?? [], S, at: S.length ? [Math.min(...S.map(s => s.a)), Math.min(...S.map(s => Math.min(yOf(s.t, s.a), yOf(s.t, s.b)))), Math.max(...S.map(s => s.b)), Math.max(...S.map(s => Math.max(yOf(s.u, s.a), yOf(s.u, s.b))))] : null }; }).filter(o => o.S.length);
+      // Two regions that end at the same line or have the same width would flicker where they overlap: the thinner one gives way by a hair, for every one it lies in.
+      const lifts = shapes.map((o, me) => o.r.cut != null ? 0 : shapes.reduce((n, q, i) => n + (i !== me && q.r.cut == null && q.at[0] < o.at[2] && q.at[2] > o.at[0] && q.at[1] < o.at[3] && q.at[3] > o.at[1] && (wide(q.r) > wide(o.r) || (wide(q.r) === wide(o.r) && i < me)) ? .12 : 0), 0));
+      // Two materials that still end in the same plane: the narrower one is the strip or inlay, and lies on top.
+      const meet = (a, b) => a.at[0] < b.at[2] && a.at[2] > b.at[0] && a.at[1] < b.at[3] && a.at[3] > b.at[1], order = shapes.map((_, i) => i).filter(i => shapes[i].r.cut == null).sort((i, j) => wide(shapes[j].r) - wide(shapes[i].r) || i - j);
+      order.forEach((i, n) => { while (order.slice(0, n).some(j => shapes[j].r.m !== shapes[i].r.m && Math.abs(lifts[i] - lifts[j]) < .02 && meet(shapes[i], shapes[j]))) lifts[i] -= .04; });
+      // Two tubes in one outline, such as a steel band round a wooden forend, share their top and bottom line: there the thinner one gives way too.
+      const tube = o => o.r.as === 'round' && o.r.cut == null && o.r.t != null, slim = shapes.map((o, me) => tube(o) ? shapes.filter((q, i) => i !== me && tube(q) && meet(q, o) && (wide(q.r) > wide(o.r) || (wide(q.r) === wide(o.r) && i < me))).length * .12 : 0);
+      const covers = shapes.map(cover);
+      for (const [me, { r, S, slots, T: flow, cuts, at: [x0, y0, x1, y1] }] of shapes.entries()) {
+        const from = tris.length; on = r.on;
         const [t0, t1] = Array.isArray(r.t) ? r.t : [r.t, r.t];
-        // Two regions that end at the same line or have the same width would flicker where they overlap: the thinner one gives way by a hair.
-        let lift = 0; if (r.cut == null) shapes.forEach((q, i) => { if (i !== me && q.r.cut == null && meets(q) && (wide(q.r) > wide(r) || (wide(q.r) === wide(r) && i < me))) lift += .12; });
+        const lift = lifts[me];
         const T = x => (flow ? flow(x) : mix(t0, t1, clamp((x - x0) / Math.max(1, x1 - x0)))) - lift, k = r.k, soft = r.as === 'soft';
         if (r.cut != null) { cutOut(S, r, T, k); if (r.as !== 'round') continue; }
-        if (r.as === 'round') { barrel(S, r, T, k); continue; }
+        if (r.as === 'round') { barrel(S, r, T, k, slim[me]); for (const l of slots) cutOut(slices([rings([l], 1)], w => w[0] > 0), { p: l.flat(), t: 1, m: 'rubber' }, T, k); bury(me, from); continue; }
         /* a plate or a grip: a wall, then an edge in a few turns, then the face */
         let ring = inset(rim(S), lift), high = r.e ?? 5; const fat = soft || high > 9; if (!ring.length) continue; if (fat) ring = smoothed(ring, soft ? 16 : Math.min(16, high * .4), cuts);
         const H = Math.min(t0, t1), n = soft ? 8 : high > 24 ? 6 : high > 9 ? 4 : 2, R = soft ? deepest(ring) : Math.min(high, H * .98), s = soft ? r.e : 2, P = []; for (let i = 0; i <= n; i++) { const q = i / n * Math.PI / 2, c = Math.max(0, Math.cos(q)) ** (2 / s), z = Math.sin(q) ** (2 / s), a = c ** (s - 1) / R, b = z ** (s - 1) / (soft ? H : R), l = Math.hypot(a, b) || 1; P.push({ d: R * (1 - c), z, n: a / l, f: b / l }); }
         const zAt = (i, x) => soft ? T(x) * P[i].z : T(x) - R + R * P[i].z;
-        if (!soft) for (const l of ring) for (const e of l) { const w = (x, y, a, b, z) => { const d = fat ? 3 + (zAt(0, x) - z) * .8 : 0; return [x, y, z, a, b, 0, x - a * d, y - b * d]; }, A = zAt(0, e[0]), B = zAt(0, e[2]), m = [e[4], e[5], e[6], e[7]], u = Math.hypot(m[0], m[1]), v = Math.hypot(m[2], m[3]); m[0] /= u; m[1] /= u; m[2] /= v; m[3] /= v; quad(k, w(e[0], e[1], m[0], m[1], 0), w(e[2], e[3], m[2], m[3], 0), w(e[2], e[3], m[2], m[3], B), w(e[0], e[1], m[0], m[1], A), { plain: !fat }); }
+        if (!soft) for (const l of ring) for (const e of l) { const w = (x, y, a, b, z) => { const d = fat ? 3 + (zAt(0, x) - z) * .8 : 0; return [x, y, z, a, b, 0, x - a * d, y - b * d]; }, A = zAt(0, e[0]), B = zAt(0, e[2]), m = [e[4], e[5], e[6], e[7]], u = Math.hypot(m[0], m[1]), v = Math.hypot(m[2], m[3]); m[0] /= u; m[1] /= u; m[2] /= v; m[3] /= v; quad(k, w(e[0], e[1], m[0], m[1], 0), w(e[2], e[3], m[2], m[3], 0), w(e[2], e[3], m[2], m[3], B), w(e[0], e[1], m[0], m[1], A), !fat); }
         let was = ring; for (let i = 1; i <= n; i++) {
           const now = i === n && soft ? [] : inset(ring, P[i].d); for (const t of between(was, now, cuts)) {   // the strip from one ring to the next, a little higher; it leans the way its edge faces
             const [a, b, c] = t, f = i - 1, za = zAt(f + a[4], a[0]), zb = zAt(f + b[4], b[0]), zc = zAt(f + c[4], c[0]), ux = b[0] - a[0], uy = b[1] - a[1], uz = zb - za, vx = c[0] - a[0], vy = c[1] - a[1], vz = zc - za; let gx = uy * vz - uz * vy, gy = uz * vx - ux * vz; const w = Math.sign(ux * vy - uy * vx) || 1, l = Math.hypot(gx, gy); gx *= w / (l || 1); gy *= w / (l || 1);
-            tris.push({ p: t.map((v, q) => { const m = P[f + v[4]], z = [za, zb, zc][q], own = l < 1e-6 || v[2] * gx + v[3] * gy > .8, x = own ? v[2] : gx, y = own ? v[3] : gy; return [v[0], v[1], z, x * m.n, y * m.n, m.f, v[0], v[1]]; }), r: k, plain: !fat, worn: !fat });
+            tris.push({ p: t.map((v, q) => { const m = P[f + v[4]], z = [za, zb, zc][q], own = l < 1e-6 || v[2] * gx + v[3] * gy > .8, x = own ? v[2] : gx, y = own ? v[3] : gy; return [v[0], v[1], z, x * m.n, y * m.n, m.f, v[0], v[1]]; }), r: k, plain: !fat, worn: !fat, on });
           }
           was = now; if (!now.length) break;
         }
         if (was.length) for (const s of slices([was], w => w[0] > 0, cuts)) { const f = (e, x) => { const y = yOf(e, x), [a, b] = nOf(e, x), d = fat ? 0 : 2.5; return [x, y, T(x), 0, 0, 1, x - a * d, y - b * d]; }; quad(k, f(s.t, s.a), f(s.t, s.b), f(s.u, s.b), f(s.u, s.a)); }
-        if (fat) even(tris.filter(t => t.r === k));
+        if (fat) even(tris.filter(t => t.r === k && t.on === on)); bury(me, from);
       }
       return tris;
+
+      /** What of a region is solid for certain, asked for one corner after another: its walls' height over its own shape, or the inside of its tube. Nothing at all where that isn't simple. */
+      function cover({ r, S, T: flow }, me) {
+        if (r.cut != null || r.as === 'soft' || flow || r.own) return null; const [t0, t1] = Array.isArray(r.t) ? r.t : [r.t, r.t], x0 = Math.min(...S.map(q => q.a)), x1 = Math.max(...S.map(q => q.b)), T = x => mix(t0, t1, clamp((x - x0) / Math.max(1, x1 - x0))) - 1 - lifts[me];
+        if (r.as === 'round') { const s = r.e ?? 2, L = []; for (const q of S) { const p = L.find(p => p.b === q.a && p.t === q.t && p.u === q.u); if (p) p.b = q.b; else L.push({ ...q }); } return L.map(q => ([x, y, z]) => { if (x < q.a + 2.5 || x > q.b - 2.5) return false; const a = yOf(q.t, x), b = yOf(q.u, x), R = (b - a) / 2 - .4 - slim[me], H = r.t == null ? R : T(x); return R > 0 && H > 0 && (Math.abs(y - (a + b) / 2) / R) ** s + (z / H) ** s < .985; }); }
+        const R = Math.min(r.e ?? 5, Math.min(t0, t1) * .98); return pieces(boxed(r.p)).map(p => { const E = p.map((a, i) => { const b = p[(i + 1) % p.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [-(b[1] - a[1]) / l, (b[0] - a[0]) / l, a[0], a[1]]; }); return ([x, y, z]) => z <= T(x) - R && E.every(([u, v, a, b]) => (x - a) * u + (y - b) * v > 1 + lifts[me]); });
+      }
+      /** Lets go of a region's triangles that lie whole inside another solid, where nobody can ever see them: a plate under a wider plate has the same slots, each with its own edge. A solid that is cut open before this one was set in it hides nothing there. Nor does it at the gun's own outline, where both end and the wider one gives way more: a dark strip along the top of a bright frame stays in sight. */
+      function near([x, y], d) { return loops.some(l => l.some(([ax, ay], i) => { const [bx, by] = l[(i + 1) % l.length]; if (x < Math.min(ax, bx) - d || x > Math.max(ax, bx) + d || y < Math.min(ay, by) - d || y > Math.max(ay, by) + d) return false; const vx = bx - ax, vy = by - ay, u = clamp(((x - ax) * vx + (y - ay) * vy) / (vx * vx + vy * vy || 1)); return Math.hypot(x - ax - u * vx, y - ay - u * vy) < d; })); }
+      function bury(me, from) {
+        const mine = shapes[me], over = []; shapes.forEach((q, i) => { if (i === me || !covers[i] || q.at[0] >= mine.at[2] || q.at[2] <= mine.at[0] || q.at[1] >= mine.at[3] || q.at[3] <= mine.at[1]) return; const cut = i < me ? shapes.slice(i + 1, me).filter(c => c.r.cut != null && !(c.r.t > 200)).map(c => c.at) : [], round = q.r.as === 'round'; if (!round && mine.r.as !== 'round' && !(wide(q.r) > wide(mine.r) || (wide(q.r) === wide(mine.r) && i < me))) return; over.push({ in: covers[i], cut, on: q.r.on, d: !round && q.r.m !== mine.r.m && lifts[i] > lifts[me] ? lifts[i] - .01 : 0 }); });
+        if (!over.length) return; let n = from; for (let i = from; i < tris.length; i++) { const t = tris[i], [a, b, c] = t.p, X0 = Math.min(a[0], b[0], c[0]), X1 = Math.max(a[0], b[0], c[0]), Y0 = Math.min(a[1], b[1], c[1]), Y1 = Math.max(a[1], b[1], c[1]); let see = t.on; for (const o of over) if (see & o.on && !o.cut.some(q => q[0] < X1 && q[2] > X0 && q[1] < Y1 && q[3] > Y0) && o.in.some(f => f(a) && f(b) && f(c)) && !(o.d && t.p.every(p => near(p, o.d)))) { see &= ~o.on; if (!see) break; } if (see) { t.on = see; tris[n++] = t; } } tris.length = n;
+      }
 
       /** Triangles for what lies in one set of loops and not in the other: corners of [x, y, normal, which set]. Corners on the upright cuts are shared by both sides, so the strip has no gaps and bends where the rings do. */
       function between(was, now, cuts) {
@@ -298,51 +321,133 @@
       }
       /** One direction for all corners that share a place, so light rolls over a rounded shape without a seam. */
       function even(list) {
-        const at = new Map(), key = v => Math.round(v[0] * 20) + ',' + Math.round(v[1] * 20) + ',' + Math.round(v[2] * 20); for (const { p } of list) { const [a, b, c] = p, ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2], w = Math.min(60, Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx)); if (w < 1e-6) continue; for (const v of p) { const k = key(v), s = at.get(k) ?? [0, 0, 0]; for (let i = 0; i < 3; i++) s[i] += v[3 + i] * w; at.set(k, s); } }
+        const at = new Map(), key = v => ((Math.round(v[0] * 20) + 65536) * 131072 + Math.round(v[1] * 20) + 65536) * 8192 + Math.round(v[2] * 20); for (const { p } of list) { const [a, b, c] = p, ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2], w = Math.min(60, Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx)); if (w < 1e-6) continue; for (const v of p) { const k = key(v), s = at.get(k) ?? [0, 0, 0]; for (let i = 0; i < 3; i++) s[i] += v[3 + i] * w; at.set(k, s); } }
         for (const { p } of list) for (const v of p) { const s = at.get(key(v)); if (!s) continue; const l = Math.hypot(...s); if (l < 1e-6 || (s[0] * v[3] + s[1] * v[4] + s[2] * v[5]) / l < .3) continue; v[3] = s[0] / l; v[4] = s[1] / l; v[5] = s[2] / l; }
       }
       /** The radius of the biggest circle that fits in the loops. */
       function deepest(ring) { let a = 1, b = 200; for (let i = 0; i < 9; i++) { const m = (a + b) / 2; if (inset(ring, m).length) a = m; else b = m; } return a; }
       /** A turned part: the outline spun round its own middle line, with a small chamfer wherever it ends or steps. */
-      function barrel(S, r, T, k) {
-        const s = r.e ?? 2, N = 20, ends = new Map(), mark = (x, w, a, b) => { const q = ends.get(x) ?? [[], []]; q[w].push([a, b]); ends.set(x, q); }; for (const q of S) { mark(q.a, 1, yOf(q.t, q.a), yOf(q.u, q.a)); mark(q.b, 0, yOf(q.t, q.b), yOf(q.u, q.b)); }
+      function barrel(S, r, T, k, lift) {
+        const s = r.e ?? 2, thick = Math.max(...S.map(q => Math.max(yOf(q.u, q.a) - yOf(q.t, q.a), yOf(q.u, q.b) - yOf(q.t, q.b)))) / 2, N = s > 2.2 ? 20 : clamp(Math.ceil(Math.PI / 2 / Math.acos(1 - Math.min(.5, .15 / Math.max(thick, ...[r.t ?? 0].flat())))), 8, 20), ends = new Map(), mark = (x, w, a, b) => { const q = ends.get(x) ?? [[], []]; q[w].push([a, b]); ends.set(x, q); }; for (const q of S) { mark(q.a, 1, yOf(q.t, q.a), yOf(q.u, q.a)); mark(q.b, 0, yOf(q.t, q.b), yOf(q.u, q.b)); }
         const goes = (x, w, a, b) => ends.get(x)[1 - w].some(q => Math.abs(q[0] - a) < .4 && Math.abs(q[1] - b) < .4);
         for (const q of S) {
-          const A = [q.a, yOf(q.t, q.a), yOf(q.u, q.a)], B = [q.b, yOf(q.t, q.b), yOf(q.u, q.b)], ca = !goes(q.a, 1, A[1], A[2]), cb = !goes(q.b, 0, B[1], B[2]), long = q.b - q.a, c = Math.min(2.4, long * .3, (A[2] - A[1]) * .1), at = (x, l) => { const t = (x - q.a) / long, y0 = mix(A[1], B[1], t) + l, y1 = mix(A[2], B[2], t) - l; return { x, m: (y0 + y1) / 2, R: Math.max(.05, (y1 - y0) / 2), l }; }, H = o => (r.t == null ? o.R : Math.max(.05, T(o.x) - o.l));
+          const A = [q.a, yOf(q.t, q.a), yOf(q.u, q.a)], B = [q.b, yOf(q.t, q.b), yOf(q.u, q.b)], ca = !goes(q.a, 1, A[1], A[2]), cb = !goes(q.b, 0, B[1], B[2]), long = q.b - q.a, c = Math.min(2.4, long * .3, (A[2] - A[1]) * .1), at = (x, l) => { const t = (x - q.a) / long, y0 = mix(A[1], B[1], t) + l + lift, y1 = mix(A[2], B[2], t) - l - lift; return { x, m: (y0 + y1) / 2, R: Math.max(.05, (y1 - y0) / 2), l }; }, H = o => (r.t == null ? o.R : Math.max(.05, T(o.x) - o.l));
           const a = at(ca ? q.a + c : q.a, 0), b = at(cb ? q.b - c : q.b, 0), dm = (b.m - a.m) / (b.x - a.x || 1), dR = (b.R - a.R) / (b.x - a.x || 1), dH = (H(b) - H(a)) / (b.x - a.x || 1), arc = (o, slope) => Array.from({ length: N + 1 }, (_, i) => { const f = i / N * Math.PI, C = Math.cos(f), Z = Math.sin(f), Y = -Math.sign(C) * Math.abs(C) ** (2 / s), z = Math.max(0, Z) ** (2 / s), h = H(o); let ny = Math.sign(Y) * Math.abs(Y) ** (s - 1) / o.R, nz = z ** (s - 1) / h, nx = slope == null ? -(ny * (dm + Y * dR) + nz * z * dH) : slope * Math.hypot(ny, nz); const n = Math.hypot(nx, ny, nz) || 1; const y = o.m + o.R * Y; return [o.x, y, h * z, nx / n, ny / n, nz / n, o.x, clamp(y, o.m - o.R * .94, o.m + o.R * .94)]; });
-          const strip = (p, w, more) => { for (let i = 0; i < N; i++) quad(k, p[i], w[i], w[i + 1], p[i + 1], more); }, lid = (o, way) => { const p = arc(o, null).map(v => [v[0], v[1], v[2], way, 0, 0, 0, 0]), m = [o.x, o.m, 0, way, 0, 0, 0, 0]; for (let i = 0; i < N; i++) tris.push({ p: [m, p[i], p[i + 1]], r: k, plain: true }); };
-          strip(arc(a), arc(b)); if (ca) { const e = at(q.a, c); strip(arc(e, -1), arc(a, -1), { plain: true, worn: true }); lid(e, -1); } if (cb) { const e = at(q.b, c); strip(arc(b, 1), arc(e, 1), { plain: true, worn: true }); lid(e, 1); }
+          const strip = (p, w, edge) => { for (let i = 0; i < N; i++) quad(k, p[i], w[i], w[i + 1], p[i + 1], edge, edge); }, lid = (o, way) => { const p = arc(o, null).map(v => [v[0], v[1], v[2], way, 0, 0, 0, 0]), m = [o.x, o.m, 0, way, 0, 0, 0, 0]; for (let i = 0; i < N; i++) tris.push({ p: [m, p[i], p[i + 1]], r: k, plain: true, worn: false, on }); };
+          strip(arc(a), arc(b)); if (ca) { const e = at(q.a, c); strip(arc(e, -1), arc(a, -1), true); lid(e, -1); } if (cb) { const e = at(q.b, c); strip(arc(b, 1), arc(e, 1), true); lid(e, 1); }
         }
       }
-      /** A recess, an opening, or another finish (bare: without the picture): every surface so far is cut along the region's edge, and what is inside goes down to its floor. */
+      /**
+       * A recess, an opening, or another finish (bare: without the picture): every surface so far is cut along the region's edge, and what is inside goes down to its floor.
+       * Where one solid fills the whole recess the floor is one clean shape, and whatever lies under it is let go; else it keeps the pieces it was cut from.
+       */
       function cutOut(S, r, T, k) {
-        const gone = r.as === 'round' || (r.t <= 2 && r.m === 'rubber'), paint = r.t > 200, Q = S.map(q => { const a = [q.a, yOf(q.t, q.a)], b = [q.b, yOf(q.t, q.b)], c = [q.b, yOf(q.u, q.b)], d = [q.a, yOf(q.u, q.a)]; return { p: [a, b, c, d], x0: q.a, x1: q.b, y0: Math.min(a[1], b[1]), y1: Math.max(c[1], d[1]) }; }), next = [], edges = rim(S).flat();
+        const gone = r.as === 'round' || (r.t <= 2 && r.m === 'rubber'), paint = r.t > 200, Q = pieces(boxed(r.p)).map(p => { const x = p.map(v => v[0]), y = p.map(v => v[1]); return { p, x0: Math.min(...x), x1: Math.max(...x), y0: Math.min(...y), y1: Math.max(...y) }; }), next = [], close = [], floor = [], filled = new Map(), size = S.reduce((s, q) => s + (yOf(q.u, q.a) - yOf(q.t, q.a) + yOf(q.u, q.b) - yOf(q.t, q.b)) / 2 * (q.b - q.a), 0), edges = rings([boxed(r.p)], 1).flat().map(e => { const a = Math.hypot(e[4], e[5]) || 1, b = Math.hypot(e[6], e[7]) || 1; return [e[0], e[1], e[2], e[3], e[4] / a, e[5] / a, e[6] / b, e[7] / b]; });
         const blend = (a, b, t) => a.map((v, i) => mix(v, b[i], t)), side = (v, a, b) => (b[0] - a[0]) * (v[1] - a[1]) - (b[1] - a[1]) * (v[0] - a[0]);
+        const [bx0, bx1, by0, by1] = [Math.min(...Q.map(q => q.x0)), Math.max(...Q.map(q => q.x1)), Math.min(...Q.map(q => q.y0)), Math.max(...Q.map(q => q.y1))], box4 = [v => v[0] - bx0, v => bx1 - v[0], v => v[1] - by0, v => by1 - v[1]];
+        const halve = (p, f) => { const I = [], O = [], eps = 1e-3; for (let j = 0; j < p.length; j++) { const u = p[j], v = p[(j + 1) % p.length], su = f(u), sv = f(v); if (su >= -eps) I.push(u); if (su <= eps) O.push(u); if ((su > eps && sv < -eps) || (su < -eps && sv > eps)) { const w = blend(u, v, su / (su - sv)); I.push(w); O.push(w); } } return [I, O]; };
+        const wide = p => { let s = 0; for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length]; s += a[0] * b[1] - b[0] * a[1]; } return Math.abs(s) / 2; };
         for (const t of tris) {
-          const x = t.p.map(v => v[0]), y = t.p.map(v => v[1]), X0 = Math.min(...x), X1 = Math.max(...x), Y0 = Math.min(...y), Y1 = Math.max(...y), hit = Q.filter(q => q.x0 < X1 && q.x1 > X0 && q.y0 < Y1 && q.y1 > Y0 || (X1 - X0 < 1e-3 || Y1 - Y0 < 1e-3) && q.x0 <= X1 && q.x1 >= X0 && q.y0 <= Y1 && q.y1 >= Y0); if (!hit.length) { next.push(t); continue; }
-          const top = Math.max(...t.p.map(v => v[2])), fan = (p, more) => { for (let i = 1; i + 1 < p.length; i++) next.push({ ...t, ...more, p: [p[0], p[i], p[i + 1]] }); }; if (!gone && !paint && top <= Math.min(T(X0), T(X1)) + .01) { next.push(t); continue; }
-          const flat = Math.abs((t.p[1][0] - t.p[0][0]) * (t.p[2][1] - t.p[0][1]) - (t.p[1][1] - t.p[0][1]) * (t.p[2][0] - t.p[0][0])) < 1e-3; let rest = [t.p]; const inn = [];
-          for (const q of hit) { const go = []; for (let p of rest) { for (let i = 0; i < 4 && p.length; i++) { const a = q.p[i], b = q.p[(i + 1) % 4]; if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 1e-3) continue; const I = [], O = []; for (let j = 0; j < p.length; j++) { const u = p[j], v = p[(j + 1) % p.length], su = side(u, a, b), sv = side(v, a, b), eps = 1e-3; if (su >= -eps) I.push(u); if (su <= eps) O.push(u); if ((su > eps && sv < -eps) || (su < -eps && sv > eps)) { const w = blend(u, v, su / (su - sv)); I.push(w); O.push(w); } } if (O.length > 2) go.push(O); p = I.length > 2 ? I : []; } if (p.length) inn.push(p); } rest = go; }
-          for (const p of rest) fan(p); if (gone && !paint) continue;
-          for (const p of inn) if (paint) fan(p, { r: k, plain: t.plain || !!r.bare }); else if (flat) { const c = p.map(v => { const z = Math.min(v[2], T(v[0])); return [v[0], v[1], z, ...v.slice(3)]; }); fan(c); } else if (p.every(v => v[2] <= T(v[0]) + .01)) fan(p); else fan(p.map(v => [v[0], v[1], Math.min(v[2], T(v[0])), 0, 0, 1, v[0], v[1]]), { r: k, plain: false, worn: false });
+          if (!(t.on & on)) { next.push(t); continue; } const [a, b, c] = t.p, X0 = Math.min(a[0], b[0], c[0]), X1 = Math.max(a[0], b[0], c[0]), Y0 = Math.min(a[1], b[1], c[1]), Y1 = Math.max(a[1], b[1], c[1]); if (X0 > bx1 || X1 < bx0 || Y0 > by1 || Y1 < by0) { next.push(t); continue; } close.push(t); const hit = Q.filter(q => q.x0 < X1 && q.x1 > X0 && q.y0 < Y1 && q.y1 > Y0 || (X1 - X0 < 1e-3 || Y1 - Y0 < 1e-3) && q.x0 <= X1 && q.x1 >= X0 && q.y0 <= Y1 && q.y1 >= Y0); if (!hit.length) { next.push(t); continue; }
+          const top = Math.max(...t.p.map(v => v[2])), fan = (p, r = t.r, plain = t.plain, worn = t.worn, to = next) => { for (let i = 1; i + 1 < p.length; i++) to.push({ p: [p[0], p[i], p[i + 1]], r, plain, worn, on: t.on & on }); }; if (!gone && !paint && top <= Math.min(T(X0), T(X1)) + .01) { next.push(t); continue; }
+          const flat = Math.abs((t.p[1][0] - t.p[0][0]) * (t.p[2][1] - t.p[0][1]) - (t.p[1][1] - t.p[0][1]) * (t.p[2][0] - t.p[0][0])) < 1e-3; const inn = [], over = []; let mid = t.p; for (const f of box4) { const [I, O] = halve(mid, f); if (O.length > 2) over.push(O); mid = I; if (I.length < 3) break; } let rest = mid.length > 2 ? [mid] : [];   // first down to the recess's own box, so a cut never reaches into the next one
+          for (const q of hit) { const go = []; for (const was of rest) { const off = []; let p = was; for (let i = 0; i < q.p.length && p.length; i++) { const a = q.p[i], b = q.p[(i + 1) % q.p.length]; if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 1e-3) continue; const [I, O] = halve(p, v => side(v, a, b)); if (O.length > 2) off.push(O); p = I.length > 2 ? I : []; } if (p.length && (flat ? Math.max(...p.map(v => Math.abs(v[0] - p[0][0]) + Math.abs(v[1] - p[0][1]))) > 1e-3 : wide(p) > 1e-4)) { inn.push(p); go.push(...off); } else go.push(was); } rest = go; }
+          if (!inn.length) { next.push(t); continue; } if (t.on & ~on) next.push({ ...t, on: t.on & ~on });   // near it, but not in it: left whole
+          for (const p of over) fan(p); for (const p of rest) fan(p); if (gone && !paint) continue;
+          for (const p of inn) if (paint) fan(p, k, t.plain || !!r.bare); else if (flat) fan(p.map(v => [v[0], v[1], Math.min(v[2], T(v[0])), v[3], v[4], v[5], v[6], v[7]]), t.r, t.plain, t.worn, floor); else if (p.every(v => v[2] <= T(v[0]) + .01)) fan(p, t.r, t.plain, t.worn, floor); else { const a = wide(p); for (const b of [1, 2]) if (t.on & on & b) filled.set(t.r * 4 + b, (filled.get(t.r * 4 + b) ?? 0) + a); fan(p.map(v => [v[0], v[1], Math.min(v[2], T(v[0])), 0, 0, 1, v[0], v[1]]), k, false, false, floor); }
         }
-        if (!paint) for (const t of tris) {   // the walls of the recess, from the surface down
+        if (floor.length && [1, 2].every(b => !(on & b) || [...filled].some(([q, a]) => q % 4 === b && a > size * .998))) { const f = (x, y) => [x, y, T(x), 0, 0, 1, x, y]; if (wide(boxed(r.p)) < size * 1.002) for (const { p } of Q) for (let i = 1; i + 1 < p.length; i++) next.push({ p: [f(...p[0]), f(...p[i]), f(...p[i + 1])], r: k, plain: false, worn: false, on }); else for (const s of S) { const p = [f(s.a, yOf(s.t, s.a)), f(s.b, yOf(s.t, s.b)), f(s.b, yOf(s.u, s.b)), f(s.a, yOf(s.u, s.a))]; next.push({ p: [p[0], p[1], p[2]], r: k, plain: false, worn: false, on }, { p: [p[0], p[2], p[3]], r: k, plain: false, worn: false, on }); } } else next.push(...floor);
+        if (!paint) for (const t of close) {   // the walls of the recess, from the surface down
           const [a, b, c] = t.p, det = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]); if (Math.abs(det) < 1e-3) continue; const s = Math.sign(det), X0 = Math.min(a[0], b[0], c[0]), X1 = Math.max(a[0], b[0], c[0]), Y0 = Math.min(a[1], b[1], c[1]), Y1 = Math.max(a[1], b[1], c[1]), z = (x, y) => { const u = ((x - a[0]) * (c[1] - a[1]) - (y - a[1]) * (c[0] - a[0])) / det, v = ((b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0])) / det; return a[2] + (b[2] - a[2]) * u + (c[2] - a[2]) * v; };
-          for (const e of edges) { if (Math.max(e[0], e[2]) < X0 || Math.min(e[0], e[2]) > X1 || Math.max(e[1], e[3]) < Y0 || Math.min(e[1], e[3]) > Y1) continue; let p = 0, q = 1; for (const [u, v] of [[a, b], [b, c], [c, a]]) { const su = side(e, u, v) * s, sv = side([e[2], e[3]], u, v) * s; if (su < 0 && sv < 0) { p = 1; q = 0; break; } if (su < 0) p = Math.max(p, su / (su - sv)); else if (sv < 0) q = Math.min(q, su / (su - sv)); } if (q - p < 1e-4) continue; const g = u => { const x = mix(e[0], e[2], u), y = mix(e[1], e[3], u); return [x, y, z(x, y)]; }, A = g(p), B = g(q), f = x => gone ? 0 : T(x); if (A[2] <= f(A[0]) + .05 && B[2] <= f(B[0]) + .05) continue; const n = [-e[4], -e[5], 0, 0, 0], m = [-e[6], -e[7], 0, 0, 0]; const w = (v, z, n) => [v[0], v[1], z, ...n]; next.push({ p: [w(A, A[2], n), w(B, B[2], m), w(B, Math.min(B[2], f(B[0])), m)], r: t.r, plain: true }, { p: [w(A, A[2], n), w(B, Math.min(B[2], f(B[0])), m), w(A, Math.min(A[2], f(A[0])), n)], r: t.r, plain: true }); }
+          for (const e of edges) { if (Math.max(e[0], e[2]) < X0 || Math.min(e[0], e[2]) > X1 || Math.max(e[1], e[3]) < Y0 || Math.min(e[1], e[3]) > Y1) continue; let p = 0, q = 1; for (const [u, v] of [[a, b], [b, c], [c, a]]) { const su = side(e, u, v) * s, sv = side([e[2], e[3]], u, v) * s; if (su < 0 && sv < 0) { p = 1; q = 0; break; } if (su < 0) p = Math.max(p, su / (su - sv)); else if (sv < 0) q = Math.min(q, su / (su - sv)); } if (q - p < 1e-4) continue; const g = u => { const x = mix(e[0], e[2], u), y = mix(e[1], e[3], u); return [x, y, z(x, y)]; }, A = g(p), B = g(q), f = x => gone ? 0 : T(x); if (A[2] <= f(A[0]) + .05 && B[2] <= f(B[0]) + .05) continue; const n = [-e[4], -e[5], 0, 0, 0], m = [-e[6], -e[7], 0, 0, 0]; const w = (v, z, n) => [v[0], v[1], z, ...n]; next.push({ p: [w(A, A[2], n), w(B, B[2], m), w(B, Math.min(B[2], f(B[0])), m)], r: t.r, plain: true, worn: false, on: t.on & on }, { p: [w(A, A[2], n), w(B, Math.min(B[2], f(B[0])), m), w(A, Math.min(A[2], f(A[0])), n)], r: t.r, plain: true, worn: false, on: t.on & on }); }
         }
         tris = next;
       }
     }
 
-    /** Triangles as one mesh. Those with a picture are placed on it; a plain one asks for the row of its finish below the picture (told apart by 2 added to u). A rubbed edge has a longer normal in the middle of its turn. own: which region each corner is from, so a piece that moves is found whole. */
+    /**
+     * Triangles as one mesh. Those with a picture are placed on it; a plain one asks for the row of its finish below the picture (told apart by 2 added to u). A rubbed edge has a longer normal in the middle of its turn.
+     * own: which region each corner is from, so a piece that moves is found whole. other: the left side's triangles, from the same corners.
+     */
     function pack(tris, { w, h, pad, px, py, box }, rows, tall) {
-      const seen = new Map(), v = [], idx = [], own = []; for (const { p, r, plain, worn } of tris) {
-        const [a, b, c] = p, ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2], nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; if (nx * nx + ny * ny + nz * nz < 1e-8) continue;
-        const id = p.map(q => { const l = worn && q[5] > .2 && q[5] < .95 ? 2 : 1, u = plain ? 2.5 : clamp(((q[6] - box[0]) * px + pad) / w, .5 / w, 1 - .5 / w), t = plain ? (h + rows[r] + .5) / tall : clamp(((q[7] - box[1]) * py + pad) / tall, .5 / tall, (h - .5) / tall), f = [q[0], q[1], Math.max(0, q[2]), q[3] * l, q[4] * l, q[5] * l, u, t], k = `${r},${Math.round(q[0] * 50)},${Math.round(q[1] * 50)},${Math.round(q[2] * 50)},${Math.round(f[3] * 60)},${Math.round(f[4] * 60)},${Math.round(f[5] * 60)},${Math.round(u * 5000)},${Math.round(t * 5000)}`; let i = seen.get(k); if (i === undefined) { seen.set(k, i = v.length / 8); v.push(...f); own.push(r); } return i; });
-        if (id[0] === id[1] || id[1] === id[2] || id[0] === id[2]) continue; if (nx * (a[3] + b[3] + c[3]) + ny * (a[4] + b[4] + c[4]) + nz * (a[5] + b[5] + c[5]) < 0) idx.push(id[0], id[2], id[1]); else idx.push(...id);
+      let room = 1 << 15; while (room < tris.length * 4) room *= 2; const slot = new Int32Array(room).fill(-1), ks = new Int32Array(tris.length * 27), v = new Float32Array(tris.length * 24), own = new Uint8Array(tris.length * 3), q9 = new Int32Array(9), sides = [[], []]; let n = 0;
+      const corner = (q, r, plain, worn) => {
+        const l = worn && q[5] > .2 && q[5] < .95 ? 2 : 1, u = plain ? 2.5 : clamp(((q[6] - box[0]) * px + pad) / w, .5 / w, 1 - .5 / w), t = plain ? (h + rows[r] + .5) / tall : clamp(((q[7] - box[1]) * py + pad) / tall, .5 / tall, (h - .5) / tall), z = Math.max(0, q[2]);
+        q9[0] = r; q9[1] = Math.round(q[0] * 50); q9[2] = Math.round(q[1] * 50); q9[3] = Math.round(q[2] * 50); q9[4] = Math.round(q[3] * l * 60); q9[5] = Math.round(q[4] * l * 60); q9[6] = Math.round(q[5] * l * 60); q9[7] = Math.round(u * 5000); q9[8] = Math.round(t * 5000);
+        let k = 0; for (let i = 0; i < 9; i++) k = Math.imul(k ^ q9[i], 0x9E3779B1) ^ (k >>> 15); k &= room - 1; for (; slot[k] >= 0; k = (k + 1) & (room - 1)) { const o = slot[k] * 9; let same = true; for (let i = 0; i < 9; i++) if (ks[o + i] !== q9[i]) { same = false; break; } if (same) return slot[k]; }
+        slot[k] = n; ks.set(q9, n * 9); const o = n * 8; v[o] = q[0]; v[o + 1] = q[1]; v[o + 2] = z; v[o + 3] = q[3] * l; v[o + 4] = q[4] * l; v[o + 5] = q[5] * l; v[o + 6] = u; v[o + 7] = t; own[n] = r; return n++;
+      };
+      for (const { p: [a, b, c], r, plain, worn, on = 1 } of tris) {
+        const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2], nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; if (nx * nx + ny * ny + nz * nz < 1e-8) continue;
+        const i = corner(a, r, plain, worn), j = corner(b, r, plain, worn), k = corner(c, r, plain, worn); if (i === j || j === k || i === k) continue; const turn = nx * (a[3] + b[3] + c[3]) + ny * (a[4] + b[4] + c[4]) + nz * (a[5] + b[5] + c[5]) < 0; for (const m of [0, 1]) if (on & (m + 1)) { if (turn) sides[m].push(i, k, j); else sides[m].push(i, j, k); }
       }
-      return { v: new Float32Array(v), idx: new Uint32Array(idx), own: Uint8Array.from(own) };
+      const V = v.slice(0, n * 8), O = own.slice(0, n), one = idx => ({ v: V, idx: new Uint32Array(idx), own: O }); return { ...one(sides[0]), other: sides[1].length ? one(sides[1]) : null };
     }
+    /**
+     * The surface of a true solid: carve()'s tone and bump pictures without its mesh, which the solid doesn't need. The same steps in the same order, written for speed: a gun has 650,000 points,
+     * and this is most of the wait for one. job: what carve() gets, plus the clean outline (loops), skip and left (see solids).
+     */
+    function skin({ data, tone, rise, w, h, pad, px, py, box, regions, finish, loops, skip, left }) {
+      const n = w * h, mask = new Uint8Array(n); let any = 0;
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; if (data[i * 4 + 3] <= 127) continue; if (rise[i] < 6) { let c = 0; for (const j of [i - w, i, i + w]) for (let k = j - 1; k < j + 2; k++) if (rise[k] < 6) c++; if (c > 4) continue; } mask[i] = 1; any++; } if (!any) return null;   // a real opening, not a speck left by the picture's compression
+      const Z = new Float32Array(n), own = new Uint8Array(n), D = nearby(mask, w, h, 5.6 * px + 1), X = x => (x - box[0]) * px + pad, Y = y => (y - box[1]) * py + pad, polys = regions.map(({ p: q }) => (q.length === 4 ? [q[0], q[1], q[2], q[1], q[2], q[3], q[0], q[3]] : q).map((v, i) => i % 2 ? Y(v) : X(v)));
+      // Whose each point is, and what no region covers goes to its nearest neighbor.
+      const whose = new Uint8Array(n), extra = regions.map(() => []); regions.forEach((r, k) => { if (r.cut == null) runs(polys[k], w, h, (a, b) => { for (let i = a; i < b; i++) if (mask[i]) whose[i] = k + 1; }); });
+      { let q = []; for (let i = 0; i < n; i++) if (whose[i]) { const x = i % w; if ((x && mask[i - 1] && !whose[i - 1]) || (x < w - 1 && mask[i + 1] && !whose[i + 1]) || (i >= w && mask[i - w] && !whose[i - w]) || (i < n - w && mask[i + w] && !whose[i + w])) q.push(i); }
+        while (q.length) { const next = [], go = (j, k) => { if (mask[j] && !whose[j]) { whose[j] = k; extra[k - 1].push(j); next.push(j); } }; for (const i of q) { const x = i % w, k = whose[i]; if (x) go(i - 1, k); if (x < w - 1) go(i + 1, k); if (i >= w) go(i - w, k); if (i < n - w) go(i + w, k); } q = next; } }
+      // How high every region stands, and which one is on top.
+      regions.forEach((r, k) => {
+        const poly = polys[k], more = extra[k]; let x0 = w, x1 = -1, y0 = h, y1 = -1; runs(poly, w, h, (a, b, y) => { const x = a - y * w; if (x < x0) x0 = x; if (b - y * w - 1 > x1) x1 = b - y * w - 1; if (y < y0) y0 = y; if (y > y1) y1 = y; }); for (const i of more) { const x = i % w, y = i / w | 0; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } if (x1 < x0) return;
+        x0 = Math.max(0, x0 - 2); y0 = Math.max(0, y0 - 2); x1 = Math.min(w - 1, x1 + 2); y1 = Math.min(h - 1, y1 + 2); const cw = x1 - x0 + 1, ch = y1 - y0 + 1, m = new Uint8Array(cw * ch), cut = r.cut != null; runs(poly, w, h, (a, b, y) => { const o = (y - y0) * cw - x0 - y * w; for (let i = a; i < b; i++) if (mask[i]) m[o + i] = 1; }); for (const i of more) m[((i / w | 0) - y0) * cw + i % w - x0] = 1;
+        const [t0, t1] = Array.isArray(r.t) ? r.t : [r.t, r.t], T = Float32Array.from({ length: cw }, (_, x) => mix(t0, t1, clamp((x + .5) / cw)) * px), put = (o, z) => { if (cut) { if (z < Z[o]) Z[o] = z; own[o] = k + 1; } else if (z > Z[o]) { Z[o] = z; own[o] = k + 1; } };
+        if (r.as === 'round') { const s = r.e ?? 2; for (let x = 0; x < cw; x++) for (let y = 0; y < ch; y++) { if (!m[y * cw + x]) continue; let e = y; while (e < ch && m[e * cw + x]) e++; const R = (e - y) / 2, mid = (y + e - 1) / 2, H = r.t == null ? R : T[x]; for (let j = y; j < e; j++) { const u = Math.abs(j - mid) / R; put((y0 + j) * w + x0 + x, s === 2 ? H * Math.sqrt(Math.max(0, 1 - u * u)) : H * Math.pow(Math.max(0, 1 - Math.pow(u, s)), 1 / s)); } y = e; } return; }
+        const soft = r.as === 'soft', b = soft ? Math.min(cw, ch) / 2 : (r.e ?? 5) * px, d = nearby(m, cw, ch, b + 1); let deep = 2; if (soft) for (let i = 0; i < d.length; i++) if (d[i] > deep) deep = d[i];
+        for (let y = 0; y < ch; y++) for (let x = 0, i = y * cw, o = (y0 + y) * w + x0; x < cw; x++, i++, o++) { if (!m[i]) continue; const H = T[x], c = d[i] - .5; if (soft) { const u = 1 - clamp(c / deep); put(o, H * Math.pow(1 - Math.pow(u, r.e), 1 / r.e)); } else if (c >= b) put(o, H); else { const q = 1 - (c > 0 ? c : 0) / b; put(o, H - b + b * Math.sqrt(1 - q * q)); } }
+      });
+      for (let i = 0; i < n; i++) if (mask[i] && !own[i]) Z[i] = 6 * px;   // what no region names keeps some width
+      // True solids have their own walls and edges: the picture only adds what is on their faces, and is left out where a real edge is.
+      const near = smooth(Z, w, h, 5 * px), far = smooth(Z, w, h, 22 * px), line = new Uint8Array(n); for (let i = 0; i < n; i++) line[i] = mask[i] && own[i] === own[i + 1 < n ? i + 1 : i] && own[i] === own[i + w < n ? i + w : i] ? 1 : 0;
+      const E = nearby(line, w, h, 5.1 * px + 1), R = new Float32Array(n), ups = Float32Array.from([regions[0], ...regions], r => (r.up ?? 2) * px * 2), level = i => { if (rise[i] >= 6) return rise[i]; let s = 0, c = 0; for (const j of [i - w, i, i + w]) for (let k = j - 1; k < j + 2; k++) if (rise[k] >= 6) { s += rise[k]; c++; } return c ? s / c : 128; };
+      for (let i = 0; i < n; i++) if (mask[i]) { const e = E[i] - px, d = D[i] - 1.5 * px; if (e > 0 && d > 0) R[i] = (level(i) / 255 - .5) * ups[own[i]] * Math.min(1, e / (4 * px)) * Math.min(1, d / (4 * px)); }
+      const cut = smooth(R, w, h, 2.2 * px), soft = smooth(tone, w, h, 5 * px), names = [...new Set(regions.map(r => finish[r.m] ? r.m : 'alloy'))], tall = h + names.length, o2 = new Uint8Array(w * tall * 4), b2 = new Uint8Array(w * tall * 4), looks = [regions[0], ...regions].map(r => finish[r.m] ?? finish.alloy), root2 = Float32Array.from({ length: 4097 }, (_, i) => Math.sqrt(i / 4096) * 255), k4 = v => v >= 1 ? 255 : root2[v * 4096 + .5 | 0], curves = new Map(), curve = p => { let c = curves.get(p); if (!c) curves.set(p, c = Float32Array.from({ length: 1025 }, (_, i) => Math.pow(i / 1024 / .42, p))); return c; }, bent = looks.map(f => curve(f[5] ?? 1.5));
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const i = y * w + x, o = i * 4, f = looks[own[i]], up = R[y ? i - w : i], down = R[y < h - 1 ? i + w : i], back = R[x ? i - 1 : i], fore = R[x < w - 1 ? i + 1 : i]; let gx = (back - fore) / 2, gy = (up - down) / 2; gx = gx > 3 ? 3 : gx < -3 ? -3 : gx; gy = gy > 3 ? 3 : gy < -3 ? -3 : gy;
+        const l = Math.sqrt(gx * gx + gy * gy + 1), k = clamp(((E[i] < D[i] ? E[i] : D[i]) - px) / (3 * px)), s0 = soft[i], v = mix(s0 < 60 ? 60 : s0 > 150 ? 150 : s0, tone[i], k) / 255, dip = R[i] - cut[i], proud = clamp(dip / (1.5 * px) - .12), s = bent[own[i]][v * 1024 + .5 | 0] * (1 + 1.5 * proud), da = near[i] - Z[i], db = far[i] - Z[i], open = (dip < 0 ? clamp(1 + dip / (2.6 * px)) : 1) * clamp(1 - (da > 0 ? da / (34 * px) : 0) - (db > 0 ? db / (120 * px) : 0), .25, 1);
+        o2[o] = k4(f[0] * s); o2[o + 1] = k4(f[1] * s); o2[o + 2] = k4(f[2] * s); o2[o + 3] = (.25 + .75 * open) * 255; b2[o] = (gx / l * .5 + .5) * 255; b2[o + 1] = (gy / l * .5 + .5) * 255; b2[o + 2] = clamp(f[3] + (.42 - v) * .35 - .16 * proud, .08, 1) * 255; b2[o + 3] = f[4] * 255;
+      }
+      names.forEach((m, r) => { const f = finish[m]; for (let x = 0; x < w; x++) { const i = ((h + r) * w + x) * 4; for (let c = 0; c < 3; c++) o2[i + c] = Math.sqrt(f[c]) * 255; o2[i + 3] = 255; b2[i] = b2[i + 1] = 128; b2[i + 2] = f[3] * 255; b2[i + 3] = f[4] * 255; } });
+      const bare = left?.bare.map(([p, m]) => ({ p, m })) ?? []; return { ...pack(solids(loops, regions, skip, left && { no: left.no, bare }), { w, h, pad, px, py, box }, [...regions, ...bare].map(r => names.indexOf(finish[r.m] ? r.m : 'alloy')), tall), tone: o2, bump: b2, w, h: tall, true: 1 };
+    }
+    /** within(), a run at a time: each is told the first point, the one after the last, and the row. */
+    function runs(p, w, h, each) {
+      const n = p.length / 2; let lo = h, hi = 0; for (let i = 1; i < p.length; i += 2) { lo = Math.min(lo, p[i]); hi = Math.max(hi, p[i]); }
+      for (let y = Math.max(0, Math.floor(lo)); y < Math.min(h, Math.ceil(hi) + 1); y++) { const c = [], q = y + .5; for (let i = 0; i < n; i++) { const j = (i + 1) % n, y1 = p[i * 2 + 1], y2 = p[j * 2 + 1]; if ((y1 <= q) !== (y2 <= q)) c.push(p[i * 2] + (q - y1) / (y2 - y1) * (p[j * 2] - p[i * 2])); } c.sort((a, b) => a - b); for (let i = 0; i + 1 < c.length; i += 2) { const a = Math.max(0, Math.ceil(c[i] - .5)), b = Math.min(w, Math.ceil(c[i + 1] - .5)); if (b > a) each(y * w + a, y * w + b, y); } }
+    }
+    /** distance(), for when only what is nearer than `most` counts (anything past that just comes out large): from every outside point at the edge to all it can reach, or, when that is more work, handed from neighbor to neighbor. */
+    function nearby(m, w, h, most) {
+      const n = w * h, out = new Float32Array(n), r = Math.ceil(most), edge = []; for (let i = 0; i < n; i++) if (m[i]) out[i] = 1e9;
+      for (let y = 0; y < h; y++) for (let x = 0, i = y * w; x < w; x++, i++) if (!m[i] && (x && m[i - 1] || x < w - 1 && m[i + 1] || y && m[i - w] || y < h - 1 && m[i + w])) edge.push(i);
+      if (edge.length * r * r * 3 < n * 12) {
+        const half = Int32Array.from({ length: 2 * r + 1 }, (_, j) => Math.sqrt(r * r - (j - r) ** 2)); for (const i of edge) { const x = i % w, y = (i - x) / w; for (let j = Math.max(-r, -y), top = Math.min(r, h - 1 - y); j <= top; j++) { const e = half[j + r], a = Math.max(-e, -x), b = Math.min(e, w - 1 - x), o = i + j * w, jj = j * j; for (let k = a; k <= b; k++) { const d = jj + k * k; if (d < out[o + k]) out[o + k] = d; } } }
+        for (let i = 0; i < n; i++) out[i] = Math.sqrt(out[i]); return out;
+      }
+      const dx = new Int16Array(n), dy = new Int16Array(n), FAR = 16384; for (let i = 0; i < n; i++) if (m[i]) dx[i] = FAR;
+      const from = (i, j, sx, sy) => { if (dx[j] === FAR) return; const x = dx[j] + sx, y = dy[j] + sy, d = x * x + y * y; if (d < out[i]) { out[i] = d; dx[i] = x; dy[i] = y; } };
+      for (let y = 0; y < h; y++) { const r = y * w; for (let x = 0; x < w; x++) { const i = r + x; if (!m[i]) continue; if (x) from(i, i - 1, 1, 0); if (y) { from(i, i - w, 0, 1); if (x) from(i, i - w - 1, 1, 1); if (x < w - 1) from(i, i - w + 1, 1, 1); } } for (let x = w - 2; x >= 0; x--) { const i = r + x; if (m[i]) from(i, i + 1, 1, 0); } }
+      for (let y = h - 1; y >= 0; y--) { const r = y * w; for (let x = w - 1; x >= 0; x--) { const i = r + x; if (!m[i]) continue; if (x < w - 1) from(i, i + 1, 1, 0); if (y < h - 1) { from(i, i + w, 0, 1); if (x) from(i, i + w - 1, 1, 1); if (x < w - 1) from(i, i + w + 1, 1, 1); } } for (let x = 1; x < w; x++) { const i = r + x; if (m[i]) from(i, i - 1, 1, 0); } }
+      for (let i = 0; i < n; i++) out[i] = Math.sqrt(out[i]); return out;
+    }
+    /** blur(), row by row in both directions. */
+    function smooth(v, w, h, r) {
+      r = Math.max(1, Math.round(r)); const n = w * h, k = 1 / (2 * r + 1), sum = new Float64Array(w); let a = Float32Array.from(v), b = new Float32Array(n);
+      for (let t = 0; t < 2; t++) {
+        for (let y = 0; y < h; y++) { const o = y * w, e = o + w - 1; let s = a[o] * r; for (let i = 0; i <= r; i++) s += a[o + i > e ? e : o + i]; for (let x = 0; x < w; x++) { const i = o + x; b[i] = s * k; s += a[i + r + 1 > e ? e : i + r + 1] - a[i - r < o ? o : i - r]; } }
+        sum.fill(0); for (let j = -r; j <= r; j++) { const o = clamp(j, 0, h - 1) * w; for (let x = 0; x < w; x++) sum[x] += b[o + x]; }
+        for (let y = 0; y < h; y++) { const o = y * w, p = Math.min(h - 1, y + r + 1) * w, q = Math.max(0, y - r) * w; for (let x = 0; x < w; x++) { a[o + x] = sum[x] * k; sum[x] += b[p + x] - b[q + x]; } }
+      }
+      return a;
+    }
+
     /**
      * What a side view can't show, built from measurements and set on a photographed gun: rails with their true slots, sights with a real notch or ring, the plate
      * at the back of a slide, a handle to pull. list: [kind, numbers ...], from solids.js. KIT.maker makes the solids, as for the parts of the custom rifles. own: which entry each corner is from.
@@ -389,9 +494,15 @@
         box(x0, y0, z0, x1, y1, z1, f = 'steel', c = 1.5) { k.box(x0, y0, z0, x1, y1, z1, { c, f }); },
         disc(x, y, z, way, r, h, f = 'steel') { k.lathe([x, y, z], way, [[-1, r, f], [h - .8, r, f], [h, r - .8, f]], { around: 28 }); },
       };
+      /** A part of the custom rifles, from the same builder (kitparts.js). what: { circle: [[x, y, r] ...], rect: [[x, y, width, height] ...] }, the few places it reads from its drawing. wide: how much wider than an AR's lower this one is, on each side. f: its finish, when it is not the builder's own. */
+      const shared = (role, box, what = {}, wide = 0, f = null) => {
+        const svg = [...(what.circle ?? []).map(([x, y, r]) => `<circle class="h" cx="${x}" cy="${y}" r="${r}"/>`), ...(what.rect ?? []).map(([x, y, w, h]) => `<rect class="h" x="${x}" y="${y}" width="${w}" height="${h}"/>`)].join('') || '<g></g>', p = KIT.partFor({ role, svg, box, sku: '', name: '' }), r = p?.make(); if (!r) return null; const o = Float32Array.from(r.v), L = KIT.FINISHES.length, own = f && KIT.FINISHES.indexOf('alloy');
+        for (let i = 0; i < o.length; i += 8) { o[i] += p.at[0]; o[i + 1] += p.at[1]; if (Math.abs(o[i + 2]) > 30) o[i + 2] += Math.sign(o[i + 2]) * wide; if (f && Math.floor(o[i + 7] * L) === own) o[i + 7] = (KIT.FINISHES.indexOf(f) + .5) / L; } return { v: o, idx: r.idx };
+      };
       try {
         for (const f of KIT.FITS) if (!KIT.FINISHES.includes(f)) KIT.FINISHES.push(f);
-        list.forEach(([kind, ...more], n) => { k = KIT.maker(); MAKE[kind]?.(...more); const r = k.done(0, 1), at = v.length / 8; for (const q of r.v) v.push(q); for (const q of r.idx) idx.push(q + at); for (let i = 0; i < r.v.length / 8; i++) own.push(n); });
+        list.forEach(([kind, ...more], n) => {
+          let r; if (kind === 'part') r = shared(...more); else { k = KIT.maker(); MAKE[kind]?.(...more); r = k.done(0, 1); } if (!r) return; const at = v.length / 8; for (const q of r.v) v.push(q); for (const q of r.idx) idx.push(q + at); for (let i = 0; i < r.v.length / 8; i++) own.push(n); });
         return idx.length ? { v: new Float32Array(v), idx: new Uint32Array(idx), own: Uint8Array.from(own), names: [...KIT.FINISHES] } : null;
       } finally { KIT.FINISHES.length = had; }
     }
@@ -415,13 +526,14 @@
      * Sorts the triangles of one half by how squarely they face outward, so a view from the other side can stop drawing early, and adds a light copy
      * for the reflection in the wet floor. open: barrels and lenses, through which the inside of the other half shows, so what is near them always stays.
      */
-    function rank({ v, idx, ...rest }, open = []) {
+    function rank({ v, idx, ...rest }, open = [], away = true) {
       const n = idx.length / 3, kind = new Uint8Array(n), count = [0, 0, 0]; let edge = 0;
       for (let i = 0; i < n; i++) {
         const [a, b, c] = [idx[i * 3] * 8, idx[i * 3 + 1] * 8, idx[i * 3 + 2] * 8], ux = v[b] - v[a], uy = v[b + 1] - v[a + 1], uz = v[b + 2] - v[a + 2], wx = v[c] - v[a], wy = v[c + 1] - v[a + 1], wz = v[c + 2] - v[a + 2], nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx, f = nz / (Math.hypot(nx, ny, nz) || 1); edge += Math.hypot(ux, uy, uz);
         const k = f < FACING[0] ? 0 : f < FACING[1] ? 1 : 2, seen = k && open.some(([x, y, R, , s = 1]) => Math.abs(v[a + 1] - y) < R * 1.3 + 4 && (x - v[a]) * s > -9 && (x - v[a]) * s < R * 4 + 60); count[kind[i] = seen ? 0 : k]++;
       }
       const at = [0, count[0] * 3, (count[0] + count[1]) * 3], ends = at.slice(1), out = new Uint32Array(idx.length); for (let i = 0; i < n; i++) { const k = kind[i]; out[at[k]++] = idx[i * 3]; out[at[k]++] = idx[i * 3 + 1]; out[at[k]++] = idx[i * 3 + 2]; }
+      if (!away) return { v, idx: out, ends, ...rest };   // never drawn from far off
       const cell = Math.max(1, edge / Math.max(1, n) * 3), seen = new Map(), to = new Uint32Array(v.length / 8), far = []; let deep = 0;
       for (let i = 0; i < to.length; i++) { const o = i * 8, wall = Math.abs(v[o + 5]) < .5, key = ((Math.round(v[o] / cell) + 4096) * 8192 + Math.round(v[o + 1] / cell) + 4096) * 128 + (wall ? 1 + Math.min(60, Math.round(v[o + 2] / cell)) : 0); deep = Math.max(deep, v[o + 2]); if (!seen.has(key)) seen.set(key, i); to[i] = seen.get(key); }
       for (let i = 0; i < idx.length; i += 3) { const a = to[idx[i]], b = to[idx[i + 1]], c = to[idx[i + 2]]; if (a !== b && b !== c && a !== c) far.push(a, b, c); }
@@ -447,9 +559,9 @@
     async function make(job, KIT) {
       if (job.fit) return fittings(job.fit, KIT);
       if (job.kit) { const [name, ...of] = job.kit, r = (name === 'partFor' ? KIT.partFor(...of)?.make() : KIT[name](...of)) ?? null; return r && { ...r, glass: glass(r, KIT.FINISHES) }; }
-      if (!job.regions) { const r = forge(job); return r && !job.turn ? rank(r, job.open) : r; } const s = await relief(job), r = carve({ ...job, ...s }); return r && { ...rank(r, job.open), ...r.other && { other: rank(r.other, job.open) }, seen: s.seen };
+      if (!job.regions) { const r = forge(job); return r && !job.turn ? rank(r, job.open) : r; } const s = await relief(job), r = (job.loops ? skin : carve)({ ...job, ...s }); return r && { ...rank(r, job.open), ...r.other && { other: rank(r.other, job.open, false) }, seen: s.seen };
     }
-    return { solids, slices, rings, rim, inset, pack, fittings, distance, girth, raise, sheet, hull, turned, soften, forge, carve, rank, glass, make, FACING };
+    return { solids, slices, rings, rim, inset, pack, fittings, skin, redone, distance, girth, raise, sheet, hull, turned, soften, forge, carve, rank, glass, make, FACING };
   }
   const shapes = geometry(), boxed = l => Array.from({ length: l.length / 2 }, (_, i) => [l[i * 2], l[i * 2 + 1]]), core = { ...shapes, TURN, HALF, WHOLE };
   /** Whether nothing solid stands between a and something far feet away along d (to it, not one foot long). Glass lets light through. */
@@ -737,8 +849,10 @@ void main(){vec3 c=vec3(0.);
       if(uShape>3.5)c=uCol*(exp(-r*r*3.)*.5+exp(-dot(at,at)*46.)*1.3);                                                                                                                            /* from the front: only its glow in the coating */
       c+=uCol*.05*smoothstep(1.,.3,r);c*=smoothstep(1.,.9,max(abs(vQ.x),abs(vQ.y)));if(uS.w>.5)c*=smoothstep(1.,.93,r);}}
   o=vec4(tube(1.-exp(-c*uLevel*1.2),gl_FragCoord.xy),0.);}`;
+  /* On the few devices that can't draw to pictures brighter than white, each color would stop at white on its own: fire turned green and marble blue. There, light that is too bright is brought down as a whole, so it keeps its color. */
+  const PLAIN = !gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float'), kept = f => /out vec4 o;/.test(f) && /void main\(\)/.test(f) ? `${f.replace(/void main\(\)/, 'void shade0()')}\nvoid main(){shade0();float most=max(o.r,max(o.g,o.b));if(most>1.)o.rgb/=most;}` : f;
   /** Asks for a program without waiting for it: the browser can make it on another thread. */
-  function begin(v, f) { const p = gl.createProgram(); p.made = [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]].map(([t, s]) => { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); gl.attachShader(p, x); return x; }); gl.linkProgram(p); return p; }
+  function begin(v, f) { if (PLAIN) f = kept(f); const p = gl.createProgram(); p.made = [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]].map(([t, s]) => { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); gl.attachShader(p, x); return x; }); gl.linkProgram(p); return p; }
   function program(v, f, p = begin(v, f)) {
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(p.made.map(x => gl.getShaderInfoLog(x)).join(' ').trim() || gl.getProgramInfoLog(p));
     const u = {}; for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) { const a = gl.getActiveUniform(p, i); u[a.name.replace('[0]', '')] = gl.getUniformLocation(p, a.name); } return { p, u };
@@ -896,20 +1010,20 @@ layout(location=0)in vec3 p;uniform mat4 uSL,uW;uniform vec3 uOff;uniform float 
     const near = k => { gl.bindTexture(gl.TEXTURE_2D, k); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST); return k; };
     const mesh = { id, vao, vb, ib, n: idx.length, tone: near(texture(new Uint8Array([60, 61, 64, 255, 6, 6, 7, 40, 34, 30, 62, 255, 30, 30, 33, 255]), 4, 1, false)), bump: near(texture(new Uint8Array([128, 128, 90, 200, 128, 128, 230, 0, 128, 128, 22, 235, 128, 128, 130, 90]), 4, 1, false)), turn: true, form: 2, art: 0, steel: 0, px: 0, used: 0, open: list.filter(e => e[0] !== 'pane').map(e => e[1]).slice(0, 8) }; bores.set(id, mesh); return mesh;
   }
-  /** Corners of eight numbers and their triangles, on the graphics chip. */
-  function corners(v, idx) { const vao = gl.createVertexArray(), vb = gl.createBuffer(), ib = gl.createBuffer(); gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, v, gl.STATIC_DRAW); [[0, 3, 0], [1, 3, 12], [2, 2, 24]].forEach(([l, c, o]) => { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, c, gl.FLOAT, false, 32, o); }); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idx, gl.STATIC_DRAW); gl.bindVertexArray(null); return { vao, vb, ib }; }
+  /** Corners of eight numbers and their triangles, on the graphics chip. was: these corners are there already. */
+  function corners(v, idx, was = null) { const vao = gl.createVertexArray(), vb = was ?? gl.createBuffer(), ib = gl.createBuffer(); gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, vb); if (!was) gl.bufferData(gl.ARRAY_BUFFER, v, gl.STATIC_DRAW); [[0, 3, 0], [1, 3, 12], [2, 2, 24]].forEach(([l, c, o]) => { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, c, gl.FLOAT, false, 32, o); }); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idx, gl.STATIC_DRAW); gl.bindVertexArray(null); return { vao, vb, ib }; }
   /** One part as a mesh with its surface. spec: { half(x), soft(x), turn, art, steel }, x in drawing units from the left of the box. */
   function part(svg, box, scale, spec, key) {
     const id = `${key ?? svg}|${scale.toFixed(3)}`; if (cache.has(id)) { const v = cache.get(id); cache.delete(id); cache.set(id, v); return v; }
     const job = (async () => {
       const pad = 3, w = Math.max(8, Math.min(2048, Math.round((box[2] - box[0]) * scale) + pad * 2)), h = Math.max(8, Math.min(1400, Math.round((box[3] - box[1]) * scale) + pad * 2)), px = (w - pad * 2) / (box[2] - box[0]), py = (h - pad * 2) / (box[3] - box[1]);
       const half = new Float32Array(w), soft = new Float32Array(w); for (let x = 0; x < w; x++) { half[x] = Math.max(1.2, spec.half((x - pad) / px) * px); soft[x] = Math.max(1.2, spec.soft((x - pad) / px) * px); }
-      const drawn = async () => (await paint(svg, [box[0] - pad / px, box[1] - pad / py, box[2] + pad / px, box[3] + pad / py], w, h)).data, map = spec.form && (await surface(spec.form.key) ?? {}), r = map ? await forge(async () => ({ data: await drawn(), photo: map.photo, flip: spec.form.flip, w, h, pad, px, py, box, regions: spec.form.r, finish: FINISH, open: openings(spec.form), ...spec.form.solid && { loops: spec.form.solid.o.map(l => boxed(l)), skip: spec.form.solid.skip ?? [], left: spec.form.solid.left } })) : await forge(async () => ({ data: await drawn(), w, h, pad, px, py, box, half, soft, turn: spec.turn, teeth: spec.teeth ? spec.teeth * px : 0, art: !!spec.art, paint: spec.art || spec.plain ? null : FINISH[spec.m ?? 'alloy'] })); if (!r) return null;
+      const drawn = async () => (await paint(svg, [box[0] - pad / px, box[1] - pad / py, box[2] + pad / px, box[3] + pad / py], w, h)).data, map = spec.form && (await surface(spec.form.key) ?? {}), r = map ? await forge(async () => ({ data: await drawn(), photo: map.photo, flip: spec.form.flip, w, h, pad, px, py, box, regions: spec.form.r, finish: FINISH, open: openings(spec.form), ...spec.form.solid && { regions: shapes.redone(spec.form.r, spec.form.solid.re), loops: spec.form.solid.o.map(l => boxed(l)), skip: spec.form.solid.skip ?? [], left: spec.form.solid.left } })) : await forge(async () => ({ data: await drawn(), w, h, pad, px, py, box, half, soft, turn: spec.turn, teeth: spec.teeth ? spec.teeth * px : 0, art: !!spec.art, paint: spec.art || spec.plain ? null : FINISH[spec.m ?? 'alloy'] })); if (!r) return null;
       const teeth = spec.teeth ? await part(svg, box, scale, { half: () => 41, soft: () => 5 }, `${key ?? svg}~teeth`) : null;
       const vao = gl.createVertexArray(), vb = gl.createBuffer(), ib = gl.createBuffer(); await inTurn(() => { gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, r.v, gl.STATIC_DRAW); [[0, 3, 0], [1, 3, 12], [2, 2, 24]].forEach(([l, c, o]) => { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, c, gl.FLOAT, false, 32, o); }); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, (r.idx.length + (r.far?.length ?? 0)) * 4, gl.STATIC_DRAW); gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER, 0, r.idx); if (r.far) gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER, r.idx.length * 4, r.far); gl.bindVertexArray(null); });
       const tone = await inTurn(() => texture(new Uint8Array(r.tone.buffer), w, r.h ?? h)), bump = await inTurn(() => texture(r.bump, w, r.h ?? h));
       const mesh = { id, vao, vb, ib, n: r.idx.length, ends: r.ends, far: r.far?.length ?? 0, reach: [...box, r.deep ?? 0], tone, bump, turn: !!spec.turn && !map, form: r.true ? 3 : map ? 1 : spec.art || spec.plain ? 0 : spec.turn ? 2 : 1, art: spec.art ? 1 : 0, steel: spec.steel ?? 0, px: w * h, teeth, words: lettering(map?.words, r.seen, w, h, pad, spec.form?.flip, r.h ?? h), used: performance.now(), own: r.own };
-      if (r.other) { const o = r.other; mesh.only = spec.form.solid.left.flip ? -1 : 1; mesh.other = { ...mesh, ...await inTurn(() => corners(o.v, o.idx)), n: o.idx.length, ends: o.ends, far: 0, own: o.own, only: -mesh.only, get gone() { return mesh.gone; } }; }   // the left side of a gun without what only the right side has (flip: the other way round, when the picture is of the left)
+      if (r.other) { const o = r.other; mesh.only = spec.form.solid.left.flip ? -1 : 1; mesh.other = { ...mesh, ...await inTurn(() => corners(o.v, o.idx, o.v === r.v ? vb : null)), n: o.idx.length, ends: o.ends, far: 0, own: o.own, only: -mesh.only, get gone() { return mesh.gone; } }; }   // the left side of a gun without what only the right side has (flip: the other way round, when the picture is of the left)
       held += mesh.px; tidy(); return mesh;
     })();
     cache.set(id, job); job.then(m => { if (!m) return; }, () => cache.delete(id)); return job;

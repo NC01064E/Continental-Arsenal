@@ -44,6 +44,7 @@
   const SOUND = 1116.45, shockAt = fps => { const m = fps / SOUND; return m <= 1.001 ? { slope: 0, level: 0 } : { slope: Math.min(6, 1 / Math.sqrt(m * m - 1)), level: smooth(1, 1.12, m) }; };
   /** Inches of barrel to one full turn: what most guns in each caliber are made with. A slug leaves a smooth barrel, and its slanted ribs turn it only slightly. */
   const TWIST = { cm6: 7.7, cm65: 8, w308: 10, prc65: 8, w243: 9, soc458: 14, n556: 7, blk300: 8, x39: 9.5, p32: 16, p380: 10, p9: 10, p45: 16, p357: 18.75, p44: 20, p45c: 16, p454: 24, p500: 18.75, g12: 36 };
+  const OPEN = 1.1, SHARP = .92;   // on the range: how far the lens is open, and how much of the picture's size the lane is worked out at
   const AIM = 3.15, CUT = .34, BRAKE = .3, CRAWL = 2.35, GO = .2, TURNS = 1.3, STEP = 1 / 240, GATE = .2;
   /**
    * Both films, worked out before they run, so any moment can be asked for. long: the bullet's length in calibers, wide: its width in inches. Times are seconds
@@ -168,7 +169,9 @@
     if (is === 'notch') return action === 'lever' ? { form: 4, wide: .150, round: 0, tone: 0, teeth: .017 } : { form: 3, wide: .172, round: 0, tone: 0, teeth: .026 };
     return { form: kind === 'shotgun' && !has(/Gen-?12|MP12|M&P12/i) ? 6 : 5, wide: 0, round: 0, tone: 0, teeth: 0 };
   }
-  const core = { faceOf, sightFor, UNIT, INCH, STEEL, SOUND, kindOf, outline, rowFor, rowAfter, shockAt, TWIST, plan, facts, between, stand, beatsFor, ready, struck, resting, aimed, bench, silhouette };
+  /** How many yards from one frame of the lane to the next: about ten frames at most, fifteen on the longest lane. */
+  const every = yd => [5, 10, 25, 50, 100].find(s => yd / s <= 10.01) ?? 100;
+  const core = { every, faceOf, sightFor, UNIT, INCH, STEEL, SOUND, kindOf, outline, rowFor, rowAfter, shockAt, TWIST, plan, facts, between, stand, beatsFor, ready, struck, resting, aimed, bench, silhouette };
   if (typeof module === 'object') module.exports = core; root.ShotCore = core;
   const Show = root.Show, Film = root.Film; if (!Show || !Film) return;
 
@@ -210,6 +213,8 @@ vec3 surface(vec3 P,vec3 N,vec3 V,vec3 al,vec3 f0,float ro,float ao){
 vec3 develop(vec3 c){c*=1.16;c=clamp(c*(2.51*c+.03)/(c*(2.43*c+.59)+.14),0.,1.);return pow(c,vec3(1./2.2));}
 /* The hall's picture is kept unfinished. This finishes it, the way the other scenes do. */
 vec3 finish(vec3 s){vec3 c=-log(max(1.-s,vec3(.0008)))/1.25;return pow(1.-exp(-c*1.25),vec3(.92))+vec3(.012,.013,.02);}`;
+  /* The light where the steel hangs on the range: two floodlights on masts in front of it, wet ground and sand below, the night above, the nearest frames' neon. */
+  const YARD = `vec3 yard(vec3 P,vec3 N,vec3 V,vec3 al,vec3 f0,float ro){float nv=max(dot(N,V),0.);vec3 F=f0+(max(vec3(1.-ro),f0)-f0)*pow(1.-nv,5.),R=reflect(-V,N),c=al*(vec3(.040,.043,.052)+vec3(.090,.074,.054)*max(-N.y*.6+.4,0.)+hue(2.)*.05*max(-N.z,0.));for(int i=0;i<2;i++){vec3 L=normalize(vec3(i==0?-.50:.50,.45,-.74));c+=(al+ggx(N,V,L,ro)*F*3.1416)*max(dot(N,L),0.)*vec3(1.,.925,.80)*.86;}float b=.10+ro*.6;c+=F*(mix(vec3(.105,.084,.058),vec3(.018,.020,.028),smoothstep(-b,b,R.y+.10))+(hue(1.)+hue(2.))*.20*smoothstep(.1,.9,-R.z)*(1.-ro)+vec3(.8,.9,1.)*.5*exp(-pow((R.y-.30)/b,2.))*exp(-pow(R.x/b,2.))*step(R.z,0.));if(uFireC.x>0.){vec3 L=uFire-P;float d=dot(L,L);L/=sqrt(d);c+=(al+ggx(N,V,L,max(ro,.25))*F*3.1416)*max(dot(N,L)*.85+.15,0.)*uFireC/(.012+d);}return c;}`;
   const ALL = 'void main(){gl_Position=vec4(p,0.,1.);}', FLAT = `#version 300 es\nlayout(location=0)in vec2 p;${ALL}`;
   const SRC = {
     /* The hall: neon, bare concrete, and a wet floor that shows the shock wave passing over it. */
@@ -233,6 +238,92 @@ void main(){
   o=vec4(1.-exp(-col*uDim*1.25),1.);}`],
     /* The hall at full size, with the rain that is too far off to be drops, and a lens's colour fringes when it is shaken.
        At speed the whole hall blurs along the way the camera is flying. uRush: that way on the picture, and how much of it goes by while the shutter is open. */
+    /* The range itself, for the game: a lane under steel frames at night, to scale, from your eye to the timbers behind the steel. */
+    lane: [FLAT, `${HEAD}out vec4 o;uniform vec2 uR,uC;uniform float uF,uOpen;uniform mat3 uCam;${Show.LIGHT}
+float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
+${Show.toneGLSL}
+/* Everything here is in feet and to scale: you stand at the start, the steel hangs at the far end, T feet off, and the sight only makes the angles bigger. */
+uniform vec4 uWhere;uniform vec2 uEvery;uniform sampler2D uDigits;uniform vec3 uFlash;
+float T,S,pw;const float MID=4.4;const vec3 FL=vec3(1.,.925,.80),COOL=vec3(.80,.90,1.);
+float box2(vec2 p,vec2 b){vec2 d=abs(p)-b;return length(max(d,0.))+min(max(d.x,d.y),0.);}
+float fill(float d,float w){return smoothstep(w,-w,d);}
+/* A thin line of half width h, seen by a pixel that is 2w wide: it gets fainter, never thinner. */
+float line(float d,float h,float w){return smoothstep(h+w,max(h-w,0.),abs(d))*min(1.,h/w);}
+/* Distances down the lane counted from the nearer end: far out a foot is too small a step in so big a number, and grain turns into a weave. */
+float near0(float z){return z<T*.5?z:z-T;}
+/* Noise that fades to its middle before it can crawl. f: how much of it one pixel covers. */
+float nz(vec2 p,float f){return f>1.1?.5:mix(noise(p),.5,smoothstep(.35,1.1,f));}
+float steelShape(vec2 q){q.y-=MID;vec2 a=vec2(abs(q.x),q.y);return min(min(box2(a-vec2(0.,-.12),vec2(.36,.66))-.12,box2(a-vec2(0.,.68),vec2(.12,.13))-.03),box2(a,vec2(.10,.60)));}
+float rigShape(vec2 q){vec2 a=vec2(abs(q.x),q.y);return min(min(box2(a-vec2(2.4,3.65),vec2(.10,3.65)),box2(a-vec2(0.,MID+2.86),vec2(2.62,.11))),box2(a-vec2(2.4,.06),vec2(.55,.06)));}
+/* What the steel and its stand keep the floodlights from reaching behind them. */
+float shade(vec3 p,vec3 l){if(p.z<=T||l.z>=T)return 1.;vec2 q=mix(p,l,(p.z-T)/(p.z-l.z)).xy;float w=.02+(p.z-T)*.022;return(1.-.90*fill(steelShape(q),w))*(1.-.80*fill(rigShape(q),w));}
+/* The light on a surface: two floodlights on masts that point at the steel, a lamp under every frame, the frames' neon, the night, and your own shot. */
+vec3 shine(vec3 p,vec3 n){
+  vec3 c=vec3(.026,.031,.042)*(.70+.30*n.y);for(int i=0;i<2;i++){vec3 l=vec3(i==0?-13.:13.,16.,T-19.),L=l-p;float d=dot(L,L);L/=sqrt(d);float a=dot(-L,normalize(vec3(0.,MID,T+5.)-l));if(a>.35)c+=FL*max(dot(n,L),0.)*smoothstep(.35,.92,a)*620./(d+80.)*shade(p,l);}
+  float k0=floor(p.z/S);for(int i=0;i<2;i++){float k=k0+float(i);if(k<1.||k*S>T+1.)continue;vec3 L=vec3(0.,11.9,k*S)-p;float d=dot(L,L);L/=sqrt(d);float low=max(L.y,0.);c+=COOL*(max(dot(n,L),0.)*.88+.12)*(low*low*low*34.+low*7.)/(d+8.);}
+  k0=floor(p.z/S+.5);for(int i=-1;i<2;i++){float k=k0+float(i);if(k<1.||k*S>T+1.)continue;vec3 h=hue(k),s=vec3(0.);for(int j=0;j<3;j++){vec3 L=(j<2?vec3(j==0?-13.6:13.6,clamp(p.y,.4,12.3),k*S):vec3(clamp(p.x,-13.4,13.4),12.35,k*S))-p;float d=dot(L,L);s+=max(dot(n,L)/sqrt(d)*.8+.2,0.)/(d*.5+3.);}c+=h*s*.95*clamp(S/30.,.5,1.);}
+  if(uFlash.x>0.){vec3 L=vec3(.2,uWhere.z-.3,3.)-p;float d=dot(L,L);c+=uFlash*max(dot(n,L)/sqrt(d)*.9+.1,0.)*60./(d+14.);}return c;}
+/* The night over it: low cloud with the city's light in it, towers with a few windows lit, and trees behind the backstop. */
+vec3 sky(vec3 rd,vec3 ro){float az=rd.x/rd.z,el=rd.y/rd.z,w=pw*1.5;vec3 c=mix(vec3(.052,.045,.050)+hue(1.)*.012,vec3(.008,.010,.017),smoothstep(-.01,.16,el))*(.75+.5*noise(vec2(az*7.,el*19.)+3.));
+  for(int i=0;i<3;i++){float s=float(i),wide=.0085+.0065*hash(vec2(s,4.)),x=az/wide+s*17.3+40.,b=floor(x),f=fract(x)-.5,r=hash(vec2(b,s+2.)),r2=hash(vec2(b,s+7.)),half1=.30+.20*r2,top=(.012+.050*r*r)*(.75+.42*s)*step(.18,r2);top*=abs(f)>half1*.62&&r>.55?.86:1.;
+    float on=fill(el-top,w*.7+.0002)*fill((abs(f)-half1)*wide,w*.7),floors=1500.-520.*r2,cols=floor(9.+9.*r);vec2 g=vec2((f/half1*.5+.5)*cols,el*floors);float row=hash(vec2(floor(g.y),b+s)),in1=smoothstep(.42,.30,abs(fract(g.x)-.5))*smoothstep(.36,.22,abs(fract(g.y)-.5)),win=(step(.90,hash(floor(g)+b*3.1))+step(.93,row)*step(.25,hash(floor(g)+b))*.55)*in1,far1=smoothstep(.20,.75,pw*max(cols/(half1*2.*wide),floors));win=mix(win,.045,far1);
+    vec3 warm=mix(vec3(1.,.66,.34),vec3(.70,.86,1.),step(.72,hash(floor(g)+5.))),body=mix(vec3(.030,.028,.034),vec3(.011,.012,.016),s*.5)*(.8+.3*r)+vec3(.040,.034,.036)*smoothstep(.045,.0,el)*(1.-s*.3);c=mix(c,body+warm*win*(.10+.10*s)*(.4+.6*hash(floor(g)+5.)),on*(.70+.15*s));
+    float beacon=length(vec2((f)*wide,el-top-.0011))-.00028;c+=vec3(1.,.05,.03)*step(.80,r)*step(.18,r2)*(fill(beacon,w*.8)*.8+.0000022/(beacon*beacon+.0000022)*.10)*smoothstep(.2,.6,sin(uT*1.7+b));}
+  float z=T+95.-ro.z,x=ro.x+az*z,h=17.+13.*noise(vec2(x*.045,1.))+6.*noise(vec2(x*.23,4.))+2.2*nz(vec2(x*1.4,8.),pw*z*1.4),y=ro.y+el*z;c=mix(c,vec3(.0055,.0070,.0075),fill(y-h,pw*z*1.5+.05)*.96);return c;}
+/* The walls either side, the sand, and the timber wall that stops everything. t: how far off it is. */
+vec3 back(vec3 ro,vec3 rd,bool fine,out float t){
+  t=1e5;vec3 c=sky(rd,ro);float sx=rd.x>0.?1.:-1.,tw=(sx*18.-ro.x)/(abs(rd.x)<1e-6?sx*1e-6:rd.x),tz=(T+15.-ro.z)/rd.z,ts=(T+15.+30./4.6*0.-ro.z)/rd.z;
+  if(tz>0.&&tz<tw){vec3 p=ro+rd*tz;float w=pw*tz;                                                            /* old railway timbers between steel posts */
+    if(p.y<12.+w){float own=0.,row=floor(p.y/.78),up=fract(p.y/.78);own=hash(vec2(row,floor(p.x/8.+row*.37)));vec2 q=vec2(p.x+own*31.,p.y);float bow=(nz(vec2(q.x*.35,row*3.),0.)-.5)*.05,f=abs(up-.5+bow)*.78,sway=nz(vec2(q.x*.9,q.y*2.+own*5.),0.)*.09,g=nz(vec2(q.x*1.7,(q.y+sway)*15.),w*15.)*.34+nz(vec2(q.x*4.3,(q.y+sway)*43.),w*43.)*.36+nz(vec2(q.x*13.,(q.y+sway)*110.),w*110.)*.30,split=smoothstep(.80,.87,nz(vec2(q.x*.8+own*7.,(q.y+sway)*19.),w*19.))*smoothstep(.35,.65,nz(vec2(q.x*.6,row+own*3.),0.)),knot=length(vec2(fract(q.x*.31+own*5.)-.5,(up-.5)*.5+(own-.5)*.2)*vec2(3.2,1.)*2.4),dirt=nz(q*vec2(.7,1.3)+own*3.,w);
+      float r=length((p.xy-vec2(0.,MID))*vec2(1.,.9)),chew=nz(p.xy*vec2(5.3,7.1),w*7.)*.40+nz(p.xy*vec2(13.,17.),w*17.)*.34+nz(p.xy*vec2(37.,43.),w*43.)*.26,near1=smoothstep(4.2,.5,r),hit=smoothstep(.64-.06*near1,.74-.06*near1,chew)*near1,rim=smoothstep(.55,.64,chew)*near1*(1.-hit);
+      vec3 al=mix(vec3(.050,.034,.024),vec3(.205,.146,.100),g)*(.55+.75*own)*(.70+.6*dirt);al=mix(al,vec3(.10,.105,.095)*(.5+g),.35*smoothstep(.55,.8,dirt));al*=1.-.62*split;al*=1.-.45*smoothstep(.13,.05,knot)*step(.45,own)*(.6+.4*sin(knot*70.));al=mix(al,vec3(.27,.195,.122)*(.35+1.1*g),hit*.75);al*=1.-.40*rim;
+      float dark=mix(.16,1.,smoothstep(.0,.030+w,.39-f)),lip=smoothstep(.09,.02,abs(.39-f-.05))*(up>.5?1.:-1.);vec3 n=normalize(vec3((nz(vec2(q.x*.8+.3,q.y*16.),w*16.)-nz(vec2(q.x*.8,q.y*16.),w*16.))*.5,lip*.9+(g-.5)*.5,-1.));
+      float px=(fract(p.x/8.)-.5)*8.,post=abs(px),o=line(4.-post,.26,w);if(o>0.){float e=(4.-post)/.26,web=smoothstep(.12,.20,e)*smoothstep(1.,.86,e)*0.;vec3 rust=mix(vec3(.070,.050,.042),vec3(.150,.080,.050),nz(p.xy*vec2(3.,1.1),w*3.)*.6+nz(p.xy*17.,w*17.)*.4);float bolt=length(vec2((4.-post)-.13,(fract(p.y/1.56)-.5)*1.56))-.045;rust*=mix(1.,.45,fill(abs(bolt)-.012,w+.004));al=mix(al,rust*(1.-web*.4),o);n=mix(n,normalize(vec3(sign(px)*-.5*smoothstep(.75,1.,e),0.,-1.)),o);dark=mix(dark,1.,o);}dark*=mix(.42,1.,smoothstep(.26,.75,4.-post+o*2.));
+      al*=mix(vec3(.50,.50,.45),vec3(1.),smoothstep(4.3,6.8,p.y+dirt));vec3 s=al*shine(p,n)*dark*mix(1.,.35,smoothstep(9.5,11.5,p.y));c=mix(c,s,fill(p.y-12.,w));t=tz;}}
+  else if(tw>0.){vec3 p=ro+rd*tw;float w=pw*tw,wz=w/max(abs(rd.x),.02);                                          /* cast panels, ten feet long, with the damp in them */
+    if(p.y<9.+w&&p.z<T+15.){vec2 q=vec2(near0(p.z),p.y);float own=hash(vec2(floor(p.z/10.),sx)),f=abs(fract(p.z/10.)-.5)*10.,g=nz(q*.7+own*9.,wz*.7)*.5+nz(q*2.9,wz*2.9)*.3+nz(q*11.,wz*11.)*.2,run=nz(vec2(q.x*1.6,q.y*.10+own),wz*1.6);vec3 al=vec3(.330,.325,.312)*(.52+.62*g)*(.85+.3*own);al*=1.-.42*smoothstep(.48,.85,run)*smoothstep(1.,8.,p.y);al=mix(al,vec3(.055,.062,.042),smoothstep(2.2,0.,p.y+1.6*g)*.75);float j=line(5.-f,.05,wz);al*=1.-.80*j;al=mix(al,al*1.35,line(p.y-8.75,.25,w));
+      c=mix(c,al*shine(p,vec3(-sx,0.,0.))*mix(.35,1.,smoothstep(0.,1.2,p.y)),fill(p.y-9.,w));t=tw;}}
+  /* the sand in front of the timbers */
+  vec3 N=normalize(vec3(0.,9.,-4.6)),P0=vec3(0.,0.,T+6.);float dn=dot(N,rd),tn=dot(N,P0-ro)/(abs(dn)<1e-6?-1e-6:dn);if(tn>0.&&tn<t){vec3 p=ro+rd*tn;float heap=4.25+.55*nz(vec2(p.x*.55,2.),0.)+.22*nz(vec2(p.x*2.3,5.),0.)+.07*nz(vec2(p.x*9.,7.),pw*tn*9.);if(p.y>0.&&p.y<heap&&abs(p.x)<18.){float wx=pw*tn,w=wx/max(-dn,.05)*.6;vec2 q=vec2(p.x,p.z-T);
+#define SAND(v) (nz((v)*.9,w*.9)*.20+nz((v)*3.3,w*3.3)*.20+nz((v)*9.7,w*9.7)*.24+nz((v)*31.,w*31.)*.20+nz((v)*83.,w*83.)*.16)
+      float g=fine?SAND(q):.36+.28*nz(q*3.3,w*3.3),gx=g,gz=g;if(fine){gx=SAND(q+vec2(.030,0.));gz=SAND(q+vec2(0.,.045));}vec2 e=q*vec2(5.5,7.),k=floor(e);float s1=hash(k),st=length((fract(e)-.5-(vec2(hash(k+3.),hash(k+7.))-.5)*.6)*vec2(1.,1.3))-(.05+.13*s1*s1),stone=fill(st,w*6.+.03)*step(.66,hash(k+1.7))*smoothstep(.4,.1,w*6.);
+      float scar=smoothstep(3.4,.4,length((q-vec2(0.,6.8))*vec2(1.,1.5)));vec3 al=mix(vec3(.105,.078,.052),vec3(.400,.315,.215),smoothstep(.22,.78,g));al=mix(al,al*vec3(1.18,1.12,1.02),scar);al=mix(al,vec3(.20,.195,.185)*(.5+s1),stone);al*=1.-.35*smoothstep(1.1,0.,p.y);
+      N=normalize(N+vec3((g-gx)*4.2,0.,(g-gz)*3.4)+vec3(0.,.35,-.2)*stone);c=mix(c,al*shine(p,N)*mix(.45,1.,smoothstep(0.,.35,p.y)),fill(p.y-heap,wx*1.2));t=tn;}}
+  return c;}
+float number(vec2 q,float n,out float board){float many=n<9.5?1.:n<99.5?2.:n<999.5?3.:4.;board=box2(q,vec2(.29*many+.24,.60));vec2 u=vec2(q.x/.58+many*.5,q.y/1.04+.5);if(u.x<0.||u.x>=many||u.y<0.||u.y>=1.)return 0.;float d=floor(u.x),v=floor(mod(n/pow(10.,many-1.-d)+1e-4,10.));return textureGrad(uDigits,vec2((v+.5+(fract(u.x)-.5)*.72)/10.,1.-u.y),dFdx(q)/vec2(8.,1.),dFdy(q)/vec2(8.,1.)).r;}
+float along(float h,float a,float b){return(atan(b/h)-atan(a/h))/h;}
+/* What stands between you and that: frames with their neon, masts, the stand, the flag. Then the air, with the light in it. soft: how much a wet floor smears it, up and down. */
+vec3 between(vec3 ro,vec3 rd,float t,vec3 c,float soft,bool mirror){
+  float zmax=min(ro.z+rd.z*t,T+.4);
+  /* the masts of the floodlights: you see their backs, and the light around them */
+  float tm=(T-19.-ro.z)/rd.z;if(tm>0.&&tm<t){vec2 q=ro.xy+rd.xy*tm;q.x=abs(q.x);float w=pw*tm+soft*tm*.3;float mast=max(line(q.x-13.,.16,w),fill(box2(q-vec2(13.,16.),vec2(.95,.42)),w))*fill(q.y-16.6,w);if(mast>.002)c=mix(c,vec3(.05,.053,.058)*(shine(vec3(q,T-19.4),vec3(0.,0.,-1.))+.02),mast);float d=box2(q-vec2(12.9,15.75),vec2(.75,.10));c+=FL*(1.3*fill(d,w+.03)*.075/((.75+w)*(.10+w))+.05/(d*d*1.5+.30+w*w*4.));}
+  if(rd.z>0.){float tr=(T-ro.z)/rd.z;if(tr>0.&&tr<=t){vec2 q=ro.xy+rd.xy*tr;float w=pw*tr+soft*tr*.3;if(abs(q.x)<3.4&&q.y<8.){float r=fill(rigShape(q),w);if(r>0.){float up1=step(MID+2.74,q.y),e=up1>.5?(q.y-MID-2.86)/.11:(abs(q.x)-2.4)/.10*sign(q.x),n1=nz(q*vec2(7.,1.9)+nz(q*3.1,w*3.)*2.,w*7.),n2=nz(q*vec2(23.,17.)+n1*3.,w*23.)*.6+nz(q*47.,w*47.)*.4,weld=smoothstep(.10,.02,abs(length(vec2(abs(q.x)-2.4,q.y-MID-2.72))-.12));vec3 al=mix(mix(vec3(.060,.058,.060),vec3(.118,.060,.035),smoothstep(.30,.75,n1*.6+n2*.4)),vec3(.20,.19,.18),.5*weld);vec3 n=normalize(up1>.5?vec3(0.,e*.55+.12,-1.):vec3(e*.55,.05,-1.));c=mix(c,al*(.70+.55*n2)*shine(vec3(q,T-.1),n)*1.35,r);}if(mirror){float st=fill(steelShape(q),w);if(st>.002)c=mix(c,vec3(.36,.355,.335)*vec3(.80,.75,.66),st);}}}
+    /* a wind flag: it hangs when it is calm, and stands out sideways when it blows across */
+    float tf=(T-3.-ro.z)/rd.z;if(tf>0.&&tf<t){vec2 q=ro.xy+rd.xy*tf-vec2(5.2,0.);float w=pw*tf+soft*tf*.3;if(abs(q.x)<3.4&&q.y<8.5){float pole=line(q.x,.045,w)*fill(q.y-7.6,w);float a=abs(uWhere.w),up=min(1.45,a*a*.012+a*.022),sg=uWhere.w<0.?-1.:1.;vec2 e=vec2(sin(up)*sg,-cos(up)),h=q-vec2(0.,7.3),nn=vec2(-e.y,e.x);float s=dot(h,e),f=dot(h,nn),L=2.3,wave=sin(s*3.1-uT*(2.4+a*.55))*.10*s*(.35+min(a*.07,.8))+sin(s*6.3-uT*(4.+a*.8))*.03*s;float d=max(abs(f-wave)-mix(.20,.10,clamp(s/L,0.,1.)),max(-s,s-L));float seam=line(s-L+.07,.012,w)+line(s-.10,.03,w),cloth=.90+.2*nz(vec2(s,f)*38.,w*38.);float on=fill(d,w)*smoothstep(3.4,2.5,abs(q.x));if(max(on,pole)>.002){vec3 l=shine(vec3(q.x+5.2,q.y,T-3.2),vec3(0.,.1,-.99));c=mix(c,vec3(.30,.31,.32)*l*(.35+1.1*sqrt(max(1.-pow(abs(q.x-.012)/.047,2.),0.))),pole);c=mix(c,vec3(.80,.175,.022)*(.62+.55*cos(s*3.1-uT*(2.4+a*.55)))*(1.-.35*seam)*cloth*l*1.1,on);}}}}
+  /* the frames, from the far one to the near one */
+  float thin=clamp(S/30.,.40,1.),n1=floor(zmax/S),n0=max(1.,ceil((ro.z+.6)/S));for(int i=0;i<14;i++){float k=n1-float(i);if(k<n0)break;float tk=(k*S-ro.z)/rd.z,w=pw*tk;if(rd.z<=0.||tk>t)continue;vec2 q=ro.xy+rd.xy*tk;w+=soft*tk*.10;vec2 a=vec2(abs(q.x),q.y),q2=ro.xy+rd.xy*(tk+.8/rd.z),a2=vec2(abs(q2.x),q2.y);
+    float inn=box2(a-vec2(0.,.5),vec2(13.7,12.)),out1=box2(a-vec2(0.,.5),vec2(14.5,12.8)),inn2=box2(a2-vec2(0.,.5),vec2(13.7,12.)),on=fill(max(out1,-inn),w),deep=fill(max(max(out1,-inn2),0.*inn),w)*(1.-on);vec3 h=hue(k);
+    if(on+deep>0.){float side1=clamp(inn/.8,0.,1.),web=smoothstep(.10,.18,side1)*smoothstep(.90,.82,side1);vec3 e=COOL*(.10+.10*smoothstep(3.,12.,q.y))+FL*.03+h*.42*exp(-max(inn,0.)*1.4);float g=.7+.6*nz(q*3.,w*3.);c=mix(c,vec3(.150,.155,.165)*g*mix(1.,.42,web)*(e+.02),on);c=mix(c,vec3(.12)*(h*2.2+.03)*g,deep);}
+    float L1=inn2+.10,core=line(L1,.055,w),d=abs(L1);c+=(h*6.+vec3(1.1)*dot(h,vec3(.33)))*core+h*(.040/(d*d+.05+w*w*4.)+.022/(d+.6+w*2.))*.42*thin*smoothstep(-.2,.2,q.y+.2);
+    /* a lamp under the beam, and a board that says how far it is */
+    float f=box2(q-vec2(0.,12.05),vec2(1.5,.07));c+=COOL*(5.*fill(f,w)*.105/((1.5+w)*(.07+w))+.05/(f*f+.10+w*w*6.));
+    float b,v=number(q-vec2(-6.2,11.55),k*uEvery.y,b);if(b<w){float o=fill(b,w);vec3 l=COOL*(.30+.35*smoothstep(-.5,.7,q.y-11.5))+h*.05;c=mix(c,mix(vec3(.030,.032,.036),vec3(.80,.79,.74),mirror?.0:v)*l,o);c+=vec3(.0);}}
+  /* wet air: what is far off fades into it, and every lamp has a halo */
+  float far=min(t,T+260.),sig=.55/(T+240.);c=mix(vec3(.020,.022,.029)+hue(2.)*.010,c,exp(-far*sig));
+  for(int i=0;i<2;i++){vec3 l=vec3(i==0?-13.:13.,16.,T-19.)-ro;float s=dot(l,rd),h=sqrt(max(dot(l,l)-s*s,0.)+.8);c+=FL*along(h,-s,min(t,1e4)-s)*.034;}
+  return c;}
+void main(){
+  T=uWhere.x;S=uEvery.x;vec3 r0=uCam*vec3((gl_FragCoord.xy/uR*2.-1.-uC)*vec2(uR.x/uR.y,1.)/uF,1.);pw=1.2*uWhere.y/(uR.y*uF)*2.;vec3 ro=vec3(0.,uWhere.z,0.),rd=normalize(vec3(r0.xy/r0.z*uWhere.y+vec2(0.,(MID-ro.y)/T),1.));float t;vec3 c=back(ro,rd,true,t);
+  float tg=rd.y<-1e-6?-ro.y/rd.y:1e6;if(tg<t){                                                                 /* the ground: worn asphalt between gravel, with rain standing in it */
+    t=tg;vec3 p=ro+rd*t;float w=pw*t,wz=w/max(-rd.y,1e-4);vec2 q=vec2(p.x,near0(p.z));float lane=fill(abs(p.x)-12.6,w+.15),g=nz(q*vec2(9.,9.),max(w,wz)*9.)*.5+nz(q*vec2(27.,27.),max(w,wz)*27.)*.5,big=nz(q*vec2(.23,.17)+9.,wz*.17)*.6+nz(q*vec2(.71,.55),wz*.55)*.4;
+    float pool=smoothstep(.46,.60,nz(q*vec2(.19,.060),wz*.06)*.62+nz(q*vec2(.63,.21)+5.,wz*.21)*.38)*lane;vec3 al=mix(vec3(.085,.080,.072)*(.45+1.1*g),vec3(.042,.043,.047)*(.55+.55*big+.45*g),lane);
+    float paint=max(line(abs(p.x)-12.,.17,w+.004),line(mod(p.z+S*.5,S)-S*.5,.17,wz+.004)*fill(abs(p.x)-12.,w)*step(S*.5,p.z))*smoothstep(.25,.62,g*.55+big*.6);al=mix(al,vec3(.50,.49,.45),paint*.85*lane);al*=1.-.45*pool;
+    vec2 d=vec2(0.);float calm=1./(1.+wz*3.);if(wz<2.){for(int i=0;i<2;i++){vec2 u=q*(1.3+float(i)*.9)+float(i)*7.3,e=floor(u);float s=hash(e),l=fract(uT*(.8+s*.6)+s*9.);vec2 k=fract(u)-.5-(vec2(hash(e+3.1),hash(e+8.7))-.5)*.5;float r=length(k);d+=normalize(k+1e-4)*sin((r-l*.5)*58.)*exp(-abs(r-l*.5)*24.)*(1.-l);}d*=.030*calm*smoothstep(.075,.018,wz);}
+    d+=(vec2(nz(q*vec2(.9,.5)+uT*.35,wz*.6),nz(q*vec2(.8,.6)-uT*.3+4.,wz*.6))-.5)*.006;d=mix(d+(vec2(nz(q*2.3,wz*2.3),nz(q*2.3+3.7,wz*2.3))-.5)*.016*calm,d,pool);
+    vec3 n=normalize(vec3(d.x,1.,d.y*.35)),rr=reflect(rd,n);rr.y=max(abs(rr.y),1e-4);rr=normalize(rr);float t2,cs=max(-rd.y,0.),F=mix(.035,1.,pow(1.-cs,5.))*mix(.30,.86,pool)*mix(.35,1.,lane),soft=mix(.055,.008,pool)+.030*smoothstep(.018,.25,wz);
+    vec3 s=back(p,rr,false,t2);s=between(p,rr,t2,s,soft,true);c=al*shine(p,vec3(0.,1.,0.))+min(s,vec3(9.))*F;}
+  c=between(ro,rd,t,c,0.,false);
+  c=tone(c*uOpen);o=vec4(pow(c,vec3(1.087))-.0,1.);}`],
     glass: [FLAT, `${HEAD}out vec4 o;uniform vec2 uR,uC;uniform float uF,uVeil,uFringe,uLean;uniform vec4 uRush;uniform sampler2D uPic;${HALL}${Show.RAIN}
 vec3 light(vec2 at){return-log(max(1.-texture(uPic,at).rgb,vec3(.0008)))/1.25;}
 void main(){vec2 at=gl_FragCoord.xy/uR,d=(at-.5)*uFringe;vec3 c;
@@ -377,7 +468,7 @@ void main(){if(vQ.w>.99&&uTear>0.){float k=noise(vec2(vQ.y*5.,3.))*.6+noise(vec2
 layout(location=0)in vec3 p;layout(location=1)in vec4 n;uniform mat4 uP;uniform vec3 uAt,uSwing;uniform float uHang;uniform float uFlip;out vec3 vP,vN,vL;flat out float vM;
 void main(){vec3 q=p,m=n.xyz;vM=n.w;float a=uSwing.z,c=cos(a),s=sin(a);if(n.w!=1.||p.y<uHang){q.y-=uHang;q=vec3(q.x,q.y*c-q.z*s,q.y*s+q.z*c);m=vec3(m.x,m.y*c-m.z*s,m.y*s+m.z*c);q.y+=uHang;}a=uSwing.x;c=cos(a);s=sin(a);const float Y=1.7;q.y-=Y;q=vec3(q.x,q.y*c-q.z*s,q.y*s+q.z*c);m=vec3(m.x,m.y*c-m.z*s,m.y*s+m.z*c);q.y+=Y;a=uSwing.y;c=cos(a);s=sin(a);q=vec3(q.x*c+q.z*s,q.y,q.z*c-q.x*s);m=vec3(m.x*c+m.z*s,m.y,m.z*c-m.x*s);
   vL=p;vP=q+uAt;vN=m;q=vP;if(uFlip>0.)q.y=-2.-q.y;gl_Position=uP*vec4(q,1.);}`,
-    `${HEAD}in vec3 vP,vN,vL;flat in float vM;out vec4 o;uniform vec4 uHit,uMarks[12];uniform vec2 uHitAt;uniform float uFade,uMany,uSpot;${HALL}
+    `${HEAD}in vec3 vP,vN,vL;flat in float vM;out vec4 o;uniform vec4 uHit,uMarks[12];uniform vec2 uHitAt;uniform float uFade,uMany,uSpot,uOpen;${HALL}${Show.toneGLSL}${YARD}
 /* What a bullet leaves on hard steel: no hole. A bright, bare patch, and a grey splash of lead thrown out from it in rays. */
 vec2 splash(vec2 p,float R,float seed){float r=length(p),a=atan(p.y,p.x);if(r>R*7.)return vec2(0.);float ray=noise(vec2(a*6.4+seed,seed))*.5+noise(vec2(a*21.+seed*3.,seed))*.5,edge=R*(.75+1.5*ray*ray),fine=noise(vec2(a*44.+seed,r/R*3.));return vec2(smoothstep(edge,edge*.55,r+(fine-.5)*R*.5),smoothstep(R*(2.+5.*ray*ray),R*.4,r)*(.35+.65*fine));}
 void main(){vec3 N=normalize(vN),V=normalize(uEye-vP),al=vec3(.03),f0=vec3(.46,.47,.50);float ro=.42,ao=1.,hot=0.;vec2 p=vL.xy,at0=p-uHitAt;float r=length(at0),n1=noise(p*7.+4.),n2=noise(p*31.),n3=noise(p*133.),n4=noise(p*410.);if(uSpot>0.){float f=max(fwidth(p.x),fwidth(p.y));n2=mix(n2,.5,smoothstep(.45,1.1,f*31.));n3=mix(n3,.5,smoothstep(.35,.95,f*133.));n4=mix(n4,.5,smoothstep(.35,.95,f*410.));}
@@ -396,7 +487,7 @@ void main(){vec3 N=normalize(vN),V=normalize(uEye-vP),al=vec3(.03),f0=vec3(.46,.
     al=mix(coat,under,bare);f0=mix(vec3(.035),steel*shine,bare);float bead=smoothstep(.60,.70,noise(p*88.+vec2(3.,uT*.03)))*smoothstep(.3,.6,noise(p*9.+8.));slope+=vec2(noise(p*88.+vec2(3.7,uT*.03))-.5,noise(p*88.+vec2(3.,.7+uT*.03))-.5)*bead*1.5;ro=mix(ro,.10,bead*.8);vec3 X=normalize(cross(vec3(0.,1.,0.),N)),Y=cross(N,X);N=normalize(N+X*slope.x*sign(dot(X,vec3(1.,0.,0.)))+Y*slope.y);}
   else if(vM<1.5){float g=noise(vL.xy*140.);al=vec3(.03);f0=vec3(.36,.37,.40)*(.6+.6*g);ro=.30+.25*g;} /* chain and bolts */
   else{al=vec3(.085,.045,.026)*(.6+.8*n2);f0=vec3(.16,.14,.13)*(.5+n3);ro=.58;} /* the cut edge */
-  vec3 c=surface(vP,N,V,al,f0,ro,ao)*(uLab>0.?.42:1.);c+=mix(vec3(1.,.12,.01),vec3(1.,.8,.45),clamp(hot,0.,1.))*hot*hot*(uLab>0.?1.5:3.4);o=vec4(develop(c),1.)*uFade;}`],
+  vec3 c;if(uSpot>0.){c=yard(vP,N,V,al,f0,ro)+mix(vec3(1.,.12,.01),vec3(1.,.8,.45),clamp(hot,0.,1.))*hot*hot*3.4;o=vec4(tone(c*uOpen)+.012,1.)*uFade;return;}c=surface(vP,N,V,al,f0,ro,ao)*(uLab>0.?.42:1.);c+=mix(vec3(1.,.12,.01),vec3(1.,.8,.45),clamp(hot,0.,1.))*hot*hot*(uLab>0.?1.5:3.4);o=vec4(develop(c),1.)*uFade;}`],
     /* A shock wave: thin, denser air, seen where you look along it. It bends what is behind it. */
     shock: [`#version 300 es
 layout(location=0)in vec2 p;uniform mat4 uP;uniform vec4 uA;uniform vec4 uB;uniform int uBall;out vec3 vP,vN;out float vS;
@@ -407,12 +498,12 @@ void main(){vec3 N=normalize(vN),V=normalize(uEye-vP);float v=abs(dot(N,V)),limb
   vec2 dir=vec2(dot(N,uRight),dot(N,uUp));vec3 s=texture(uPic,clamp(gl_FragCoord.xy/uR+dir*k*.055,vec2(.002),vec2(.998))).rgb;vec3 c=finish(s)*(1.+k*.5)+(vec3(.72,.86,1.)*.55+uAcc*.45)*k*k*.62+vec3(.05,.06,.08)*k;float a=clamp(k*1.7,0.,1.);o=vec4(c*a,a);}`],
     /* Rain near the camera, drop by drop: beads that hang in the air when time crawls, lines when the camera flies. The shock wave throws them aside. */
     drops: [`#version 300 es
-precision highp float;uniform mat4 uP;uniform vec3 uEye,uMod,uStreak,uRight,uUp,uAhead;uniform vec4 uBox,uBul;uniform vec3 uBody;uniform vec2 uR;uniform float uSeed;out vec2 vQ;out vec4 vK;out float vPx;flat out float vHit;
+precision highp float;uniform mat4 uP;uniform vec3 uEye,uMod,uStreak,uRight,uUp,uAhead;uniform vec4 uBox,uBul;uniform vec3 uBody;uniform vec2 uR;uniform float uSeed,uNear;out vec2 vQ;out vec4 vK;out float vPx;flat out float vHit;
 float h1(float n){return fract(sin(n*91.3458)*47453.5453);}
 void main(){float id=float(gl_InstanceID)+uSeed*517.+1.;vec3 b=vec3(h1(id),h1(id+.37),h1(id+.71)),B=uBox.xyz,p=uEye+(fract(b-uMod)-.5)*B;float rad=uBox.w*(.55+.9*pow(h1(id+.13),2.)),hit=0.;
   float s=uBul.z-p.z;vec2 q=p.xy-uBul.xy;float r=length(q);
   if(uBul.w>=0.&&s>-uBody.x){float L=uBody.y*uBody.x,wave=uBul.w>0.?uBul.w*max(s,0.)+uBody.x*.6:uBody.x*1.2,in1=smoothstep(wave,wave*.82-.001,r)*smoothstep(-uBody.x,uBody.x*.5,s),w=uBody.x*.62+min(s,L*7.)*.10*in1;float r2=mix(r,sqrt(r*r+w*w),in1);p.xy=uBul.xy+q/max(r,1e-5)*r2;hit=smoothstep(wave*.25,0.,abs(r-wave))*step(0.,uBul.w-.001);float torn=in1*smoothstep(L*1.2,0.,r)*smoothstep(0.,L*1.5,s);rad*=mix(1.,.45,torn);}
-  vec3 st=uStreak*(1.-hit*.3);vec3 mid=p;float along=length(st)*.5;vec3 A=p,C=p+st;vec4 ca=uP*vec4(A,1.),cc=uP*vec4(C,1.);const float N=.03;if(ca.w<N&&cc.w<N){gl_Position=vec4(2.,2.,2.,1.);return;}if(ca.w<N)ca=mix(ca,cc,(N-ca.w)/(cc.w-ca.w));if(cc.w<N)cc=mix(cc,ca,(N-cc.w)/(ca.w-cc.w));
+  vec3 st=uStreak*(1.-hit*.3);vec3 mid=p;float along=length(st)*.5;vec3 A=p,C=p+st;vec4 ca=uP*vec4(A,1.),cc=uP*vec4(C,1.);const float N=.03;if(ca.w<N&&cc.w<N||min(ca.w,cc.w)<uNear){gl_Position=vec4(2.,2.,2.,1.);return;}if(ca.w<N)ca=mix(ca,cc,(N-ca.w)/(cc.w-ca.w));if(cc.w<N)cc=mix(cc,ca,(N-cc.w)/(ca.w-cc.w));
   vec2 pa=ca.xy/ca.w*uR*.5,pc=cc.xy/cc.w*uR*.5,d=pc-pa;float len=length(d);vec2 t=len>.01?d/len:vec2(0.,1.),nn=vec2(-t.y,t.x);bool two=(gl_VertexID&2)>0;float side=(gl_VertexID&1)>0?1.:-1.;vec4 e=two?cc:ca;float px=rad*length(vec3(uP[0][1],uP[1][1],uP[2][1]))*uR.y*.5/e.w;float w=max(px,.75);
   vPx=px/w;float half2=len*.5/w;vQ=vec2(side,(two?1.:-1.)*(half2+1.));vK=vec4(half2,t,min(ca.w,cc.w));vHit=hit;e.xy+=(nn*side*w+t*(two?1.:-1.)*w)/uR*2.*e.w;gl_Position=e;}`,
     `${HEAD}in vec2 vQ;in vec4 vK;in float vPx;flat in float vHit;out vec4 o;uniform vec2 uR;uniform float uShow;uniform sampler2D uPic;${HALL}
@@ -490,12 +581,13 @@ void main(){vec2 at=gl_FragCoord.xy/uR,a=vec2(uR.x/uR.y,1.),px=vec2(1./a.x,1.);v
     flare: [FLAT, `${HEAD}out vec4 o;uniform vec2 uR,uAt;uniform vec3 uHot;uniform vec2 uKind;void main(){vec2 q=(gl_FragCoord.xy/uR*2.-1.-uAt)*vec2(uR.x/uR.y,1.);float r=length(q);vec3 c=uHot*(exp(-r*r*(26.*uKind.x))*1.5+.05/(r*r*22.*uKind.x+.05)+exp(-abs(q.y)*70.)*exp(-abs(q.x)*1.5)*.7)+uHot.bgr*exp(-abs(q.y)*26.)*exp(-abs(q.x)*1.1)*.10;vec2 g=(gl_FragCoord.xy/uR*2.-1.+uAt*.55)*vec2(uR.x/uR.y,1.);c+=uHot.gbr*smoothstep(.20,.17,length(g))*.035;o=vec4(1.-exp(-c),0.);}`],
   };
 
+  let lane0 = false;
   const kit = {}; let asked = null;
   /** Asks for every program at once, off the page's own thread where the browser can. True once they are there. */
   const parallel = gl.getExtension('KHR_parallel_shader_compile');
-  function ask() { asked ??= Object.entries(SRC).map(([k, s]) => [k, Show.begin(...s)]); if (parallel && asked.some(([k, p]) => !kit[k] && !gl.getProgramParameter(p, parallel.COMPLETION_STATUS_KHR))) return false; const next = asked.find(([k]) => !kit[k]); if (next) kit[next[0]] = Show.program(null, null, next[1]); return asked.every(([k]) => kit[k]); }
+  function ask(live) { asked ??= Object.entries(SRC).filter(([k]) => k !== 'lane').map(([k, s]) => [k, Show.begin(...s)]); if (live && !lane0) { lane0 = true; asked.push(['lane', Show.begin(...SRC.lane)]); } if (parallel && asked.some(([k, p]) => !kit[k] && !gl.getProgramParameter(p, parallel.COMPLETION_STATUS_KHR))) return false; const next = asked.find(([k]) => !kit[k]); if (next) kit[next[0]] = Show.program(null, null, next[1]); return asked.every(([k]) => kit[k]); }
   /** Switches to a program and hands it numbers: by length for lists, whole numbers for the names that need them. */
-  const WHOLE = new Set(['uPic', 'uRet', 'uRef', 'uWay', 'uBall']);
+  const WHOLE = new Set(['uDigits', 'uPic', 'uRet', 'uRef', 'uWay', 'uBall']);
   function use(name, values) { const { p, u } = kit[name]; gl.useProgram(p); tell(u, values); return u; }
   function tell(u, values) { for (const [k, v] of Object.entries(values)) { const at = u[k]; if (at === undefined) continue; if (WHOLE.has(k)) gl.uniform1i(at, v); else if (typeof v === 'number') gl.uniform1f(at, v); else if (k === 'uMarks') gl.uniform4fv(at, v); else if (v.length === 9) gl.uniformMatrix3fv(at, false, v); else if (v.length === 16) gl.uniformMatrix4fv(at, false, v); else gl[`uniform${v.length}fv`](at, v); } }
 
@@ -534,6 +626,9 @@ void main(){vec2 at=gl_FragCoord.xy/uR,a=vec2(uR.x/uR.y,1.),px=vec2(1./a.x,1.);v
     }
     return mesh(data, [3, 4], index);
   }
+  let digits = null;
+  /** The numbers on the boards along the lane, 0 to 9 in a row. */
+  const numbers = () => { if (digits) return digits; const c = document.createElement('canvas'); c.width = 1024; c.height = 128; const x = c.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, 1024, 128); x.fillStyle = '#fff'; x.font = '700 124px "Barlow Condensed","Oswald","Arial Narrow",Arial,sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; for (let i = 0; i < 10; i++) x.fillText(String(i), (i + .5) * 102.4, 68, 92); digits = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, digits); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); return digits; };
   let shapes = null; const ready3d = () => shapes ??= (() => { const net = (rows, cols) => { const d = []; for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) d.push(r / (rows - 1), c / (cols - 1) * TAU); return mesh(d, [2], grid(rows, cols)); }; return { plate: hanging(), net: net(34, 65), none: gl.createVertexArray() }; })();
   /** A small picture for the gas. Four numbers a pixel, because it is laid over what is there. */
   const smalls = []; function haze(w, h, i = 0) { const small = smalls[i]; if (small?.w === w && small.h === h) return small; if (small) { gl.deleteTexture(small.t); gl.deleteFramebuffer(small.f); } const t = gl.createTexture(), f = gl.createFramebuffer(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); return smalls[i] = { t, f, w, h }; }
@@ -597,7 +692,7 @@ void main(){vec2 at=gl_FragCoord.xy/uR,a=vec2(uR.x/uR.y,1.),px=vec2(1./a.x,1.);v
     /** The graphics chip stops for a moment the first time it draws anything new. So once, before the first shot can be fired, a frame of every scene goes to a canvas nobody sees. */
     const rehearse = (w, h, t) => { const q = (sc.live ? [p.cut - .2, p.cut - .1, p.touch + .04, p.touch + .6] : [p.cut - .2, p.fire + .02, p.still + .6, p.touch + .04, p.touch + .6, p.muzzle + 1, p.meet + .3])[scene++]; if (q === undefined) rehearsed[sort] = true; else { to = spare; const now = p.lab(q); if (now) lab(now, w, h, t, .5); else hall(q, w, h, 0, t, .5, false); to = cv; v.beats = v.look = null; } return true; };
     v.step = (dt, t) => {
-      const [w, h] = Film.pixels(cv, 1.75e6); if (w < 8) return true; if (!loaded || !ask()) return true; ready3d(); slug ??= turnedBullet(body); if (!rehearsed[sort] && !calm.matches && !v.ready) return rehearse(w, h, t); if (!v.ready) { v.ready = true; cv.dataset.ready = 1; v.onReady?.(); }
+      const [w, h] = Film.pixels(cv, 1.75e6); if (w < 8) return true; if (!loaded || !ask(!!sc.live)) return true; ready3d(); slug ??= turnedBullet(body); if (!rehearsed[sort] && !calm.matches && !v.ready) return rehearse(w, h, t); if (!v.ready) { v.ready = true; cv.dataset.ready = 1; v.onReady?.(); }
       if (sc.live) { hall(0, w, h, dt, t, 0, calm.matches, sc.live(dt, t, w / h, p)); return true; }
       const still = calm.matches, run = v.q >= 0; if (run && !still) v.q += dt; const q = v.q; for (const i of [0, 1]) v.lean[i] = near(v.lean[i], v.aim[i], 3, dt); far = still || Math.abs(far - p.Z) < .05 ? p.Z : Math.exp(near(Math.log(far), Math.log(p.Z), 3.2, dt));
       if (run) { v.hit = q >= p.touch; v.phase = q < p.fire ? 'aim' : q < p.touch ? 'fly' : q < p.shut ? 'hit' : q < p.off ? 'lab' : q < p.done ? 'back' : 'done'; if (!still) say(q); }
@@ -628,7 +723,7 @@ void main(){vec2 at=gl_FragCoord.xy/uR,a=vec2(uR.x/uR.y,1.),px=vec2(1./a.x,1.);v
       const crawl = run ? smooth(p.slow, p.still, q) * (1 - smooth(p.go, p.full, q)) : 0, chase = run && after < 0 ? smooth(p.fire + .04, p.fire + .3, q) * (1 - crawl) : 0, dark = !run || G ? 1 : q < p.fire ? 1 - .4 * clamp(q / (p.fire * .8)) : after > 0 ? .55 + .45 * smooth(.3, 1.6, after) : mix(.55, 1.1, Math.max(chase * .75, crawl * .55)), lens2 = Math.min(3.6, Math.abs(fly[2]) * mix(1 / 90, 1 / 17, rush));
       const macro = clamp((.55 - k.d) / .4), near2 = 1 - smooth(.6, 2.2, k.d), things = gun && !look && at[2] + O < 40 ? [held(O, still ? 0 : kick * Math.sin(Math.min(since * 9, Math.PI)))] : [], basis = [...eye.right, ...eye.up, ...eye.ahead], base = { uEye: at, uAcc: null, uFire: fire?.at ?? [0, 0, 0], uFireC: fire?.c ?? [0, 0, 0], uShut: lens2, uLamp: mix(1, 1.15, macro), uLab: 0, uRig: [Math.cos(k.az), Math.sin(k.az)], uMatte: 9 };
       const swing = G ? G.swing : run && after > 0 ? [Math.sin(spark * 3.1) * Math.exp(-spark * .5) * .13 * power, Math.sin(spark * 6.3) * Math.exp(-spark * .9) * .05 * power, -Math.sin(spark * 15) * Math.exp(-spark * 2.4) * .17 * power] : [0, 0, 0], mark = clamp(D * 2.1, .032, .085);
-      const plateSet = { uMatte: .27, uAt: [0, 0, Z - O], uSwing: swing, uHang: HOLE[1], uHit: after >= 0 && run && struck2 ? [1, mark, still ? 0 : Math.exp(-spark * 2.1), still ? 0 : spark] : [0, 1, 0, 0], uHitAt: H, uMany: G?.many ?? 0, uSpot: G ? 1 : 0, uFade: 1, ...(G?.many ? { uMarks: G.marks } : {}) };
+      const plateSet = { uMatte: .27, uAt: [0, 0, Z - O], uSwing: swing, uHang: HOLE[1], uHit: after >= 0 && run && struck2 ? [1, mark, still ? 0 : Math.exp(-spark * 2.1), still ? 0 : spark] : [0, 1, 0, 0], uHitAt: H, uMany: G?.many ?? 0, uSpot: G ? 1 : 0, uOpen: OPEN * (1 + .15 * (G?.night?.on ?? 0)), uFade: 1, ...(G?.many ? { uMarks: G.marks } : {}) };
       const solids = (view, flip) => { gl.enable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); over(); if (!flip || Z - O < 60) { const u = use('plate', { ...base, uAcc: view.acc, uP: view.P, ...plateSet, uFlip: flip }); view.lights(u); drawMesh(S3.plate); } if (alive) { const u = use('slug', { ...base, uAcc: view.acc, uP: view.P, ...bodySet(), uTip: tip, uGone: 0, uTear: 0, uSpin: now.spin, uBlur: chase * .9, uHeat: since > 0 ? .7 * Math.exp(-since * .9) : 0, uFlip: flip }); view.lights(u); drawMesh(slug); } gl.bindVertexArray(null); };
       const puffs = !G && !still && since > 0 && since < 1.6 && O < 12 ? { uPuff: [0, 0, .03 + .46 * loud * (1 - Math.exp(-since * 9)) - O, (.03 + .40 * (1 - Math.exp(-since * 11))) * mix(.7, 1.15, clamp(first / 2600)) * loud], uAge: [size.hush ? .34 + since * 9 : since * 5, (size.hush ? .5 : 1) * smooth(0, .012, since) * (1 - smooth(.5, 1.5, since)), 3.7, 0] } : !still && G && since > 0 && since < .7 && after < .05 ? gasOf(ahead, since, G, glass0) : !still && run && after > 0 && spark < 2.6 ? { uPuff: [H[0] + spark * (G?.wind ?? 0) * .02, (G && !G.hit ? G.dust[1] : H[1]) + spark * .10, (G && !G.hit ? G.dust[2] : Z - .06) - O - spark * .05, .05 + .36 * power * (1 - Math.exp(-spark * 3.2))], uAge: [.75 + spark * 1.9, .34 * smooth(0, .02, spark) * (1 - smooth(.2, 1.5, spark)), 9.1, 1] } : null;
       const gas = smokeOver(w, h, puffs, base, eye, basis, c, k.F, at, !alive); let pane = null;
@@ -637,8 +732,9 @@ void main(){vec2 at=gl_FragCoord.xy/uR,a=vec2(uR.x/uR.y,1.),px=vec2(1./a.x,1.);v
         hall: {
           mirror: view => solids(view, 1),
           room: view => {
-            pane = view.soft(); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.bindVertexArray(view.tri); gl.bindFramebuffer(gl.FRAMEBUFFER, pane.f); gl.viewport(0, 0, pane.w, pane.h); bind(0, view.refl);
-            let u = use('hall', { ...base, uAcc: view.acc, uCam: basis, uR: [pane.w, pane.h], uC: c, uF: k.F, uDim: 1, uWide: macro * .018, uHaze: 1, uBul: alive ? [...tip, shocks.level > .2 ? shocks.slope : 0] : [0, 0, 0, 0], uFar: [0, 1.34, Z - O - .35, (G ? .62 : .85) * (1 - .5 * crawl)], uSmall: G ? .42 : 1, uRef: 0 }); view.lights(u); gl.drawArrays(gl.TRIANGLES, 0, 3);
+            pane = G ? view.soft(Math.ceil(w * SHARP), Math.ceil(h * SHARP)) : view.soft(); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.bindVertexArray(view.tri); gl.bindFramebuffer(gl.FRAMEBUFFER, pane.f); gl.viewport(0, 0, pane.w, pane.h); bind(0, view.refl);
+            let u; if (G) { const S = every(v.sc.yd), blows = G.wind ?? 0; bind(0, numbers()); if (!still || v.flag == null || Math.abs(blows - v.flag) >= 3) v.flag = blows; /* with reduced motion the flag moves only when the wind really has */ u = use('lane', { uAcc: view.acc, uCam: basis, uR: [pane.w, pane.h], uC: c, uF: k.F, uOpen: OPEN * (1 - .92 * (G.night?.on ?? 0)), uWhere: [v.sc.yd * 3, look.from / Z, 5.35, v.flag], uEvery: [S * 3, S], uDigits: 0, uFlash: fire && blast > .004 ? [1, .62, .30].map(x => x * blast) : [0, 0, 0] }); view.lights(u); gl.drawArrays(gl.TRIANGLES, 0, 3); }
+            else { u = use('hall', { ...base, uAcc: view.acc, uCam: basis, uR: [pane.w, pane.h], uC: c, uF: k.F, uDim: 1, uWide: macro * .018, uHaze: 1, uBul: alive ? [...tip, shocks.level > .2 ? shocks.slope : 0] : [0, 0, 0, 0], uFar: [0, 1.34, Z - O - .35, (G ? .62 : .85) * (1 - .5 * crawl)], uSmall: G ? .42 : 1, uRef: 0 }); view.lights(u); gl.drawArrays(gl.TRIANGLES, 0, 3); }
             gas.cook(view); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.bindVertexArray(view.tri); bind(0, pane.t); u = use('glass', { ...base, uAcc: view.acc, uR: [w, h], uC: c, uF: k.F, uVeil: run ? q < p.fire ? 1 : smooth(.1, .8, after) : 1, uLean: (G?.wind ?? 0) * .034, uFringe: still ? 0 : jolt * .02 + kick * .012 * loud, uRush: [k.F / asp * eye.right[2] + c[0] * eye.ahead[2], k.F * eye.up[2] + c[1] * eye.ahead[2], eye.ahead[2], still || quick < 1 ? 0 : Math.min(.55, Math.abs(fly[2]) / 95)], uPic: 0 }); view.lights(u); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindVertexArray(null); gas.lay(view, 0);
           },
           air: view => {
@@ -648,7 +744,7 @@ void main(){vec2 at=gl_FragCoord.xy/uR,a=vec2(uR.x/uR.y,1.),px=vec2(1./a.x,1.);v
             if (since > 0 && since < .3 && !still && !G) { const u = use('shock', { ...see, uBall: 1, uA: [0, 0, .04 - O, 0], uB: [.05 + since * 6, 0, 0, size.hush ? .35 : 1], uFade: Math.exp(-since * 9) }); view.lights(u); drawMesh(S3.net); }
             if (run && struck2 && spark > 0 && spark < .4 && !still) { const u = use('shock', { ...see, uBall: 1, uA: [H[0], H[1], Z - O - .02, 0], uB: [.05 + spark * 7, 0, 0, 1], uFade: Math.exp(-spark * 8) }); view.lights(u); drawMesh(S3.net); }
             gl.bindVertexArray(S3.none);
-            if (!still) { const rain = run ? fell + now.rain : fell, eyeAt = [at[0] - (G?.blown ?? 0), at[1], v.run], open = 1 / 75, fall = 5.5; for (const [i, [box, r, n]] of [[[.62, .5, .62], .0040, 150], [[2, 1.5, 2], .0050, 190], [[6, 4.2, 9], .0058, 420]].entries()) { if (look && i < 2) continue; const show = (1 - smooth(box[2] * 16, box[2] * 34, quick)) * (i ? 1 : near2) * mix(.9, .6, chase); if (show < .02) continue; const m = eyeAt.map((a, j) => { const f = (a + (j === 1 ? rain * fall : 0)) / box[j]; return f - Math.floor(f); }), u = use('drops', { ...see, uMod: m, uBox: [...box, r], uStreak: [fly[0] * open - (G?.wind ?? 0) * .27 * open, fly[1] * open + fall * pace * open, fly[2] * open], uBul: alive ? [...tip, shocks.level > .05 ? shocks.slope : 0] : [0, 0, 0, -1], uBody: [D, body.long, 0], uSeed: i, uShow: show }); view.lights(u); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, tall ? Math.round(n * .6) : n); } }
+            if (!still) { const rain = run ? fell + now.rain : fell, eyeAt = [at[0] - (G?.blown ?? 0), at[1], v.run], open = 1 / 75, fall = 5.5; for (const [i, [box, r, n]] of [[[.62, .5, .62], .0040, 150], [[2, 1.5, 2], .0050, 190], [[6, 4.2, 9], .0058, 420]].entries()) { if (look && i < 2) continue; const show = (1 - smooth(box[2] * 16, box[2] * 34, quick)) * (i ? 1 : near2) * mix(.9, .6, chase); if (show < .02) continue; const m = eyeAt.map((a, j) => { const f = (a + (j === 1 ? rain * fall : 0)) / box[j]; return f - Math.floor(f); }), u = use('drops', { ...see, uMod: m, uBox: [...box, look ? r * .32 : r], uNear: look ? 2.4 : 0, uStreak: [fly[0] * open - (G?.wind ?? 0) * .27 * open, fly[1] * open + fall * pace * open, fly[2] * open], uBul: alive ? [...tip, shocks.level > .05 ? shocks.slope : 0] : [0, 0, 0, -1], uBody: [D, body.long, 0], uSeed: i, uShow: show }); view.lights(u); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, tall ? Math.round(n * .6) : n); } }
             gl.blendFunc(gl.ONE, gl.ONE); if (since > 0 && since < .8 && O < 12 && !still && !G) { use('sparks', { ...see, uFrom: [0, 0, .01 - O], uWhen: [since, .012, size.hush ? 1.4 : 4, .3], uWay: 1, uShow: size.hush ? .2 : .55 }); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 110); }
             if (after >= 0 && run && struck2 && spark < 1.7 && !still) { use('sparks', { ...see, uFrom: [H[0], H[1], Z - O - .012], uWhen: [spark + .004, mix(.007, .022, smooth(0, .08, spark)), power, 1], uWay: 0, uShow: mix(.28, 1, smooth(0, .11, spark)) }); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, Math.round((tall ? 300 : 560) * clamp(power, .4, 1))); }
             gl.bindVertexArray(null); over(); gl.depthMask(true); gas.lay(view, 1);
