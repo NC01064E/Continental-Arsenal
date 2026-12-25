@@ -259,6 +259,15 @@
     return { why: 'Unknown maneuver.' };
   }
 
-  const core = { dice, ROOMS, TALL, THICK, DOOR, EYES, BODY, SHOWS, lay, roomAt, step, meets, clear, gel, through, zone, habit, wound, slowed, shoot, local, world, gone, HINGE, ARM, strike, done, mark, par, grade, total, run, aimAt, route, search, stands, LOW, LEAN, MOVES, inView, leanRoom, leanSide, corner, maneuver };
+  /**
+   * How a pistol is held with two hands: 0 is the isosceles stance, square to them with both arms out; 1 is the Weaver, half turned away with the left elbow bent and down.
+   * When each is used follows the Marine Corps pistol manual (MCRP 3-01B, chapters 4 and 5): isosceles for anything close and quick and over the top of cover, Weaver for a careful shot at somebody far off or mostly hidden, and round the side of a corner.
+   * far: feet to whoever you aim at, or null. part: how much of them shows, 0 to 1. side: leaning out or circling a corner. over: something low right in front of you. was: the stance you are in, so it doesn't flicker between the two.
+   * The manual gives no distances and no amounts: near, far, few, steady (how much of the wander is left in a Weaver) and slow (how much longer it takes to come back from a shot) are estimates.
+   */
+  const STANCE = { near: 36, far: 48, few: 18, steady: .88, slow: 1.15, walk: 5 };
+  const stance = ({ kind, far = null, part = 1, aim = false, pace = 0, side = false, over = false, was = 0 }) => { if (kind !== 'pistol') return 0; if (side) return 1; if (over || !aim || far == null || pace > STANCE.walk) return 0; const from = part < .5 ? STANCE.few : was > .5 ? STANCE.near : STANCE.far; return far > from ? 1 : 0; };
+
+  const core = { dice, stance, STANCE, ROOMS, TALL, THICK, DOOR, EYES, BODY, SHOWS, lay, roomAt, step, meets, clear, gel, through, zone, habit, wound, slowed, shoot, local, world, gone, HINGE, ARM, strike, done, mark, par, grade, total, run, aimAt, route, search, stands, LOW, LEAN, MOVES, inView, leanRoom, leanSide, corner, maneuver };
   if (typeof module === 'object') module.exports = core; root.CourseCore = core;
 })(globalThis);

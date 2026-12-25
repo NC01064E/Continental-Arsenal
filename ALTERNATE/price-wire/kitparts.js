@@ -770,6 +770,7 @@
 
   /* ---------- the way in ---------- */
   /** What this file can build for a drawn item: { id, at, make }, or null. Items that differ only in where they are share an id. */
+  KIT.maker = maker; KIT.shapes = { rail, mouth, rect, circle, tidy };
   KIT.partFor = item => {
     const make = PARTS[item?.role]; if (!make || !item.svg || !item.box?.every(Number.isFinite) || /^\s*<use href="#s-[^"]+"(?: transform="translate\([^()]*\)")?\/>\s*$/.test(item.svg)) return null;   // a photo part has its own form
     const d = read(item, LEVEL.has(item.role)); return { id: `part:${item.role}:${item.sku}:${JSON.stringify([d.box, d.shapes])}`, at: d.at, make: () => { const k = maker(); if (make(d, k) === null || !k.solids.length) return null; return k.done(d.box[0], d.box[2]); } };

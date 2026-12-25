@@ -83,6 +83,38 @@ globalThis.Foley = (() => {
     // One playing sound: `len` seconds long, plus the room's tail if `wet` sends some of it there.
     // Times inside a sound are seconds from its start. Parts connect to `main` unless told otherwise.
     const playing = new Map();
+    // Your own shot, at arm's length: the edge, the blast, its chest, and the action working. What the room does to it is din.js's `tail`.
+    // k: how high it speaks. deep: its chest. long: seconds. A shorter barrel lets more of the powder burn outside, so it is louder and
+    // rougher; a bigger round is lower and longer. The top is rounded off on purpose: in life it would hurt.
+    const HANDS = { pistol: { k: 1.10, deep: .72, long: .42, inches: 4.5 }, smg: { k: 1.22, deep: .62, long: .36, inches: 9 },
+      rifle: { k: .88, deep: .95, long: .62, inches: 16 }, shotgun: { k: .66, deep: 1.25, long: .72, inches: 18.5 } };
+    const own = ({ kind = 'pistol', inches, rows, loads = 'self' }, hush, o) => {
+      const G = HANDS[kind] ?? HANDS.pistol, ftlb = rows?.[0]?.ftlb ?? 400, big = clamp(Math.log2(Math.max(ftlb, 60) / 60) / 6, 0, 1);
+      const stub = clamp((inches ?? G.inches) / G.inches, .45, 1.7), rough = clamp(1.25 - .35 * stub, .7, 1.2), len = G.long * mix(.85, 1.2, big) + .25;
+      const v = voice(o, len, { fade: .12 }), k = v.vary(G.k * mix(1.12, .9, big), .025), deep = G.deep * mix(.8, 1.15, big);
+      const works = (when, strength) => {      // the slide or the bolt going back and coming home: close to you, and quiet under the shot
+        const part = v.metal([[610 * k, .03, .05], [1120 * k, .022, .042], [1730 * k, .014, .02]]);
+        v.hit(part, when, strength, .5);
+        v.hit(part, when + v.vary(kind === 'pistol' ? .038 : .052, .1), strength * 1.2, .4);
+      };
+      if (hush) {
+        const soft = v.filter('lowpass', 1500, .5, v.level(.8));
+        v.tone('sine', [[0, 150 * k], [.10, 60 * k]], [[0, 0], [.006, .155 * deep], [.12, .012], [.18, 0]]);
+        v.air([[0, 0], [.004, .42], [.03, .16], [.16, .03], [.34, 0]], v.filter('bandpass', [[0, 900 * k], [.3, 380 * k]], .7, soft));
+        v.air([[0, 0], [.03, .05], [.12, .06], [len, 0]], v.filter('bandpass', [[0, 700], [len, 300]], .8, soft));
+        if (loads === 'self') works(.018, 1.5);
+        return v.end;
+      }
+      const all = v.level(mix(.53, .62, big)), top = v.filter('lowpass', 3800, .5, v.filter('highpass', 45, .7, all));
+      v.hit(top, 0, .315 * .62 * rough / 1000 * rate, .62);
+      v.air([[0, 0], [.001, .75 * rough], [.010, .42 * rough], [.045, .03], [.07, 0]], v.filter('lowpass', [[0, 3400], [.05, 1100]], .5, top));
+      const warm = v.add(WaveShaperNode, { curve: WARM, oversample: '2x' }, v.level(.34, top));
+      v.air([[0, 0], [.002, 1.7 * rough], [.03, 1.0], [.10, .34], [len * .7, .02], [len, 0]], v.filter('bandpass', [[0, 1150 * k], [.05, 720 * k], [len, 300 * k]], .7, warm));
+      v.tone('sine', [[0, 210 * k], [.04, 104 * k], [.3, 46 * k]], [[0, 0], [.005, .75 * deep], [.08, .36 * deep], [.3, .02], [.36, 0]], warm);
+      v.air([[0, 0], [.005, 1.1 * deep], [.07, .55 * deep], [len * .6, .06], [len, 0]], v.filter('lowpass', [[0, 620 * k], [len * .5, 240 * k], [len, 110 * k]], .7, warm));
+      if (loads === 'self') works(kind === 'pistol' ? .045 : .062, 1);
+      return v.end;
+    };
     const voice = ({ at = 0, gain = 1, seed = deal() * 2 ** 32, part }, len, { wet = 0, fade = .015 } = {}) => {
       const t = Math.max(at, ctx.currentTime), end = t + len + (wet && ROOM + .02), roll = dice(seed), nodes = [];
       const add = (Node, options, to) => {
@@ -358,7 +390,9 @@ globalThis.Foley = (() => {
       // Following the bullet, 1: the shot as time grinds to a halt. A hard, dry crack, then its body, slowed to a crawl: low thunder
       // that rolls and sinks away. `size` is how heavy the round is, 0 to 1. `hush` is through a suppressor: a dull thump and
       // a long breath of gas.
-      report({ size = .6, hush = false, ...o } = {}) {
+      // With `arm`, a weapon as the game carries it, it is that weapon in life instead of the film's long, slowed one: see `own` below.
+      report({ size = .6, hush = false, arm = null, ...o } = {}) {
+        if (arm) return own(arm, hush, o);
         size = clamp(size, 0, 1);
         const len = mix(1.42, 1.72, size), v = voice(o, len, { fade: .25 }), k = v.vary(1.36 * .6 ** size, .04);
         if (hush) {

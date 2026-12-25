@@ -141,7 +141,7 @@
      * One item, from its outline, its regions and its surface map. job: { data (RGBA outline), tone, rise (a byte per pixel), w, h, pad, px, py, box,
      * regions, finish, step }. Every region is a solid of its own width; together they are the item, and the relief is cut into that.
      */
-    function carve({ data, tone, rise, w, h, pad, px, py, box, regions, finish, step }) {
+    function carve({ data, tone, rise, w, h, pad, px, py, box, regions, finish, step, loops, skip, left }) {
       const n = w * h, mask = new Uint8Array(n), cover = new Uint8Array(n); let any = 0; const gap = i => { if (rise[i] >= 6) return false; let c = 0; for (const y of [-w, 0, w]) for (let x = -1; x < 2; x++) if (rise[i + y + x] < 6) c++; return c > 4; }, level = i => { if (rise[i] >= 6) return rise[i]; let s = 0, c = 0; for (const y of [-w, 0, w]) for (let x = -1; x < 2; x++) if (rise[i + y + x] >= 6) { s += rise[i + y + x]; c++; } return c ? s / c : 128; };   // a real opening, not a speck left by the picture's compression
       for (let i = 0; i < n; i++) { cover[i] = gap(i) ? 0 : data[i * 4 + 3]; if (cover[i] > 127) { mask[i] = 1; any++; } } if (!any) return null;
       step = step ?? clamp(Math.sqrt(any / 42000), 1.6, 5); const Z = new Float32Array(n), own = new Uint8Array(n), X = x => (x - box[0]) * px + pad, Y = y => (y - box[1]) * py + pad;
@@ -167,6 +167,18 @@
       // Anything no region names keeps the width around it, so nothing is left paper thin.
       for (let i = 0; i < n; i++) if (mask[i] && !own[i]) Z[i] = 6 * px;
       const at = i => regions[own[i] - 1] ?? regions[0], base = Z.slice(), near = blur(base, w, h, 5 * px), far = blur(base, w, h, 22 * px), out = new Uint8Array(n * 4), bump = new Uint8Array(n * 4);
+      if (loops) {   // true solids have their own walls and edges: the picture only adds what is on their faces, and is left out where a real edge is
+        const line = new Uint8Array(n); for (let i = 0; i < n; i++) line[i] = mask[i] && own[i] === own[i + 1 < n ? i + 1 : i] && own[i] === own[i + w < n ? i + w : i] ? 1 : 0; const E = distance(line, w, h), R = new Float32Array(n); for (let i = 0; i < n; i++) if (mask[i]) R[i] = (level(i) / 255 - .5) * 2 * (at(i).up ?? 2) * px * clamp((E[i] - 1 * px) / (4 * px)) * clamp((D[i] - 1.5 * px) / (4 * px));
+        const cut = blur(R, w, h, 2.2 * px), names = [...new Set(regions.map(r => finish[r.m] ? r.m : 'alloy'))], tall = h + names.length, o2 = new Uint8Array(w * tall * 4), b2 = new Uint8Array(w * tall * 4), soft = blur(Float32Array.from(tone), w, h, 5 * px);
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+          const i = y * w + x, f = finish[at(i).m] ?? finish.alloy, z = (a, b) => R[clamp(b, 0, h - 1) * w + clamp(a, 0, w - 1)], gx = clamp(-(z(x + 1, y) - z(x - 1, y)) / 2, -3, 3), gy = clamp(-(z(x, y + 1) - z(x, y - 1)) / 2, -3, 3), l = Math.hypot(gx, gy, 1), k = clamp((Math.min(E[i], D[i]) - px) / (3 * px)), v = mix(clamp(soft[i], 60, 150), tone[i], k) / 255;
+          const proud = clamp((R[i] - cut[i]) / (1.5 * px) - .12), s = Math.pow(v / .42, f[5] ?? 1.5) * (1 + 1.5 * proud), o = clamp(1 - Math.max(0, cut[i] - R[i]) / (2.6 * px)) * clamp(1 - Math.max(0, near[i] - base[i]) / (34 * px) - Math.max(0, far[i] - base[i]) / (120 * px), .25, 1);
+          for (let c = 0; c < 3; c++) o2[i * 4 + c] = clamp(Math.sqrt(f[c] * s)) * 255; o2[i * 4 + 3] = clamp(.25 + .75 * o) * 255; b2[i * 4] = (gx / l * .5 + .5) * 255; b2[i * 4 + 1] = (gy / l * .5 + .5) * 255; b2[i * 4 + 2] = clamp(f[3] + (.42 - v) * .35 - .16 * proud, .08, 1) * 255; b2[i * 4 + 3] = f[4] * 255;
+        }
+        names.forEach((m, r) => { const f = finish[m]; for (let x = 0; x < w; x++) { const i = ((h + r) * w + x) * 4; for (let c = 0; c < 3; c++) o2[i + c] = Math.sqrt(f[c]) * 255; o2[i + 3] = 255; b2[i] = b2[i + 1] = 128; b2[i + 2] = f[3] * 255; b2[i + 3] = f[4] * 255; } });
+        const half = (list, no) => pack(solids(loops, list, no), { w, h, pad, px, py, box }, list.map(r => names.indexOf(finish[r.m] ? r.m : 'alloy')), tall);
+        return { ...half(regions, skip), other: left ? half([...regions, ...left.bare.map(([p, m]) => ({ p, m, t: 999, cut: 1, bare: 1 }))], [...skip, ...left.no]) : null, tone: o2, bump: b2, w, h: tall, true: 1 };
+      }
       for (let i = 0; i < n; i++) if (mask[i]) Z[i] += (level(i) / 255 - .5) * 2 * (at(i).up ?? 2) * px * clamp((D[i] - 1) / (4 * px));
       // Right at the outline a steep curve jumps from pixel to pixel; evened out there, the side wall gets a clean top edge.
       { const lip = 7 * px, sum = blur(Z, w, h, 3 * px), all = blur(Float32Array.from(mask), w, h, 3 * px); for (let i = 0; i < n; i++) if (mask[i] && D[i] < lip) { const k = clamp((D[i] - 1.5) / (lip - 1.5)); Z[i] = mix(sum[i] / Math.max(all[i], .05), Z[i], k * k * (3 - 2 * k)); } }
@@ -181,6 +193,210 @@
       for (let i = 0; i < c; i++) { v[i * 8] = (mesh.pos[i * 3] - pad) / px + box[0]; v[i * 8 + 1] = (mesh.pos[i * 3 + 1] - pad) / py + box[1]; v[i * 8 + 2] = mesh.pos[i * 3 + 2] / px; for (let k = 0; k < 3; k++) v[i * 8 + 3 + k] = mesh.nor[i * 3 + k]; v[i * 8 + 6] = mesh.uv[i * 2]; v[i * 8 + 7] = mesh.uv[i * 2 + 1]; }
       return { v, idx: new Uint32Array(mesh.idx), tone: out, bump, w, h };
     }
+    /* ---------- solids from clean outlines: the guns in the game ---------- */
+    /**
+     * Cuts loops into upright slices inside which nothing crosses. sets: lists of loops, a loop being a list of edges [x0, y0, x1, y1, normal at its start x, y, at its end x, y].
+     * keep is asked, for the winding number of every set, whether a place belongs to the result. cuts: places where every slice has to end. Returns the slices: { a, b: from and to, t, u: the edges above and below }.
+     */
+    function slices(sets, keep, cuts = []) {
+      const E = []; sets.forEach((loops, s) => { for (const l of loops) for (const e of l) if (Math.abs(e[0] - e[2]) > 1e-5) { const f = e[0] < e[2]; E.push({ e, s, w: f ? 1 : -1, x0: f ? e[0] : e[2], x1: f ? e[2] : e[0], k: (e[3] - e[1]) / (e[2] - e[0]), y: e[1] - e[0] * (e[3] - e[1]) / (e[2] - e[0]) }); } }); E.sort((a, b) => a.x0 - b.x0); const X = [];
+      for (let i = 0; i < E.length; i++) { const a = E[i]; X.push(a.x0, a.x1); for (let j = i + 1; j < E.length && E[j].x0 < a.x1; j++) { const b = E[j], d = a.k - b.k; if (Math.abs(d) < 1e-9) continue; const x = (b.y - a.y) / d; if (x > b.x0 && x < Math.min(a.x1, b.x1)) X.push(x); } }
+      X.sort((a, b) => a - b); const lo = X[0], hi = X.at(-1), xs = (cuts.length ? [...X, ...cuts.filter(c => c > lo + .01 && c < hi - .01)].sort((a, b) => a - b) : X).filter((x, i, l) => !i || x - l[i - 1] > 1e-4), hard = new Set(cuts), out = [], W = new Int16Array(sets.length); let live = [], next = 0, open = [];
+      for (let i = 0; i + 1 < xs.length; i++) {
+        const a = xs[i], b = xs[i + 1], m = (a + b) / 2; while (next < E.length && E[next].x0 < m) live.push(E[next++]); live = live.filter(e => e.x1 > m); for (const e of live) e.at = e.y + e.k * m; live.sort((p, q) => p.at - q.at || p.w - q.w); W.fill(0); let on = false, t = null; const now = [];
+        for (let j = 0; j < live.length; j++) { const e = live[j]; W[e.s] += e.w; const k = keep(W); if (k === on) continue; if (k) t = e; else if (e.at - t.at > 1e-4) { const was = hard.has(a) ? null : open.find(s => s.b === a && s.t === t && s.u === e); if (was) { was.b = b; now.push(was); } else { const s = { a, b, t, u: e }; out.push(s); now.push(s); } } on = k; } open = now;
+      }
+      return out;
+    }
+    const yOf = (e, x) => e.y + e.k * x, nOf = (e, x) => { const q = e.e, t = clamp((x - q[0]) / (q[2] - q[0])); let a = mix(q[4], q[6], t), b = mix(q[5], q[7], t); const l = Math.hypot(a, b) || 1; return [a / l, b / l]; };
+    /** Loops of plain points as loops of edges, all with the inside on the same hand (holes the other way round). Short steps of an arc share their normals, real corners don't. */
+    function rings(loops, sign = 0) {
+      return loops.map(p => { let s = 0; for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length]; s += a[0] * b[1] - b[0] * a[1]; } return sign && Math.sign(s) !== sign ? [...p].reverse() : p; }).filter(p => p.length > 2).map(p => {
+        const n = p.length, d = p.map((a, i) => { const b = p[(i + 1) % n], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[1] - a[1]) / l, -(b[0] - a[0]) / l, l]; }), at = i => { const a = d[(i - 1 + n) % n], b = d[i], c = a[0] * b[0] + a[1] * b[1]; return c > .985 || (c > .83 && a[2] < 34 && b[2] < 34) ? [a[0] + b[0], a[1] + b[1]] : null; };
+        return p.map((a, i) => { const b = p[(i + 1) % n], u = at(i) ?? d[i], v = at((i + 1) % n) ?? d[i]; return [a[0], a[1], b[0], b[1], u[0], u[1], v[0], v[1]]; });
+      });
+    }
+    /** The edge of what slices() found, as loops again. */
+    function rim(S) {
+      const P = new Map(), key = (x, y) => Math.round(x * 50) * 1048576 + Math.round(y * 50), put = (a, b, c, d, n, m) => { if (key(a, b) === key(c, d)) return; const k = key(a, b), e = [a, b, c, d, n[0], n[1], m[0], m[1]]; if (P.has(k)) P.get(k).push(e); else P.set(k, [e]); }, at = new Map(), side = (x, s) => { if (!at.has(x)) at.set(x, [[], []]); return at.get(x)[s]; };
+      for (const { a, b, t, u } of S) { put(a, yOf(t, a), b, yOf(t, b), nOf(t, a), nOf(t, b)); put(b, yOf(u, b), a, yOf(u, a), nOf(u, b), nOf(u, a)); side(a, 1).push([yOf(t, a), yOf(u, a)]); side(b, 0).push([yOf(t, b), yOf(u, b)]); }
+      for (const [x, [L, R]] of at) { const y = [...new Set([...L, ...R].flat())].sort((a, b) => a - b); for (let i = 0; i + 1 < y.length; i++) { const m = (y[i] + y[i + 1]) / 2, l = L.some(s => m > s[0] && m < s[1]), r = R.some(s => m > s[0] && m < s[1]); if (l && !r) put(x, y[i], x, y[i + 1], [1, 0], [1, 0]); else if (r && !l) put(x, y[i + 1], x, y[i], [-1, 0], [-1, 0]); } }
+      const out = []; for (const [k, l] of P) while (l.length) {
+        const loop = []; let e = l.pop(); const from = k; for (let n = 0; e && n < 1e5; n++) { loop.push(e); const to = key(e[2], e[3]); if (to === from) break; const c = P.get(to); if (!c?.length) { e = null; break; } let best = c.length - 1; if (c.length > 1) { const a = Math.atan2(e[3] - e[1], e[2] - e[0]); let most = -9; c.forEach((q, i) => { let t = Math.atan2(q[3] - q[1], q[2] - q[0]) - a; while (t <= -Math.PI) t += 2 * Math.PI; while (t > Math.PI) t -= 2 * Math.PI; if (t > most) { most = t; best = i; } }); } e = c.splice(best, 1)[0]; }
+        if (loop.length < 3) continue; const o = [];   // pieces of one straight edge are one edge again
+        for (const q of loop) { const p = o.at(-1), a = p && [p[2] - p[0], p[3] - p[1]], b = [q[2] - q[0], q[3] - q[1]]; if (p && Math.abs(a[0] * b[1] - a[1] * b[0]) < .004 * Math.hypot(...a) * Math.hypot(...b) && a[0] * b[0] + a[1] * b[1] > 0) { p[2] = q[2]; p[3] = q[3]; p[6] = q[6]; p[7] = q[7]; } else o.push([...q]); } if (o.length > 2) out.push(o);
+      }
+      return out;
+    }
+    /** The same loops drawn in by d. Where the outline turns inward the gap is closed; at every other corner the line runs back through the old corner, so whatever has shrunk to nothing winds the wrong way round and drops out. */
+    function inset(loops, d) {
+      if (!d) return loops; const raw = loops.map(l => {
+        const n = l.length, o = l.map(e => { const L = Math.hypot(e[2] - e[0], e[3] - e[1]) || 1, x = -(e[3] - e[1]) / L * d, y = (e[2] - e[0]) / L * d; return [e[0] + x, e[1] + y, e[2] + x, e[3] + y, ...e.slice(4)]; }), out = [];
+        for (let i = 0; i < n; i++) { const a = o[i], b = o[(i + 1) % n], ux = a[2] - a[0], uy = a[3] - a[1], vx = b[2] - b[0], vy = b[3] - b[1], c = ux * vy - uy * vx, k = c / (Math.hypot(ux, uy) * Math.hypot(vx, vy) || 1), fore = ux * vx + uy * vy > 0; if (Math.abs(k) < .02 && fore) { const x = (a[2] + b[0]) / 2, y = (a[3] + b[1]) / 2; a[2] = b[0] = x; a[3] = b[1] = y; } else if (k > 0) { const e = l[i]; a.bend = [[a[2], a[3], e[2], e[3], a[6], a[7], a[6], a[7]], [e[2], e[3], b[0], b[1], b[4], b[5], b[4], b[5]]]; } else if (fore && k > -.87) { const t = ((b[0] - a[0]) * vy - (b[1] - a[1]) * vx) / c, x = a[0] + ux * t, y = a[1] + uy * t; a[2] = b[0] = x; a[3] = b[1] = y; } else { const m = [a[6] + b[4], a[7] + b[5]], q = Math.hypot(...m) || 1, e = l[i], x = e[2] - m[0] / q * d, y = e[3] - m[1] / q * d; a.bend = [[a[2], a[3], x, y, a[6], a[7], m[0] / q, m[1] / q], [x, y, b[0], b[1], m[0] / q, m[1] / q, b[4], b[5]]]; } }
+        for (const e of o) { out.push(e); if (e.bend) out.push(...e.bend); } return out;
+      });
+      return rim(slices([raw], w => w[0] > 0));
+    }
+
+    const boxed = p => p.length === 4 ? [[p[0], p[1]], [p[2], p[1]], [p[2], p[3]], [p[0], p[3]]] : Array.from({ length: p.length / 2 }, (_, i) => [p[i * 2], p[i * 2 + 1]]);
+    /**
+     * One item as true solids: its clean outline (loops, holes the other way round) cut with every region of its description. Walls and edges come out as
+     * straight and as round as the numbers say, whatever the size of the picture. skip: regions that a modeled part takes the place of.
+     * Returns triangles: { p: 3 corners of [x, y, z, normal, where in the picture x, y], r: which region, plain: no picture, just its finish, worn: an edge }.
+     */
+    function solids(loops, regions, skip = []) {
+      const out = rings(loops); let tris = [];
+      const quad = (r, a, b, c, d, more) => { tris.push({ p: [a, b, c], r, ...more }, { p: [a, c, d], r, ...more }); };
+      // What no region covers takes after its nearest neighbor.
+      const all = regions.map((r, k) => ({ ...r, k })), solid = all.filter(r => r.cut == null), bare = slices([out, ...solid.map(r => rings([boxed(r.p)], 1))], w => { if (w[0] <= 0) return false; for (let i = 1; i < w.length; i++) if (w[i] > 0) return false; return true; }), left = rim(bare).filter(l => { let a = 0; for (const e of l) a += e[0] * e[3] - e[2] * e[1]; const x = l.map(e => e[0]), y = l.map(e => e[1]); return a > 90 && Math.min(Math.max(...x) - Math.min(...x), Math.max(...y) - Math.min(...y)) > 5; });
+      const spare = left.map(l => { const x = l.reduce((s, e) => s + e[0], 0) / l.length, y = l.reduce((s, e) => s + e[1], 0) / l.length; let best = solid[0], d = Infinity; for (const r of solid) { const q = boxed(r.p); for (let i = 0; i < q.length; i++) { const a = q[i], b = q[(i + 1) % q.length], vx = b[0] - a[0], vy = b[1] - a[1], t = clamp(((x - a[0]) * vx + (y - a[1]) * vy) / (vx * vx + vy * vy || 1)), n = Math.hypot(x - a[0] - t * vx, y - a[1] - t * vy); if (n < d) { d = n; best = r; } } } return { ...best, own: l, as: 'flat', t: (Array.isArray(best.t) ? best.t[0] : best.t ?? 30) * .9, e: Math.min(best.e ?? 4, 4) }; });
+      // Thin plates that were only there to fill a coarse picture up to its outline: beside a tube, or inside a thicker plate of the same shape.
+      const box = r => { const q = boxed(r.p), x = q.map(v => v[0]), y = q.map(v => v[1]); return [Math.min(...x), Math.min(...y), Math.max(...x), Math.max(...y)]; }, wide = r => Array.isArray(r.t) ? Math.max(...r.t) : r.t ?? 1e3, fin = r => r.cut == null && (r.as ?? 'flat') === 'flat' && solid.some(q => q !== r && wide(q) > wide(r) && (String(q.p) === String(r.p) || (wide(r) <= 8 && q.as === 'round' && box(q).every((v, i) => Math.abs(v - box(r)[i]) < 16))));
+      // A stock described in lengths is one piece: one outline, and a width that flows from each length into the next.
+      const long = solid.filter(r => !fin(r) && !skip.includes(r.k) && (r.as ?? 'flat') === 'flat' && r.e >= 30), stock = long.length > 1 && long.every(r => r.m === long[0].m) ? (() => {
+        const S = slices([out, ...long.map(r => rings([boxed(r.p)], 1))], w => { if (w[0] <= 0) return false; for (let i = 1; i < w.length; i++) if (w[i] > 0) return true; return false; }), at = long.map(r => { const b = box(r), q = slices([out, rings([boxed(r.p)], 1)], w => w[0] > 0 && w[1] > 0); return { a: Math.min(...q.map(s => s.a)), b: Math.max(...q.map(s => s.b)), t: Array.isArray(r.t) ? r.t : [r.t, r.t] }; }), raw = x => { let t = 0; for (const o of at) if (x >= o.a - 1 && x <= o.b + 1) t = Math.max(t, mix(...o.t, clamp((x - o.a) / Math.max(1, o.b - o.a)))); return t; }, a = Math.min(...at.map(o => o.a)), b = Math.max(...at.map(o => o.b)), T = []; for (let x = a; x <= b + 30; x += 30) { let s = 0, n = 0; for (let j = -9; j <= 9; j++) { const v = raw(clamp(x + j * 10, a, b)), w = 1 - Math.abs(j) / 10; if (v) { s += v * w; n += w; } } T.push(n ? s / n : 40); }
+        const at2 = T.map((_, i) => a + i * 30); return { S, cuts: at2, r: { ...long[0], e: Math.min(...long.map(r => r.e)), t: Math.max(...long.map(wide)) }, T: x => { const i = clamp((x - a) / 30, 0, T.length - 1.001), k = i | 0; return mix(T[k], T[k + 1] ?? T[k], i - k); } };
+      })() : null;
+      const shapes = [...spare, ...all].filter(r => r.own || (!skip.includes(r.k) && !fin(r) && !(stock && long.includes(r) && r !== long[0]))).map(r => { const own = stock && r === long[0] ? stock : null, S = own ? own.S : r.own ? slices([[r.own]], w => w[0] > 0) : slices([out, rings([boxed(r.p)], 1)], w => w[0] > 0 && w[1] > 0); return { r: own?.r ?? r, T: own?.T, cuts: own?.cuts ?? [], S, at: S.length ? [Math.min(...S.map(s => s.a)), Math.min(...S.map(s => Math.min(yOf(s.t, s.a), yOf(s.t, s.b)))), Math.max(...S.map(s => s.b)), Math.max(...S.map(s => Math.max(yOf(s.u, s.a), yOf(s.u, s.b))))] : null }; }).filter(o => o.S.length);
+      for (const [me, { r, S, T: flow, cuts, at: [x0, y0, x1, y1] }] of shapes.entries()) {
+        const meets = q => q.at[0] < x1 && q.at[2] > x0 && q.at[1] < y1 && q.at[3] > y0;
+        const [t0, t1] = Array.isArray(r.t) ? r.t : [r.t, r.t];
+        // Two regions that end at the same line or have the same width would flicker where they overlap: the thinner one gives way by a hair.
+        let lift = 0; if (r.cut == null) shapes.forEach((q, i) => { if (i !== me && q.r.cut == null && meets(q) && (wide(q.r) > wide(r) || (wide(q.r) === wide(r) && i < me))) lift += .12; });
+        const T = x => (flow ? flow(x) : mix(t0, t1, clamp((x - x0) / Math.max(1, x1 - x0)))) - lift, k = r.k, soft = r.as === 'soft';
+        if (r.cut != null) { cutOut(S, r, T, k); if (r.as !== 'round') continue; }
+        if (r.as === 'round') { barrel(S, r, T, k); continue; }
+        /* a plate or a grip: a wall, then an edge in a few turns, then the face */
+        let ring = inset(rim(S), lift), high = r.e ?? 5; const fat = soft || high > 9; if (!ring.length) continue; if (fat) ring = smoothed(ring, soft ? 16 : Math.min(16, high * .4), cuts);
+        const H = Math.min(t0, t1), n = soft ? 8 : high > 24 ? 6 : high > 9 ? 4 : 2, R = soft ? deepest(ring) : Math.min(high, H * .98), s = soft ? r.e : 2, P = []; for (let i = 0; i <= n; i++) { const q = i / n * Math.PI / 2, c = Math.max(0, Math.cos(q)) ** (2 / s), z = Math.sin(q) ** (2 / s), a = c ** (s - 1) / R, b = z ** (s - 1) / (soft ? H : R), l = Math.hypot(a, b) || 1; P.push({ d: R * (1 - c), z, n: a / l, f: b / l }); }
+        const zAt = (i, x) => soft ? T(x) * P[i].z : T(x) - R + R * P[i].z;
+        if (!soft) for (const l of ring) for (const e of l) { const w = (x, y, a, b, z) => { const d = fat ? 3 + (zAt(0, x) - z) * .8 : 0; return [x, y, z, a, b, 0, x - a * d, y - b * d]; }, A = zAt(0, e[0]), B = zAt(0, e[2]), m = [e[4], e[5], e[6], e[7]], u = Math.hypot(m[0], m[1]), v = Math.hypot(m[2], m[3]); m[0] /= u; m[1] /= u; m[2] /= v; m[3] /= v; quad(k, w(e[0], e[1], m[0], m[1], 0), w(e[2], e[3], m[2], m[3], 0), w(e[2], e[3], m[2], m[3], B), w(e[0], e[1], m[0], m[1], A), { plain: !fat }); }
+        let was = ring; for (let i = 1; i <= n; i++) {
+          const now = i === n && soft ? [] : inset(ring, P[i].d); for (const t of between(was, now, cuts)) {   // the strip from one ring to the next, a little higher; it leans the way its edge faces
+            const [a, b, c] = t, f = i - 1, za = zAt(f + a[4], a[0]), zb = zAt(f + b[4], b[0]), zc = zAt(f + c[4], c[0]), ux = b[0] - a[0], uy = b[1] - a[1], uz = zb - za, vx = c[0] - a[0], vy = c[1] - a[1], vz = zc - za; let gx = uy * vz - uz * vy, gy = uz * vx - ux * vz; const w = Math.sign(ux * vy - uy * vx) || 1, l = Math.hypot(gx, gy); gx *= w / (l || 1); gy *= w / (l || 1);
+            tris.push({ p: t.map((v, q) => { const m = P[f + v[4]], z = [za, zb, zc][q], own = l < 1e-6 || v[2] * gx + v[3] * gy > .8, x = own ? v[2] : gx, y = own ? v[3] : gy; return [v[0], v[1], z, x * m.n, y * m.n, m.f, v[0], v[1]]; }), r: k, plain: !fat, worn: !fat });
+          }
+          was = now; if (!now.length) break;
+        }
+        if (was.length) for (const s of slices([was], w => w[0] > 0, cuts)) { const f = (e, x) => { const y = yOf(e, x), [a, b] = nOf(e, x), d = fat ? 0 : 2.5; return [x, y, T(x), 0, 0, 1, x - a * d, y - b * d]; }; quad(k, f(s.t, s.a), f(s.t, s.b), f(s.u, s.b), f(s.u, s.a)); }
+        if (fat) even(tris.filter(t => t.r === k));
+      }
+      return tris;
+
+      /** Triangles for what lies in one set of loops and not in the other: corners of [x, y, normal, which set]. Corners on the upright cuts are shared by both sides, so the strip has no gaps and bends where the rings do. */
+      function between(was, now, cuts) {
+        const S = slices([was, now], w => w[0] > 0 && !(w[1] > 0), cuts), at = new Map(), pt = (e, x) => { const [a, b] = nOf(e, x); return [x, yOf(e, x), a, b, e.s]; }, all = [], keep = p => { let l = at.get(p[0]); if (!l) at.set(p[0], l = []); if (!l.some(q => Math.abs(q[1] - p[1]) < 1e-3)) l.push(p); };
+        for (const s of S) for (const x of [s.a, s.b]) { keep(pt(s.t, x)); keep(pt(s.u, x)); }
+        const chain = (s, x) => { const a = pt(s.t, x), b = pt(s.u, x); return b[1] - a[1] < 1e-3 ? [a] : [a, ...at.get(x).filter(q => q[1] > a[1] + 1e-3 && q[1] < b[1] - 1e-3).sort((p, q) => p[1] - q[1]), b]; }, far = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]);
+        for (const s of S) { const L = chain(s, s.a), R = chain(s, s.b); let i = 0, j = 0; while (i + 1 < L.length || j + 1 < R.length) { if (j + 1 < R.length && (i + 1 >= L.length || far(L[i], R[j + 1]) <= far(L[i + 1], R[j]))) { all.push([L[i], R[j], R[j + 1]]); j++; } else { all.push([L[i], R[j], L[i + 1]]); i++; } } }
+        return all;
+      }
+      /** The normals along a loop, evened out over so many units, and its long edges cut up, so a corner turns as a rounded thing does. */
+      function smoothed(ring, far, cuts) {
+        return ring.map(l => { const o = []; for (const e of l) { const L = Math.hypot(e[2] - e[0], e[3] - e[1]), n = Math.max(1, Math.ceil(L / 14)), t = Array.from({ length: n + 1 }, (_, i) => i / n), dx = e[2] - e[0]; if (Math.abs(dx) > .01) for (const c of cuts) { const u = (c - e[0]) / dx; if (u > .001 && u < .999 && !t.some(v => Math.abs(v - u) < 1e-4)) t.push(u); } t.sort((a, b) => a - b); for (let i = 0; i + 1 < t.length; i++) { const p = t[i], q = t[i + 1]; o.push([mix(e[0], e[2], p), mix(e[1], e[3], p), mix(e[0], e[2], q), mix(e[1], e[3], q), (e[3] - e[1]) / L, -(e[2] - e[0]) / L, L * (q - p)]); } }
+          const n = o.length, N = o.map((e, i) => { let x = 0, y = 0; for (const way of [-1, 1]) { let s = 0; for (let j = 0; j < n && s < far * 1.5; j++) { const q = o[(way < 0 ? i - 1 - j + n * 2 : i + j) % n], w = Math.exp(-(((s + q[6] / 2) / far) ** 2) * 2) * q[6]; x += q[4] * w; y += q[5] * w; s += q[6]; } } const l = Math.hypot(x, y) || 1; return [x / l, y / l]; }); return o.map((e, i) => [e[0], e[1], e[2], e[3], ...N[i], ...N[(i + 1) % n]]); });
+      }
+      /** One direction for all corners that share a place, so light rolls over a rounded shape without a seam. */
+      function even(list) {
+        const at = new Map(), key = v => Math.round(v[0] * 20) + ',' + Math.round(v[1] * 20) + ',' + Math.round(v[2] * 20); for (const { p } of list) { const [a, b, c] = p, ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2], w = Math.min(60, Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx)); if (w < 1e-6) continue; for (const v of p) { const k = key(v), s = at.get(k) ?? [0, 0, 0]; for (let i = 0; i < 3; i++) s[i] += v[3 + i] * w; at.set(k, s); } }
+        for (const { p } of list) for (const v of p) { const s = at.get(key(v)); if (!s) continue; const l = Math.hypot(...s); if (l < 1e-6 || (s[0] * v[3] + s[1] * v[4] + s[2] * v[5]) / l < .3) continue; v[3] = s[0] / l; v[4] = s[1] / l; v[5] = s[2] / l; }
+      }
+      /** The radius of the biggest circle that fits in the loops. */
+      function deepest(ring) { let a = 1, b = 200; for (let i = 0; i < 9; i++) { const m = (a + b) / 2; if (inset(ring, m).length) a = m; else b = m; } return a; }
+      /** A turned part: the outline spun round its own middle line, with a small chamfer wherever it ends or steps. */
+      function barrel(S, r, T, k) {
+        const s = r.e ?? 2, N = 20, ends = new Map(), mark = (x, w, a, b) => { const q = ends.get(x) ?? [[], []]; q[w].push([a, b]); ends.set(x, q); }; for (const q of S) { mark(q.a, 1, yOf(q.t, q.a), yOf(q.u, q.a)); mark(q.b, 0, yOf(q.t, q.b), yOf(q.u, q.b)); }
+        const goes = (x, w, a, b) => ends.get(x)[1 - w].some(q => Math.abs(q[0] - a) < .4 && Math.abs(q[1] - b) < .4);
+        for (const q of S) {
+          const A = [q.a, yOf(q.t, q.a), yOf(q.u, q.a)], B = [q.b, yOf(q.t, q.b), yOf(q.u, q.b)], ca = !goes(q.a, 1, A[1], A[2]), cb = !goes(q.b, 0, B[1], B[2]), long = q.b - q.a, c = Math.min(2.4, long * .3, (A[2] - A[1]) * .1), at = (x, l) => { const t = (x - q.a) / long, y0 = mix(A[1], B[1], t) + l, y1 = mix(A[2], B[2], t) - l; return { x, m: (y0 + y1) / 2, R: Math.max(.05, (y1 - y0) / 2), l }; }, H = o => (r.t == null ? o.R : Math.max(.05, T(o.x) - o.l));
+          const a = at(ca ? q.a + c : q.a, 0), b = at(cb ? q.b - c : q.b, 0), dm = (b.m - a.m) / (b.x - a.x || 1), dR = (b.R - a.R) / (b.x - a.x || 1), dH = (H(b) - H(a)) / (b.x - a.x || 1), arc = (o, slope) => Array.from({ length: N + 1 }, (_, i) => { const f = i / N * Math.PI, C = Math.cos(f), Z = Math.sin(f), Y = -Math.sign(C) * Math.abs(C) ** (2 / s), z = Math.max(0, Z) ** (2 / s), h = H(o); let ny = Math.sign(Y) * Math.abs(Y) ** (s - 1) / o.R, nz = z ** (s - 1) / h, nx = slope == null ? -(ny * (dm + Y * dR) + nz * z * dH) : slope * Math.hypot(ny, nz); const n = Math.hypot(nx, ny, nz) || 1; const y = o.m + o.R * Y; return [o.x, y, h * z, nx / n, ny / n, nz / n, o.x, clamp(y, o.m - o.R * .94, o.m + o.R * .94)]; });
+          const strip = (p, w, more) => { for (let i = 0; i < N; i++) quad(k, p[i], w[i], w[i + 1], p[i + 1], more); }, lid = (o, way) => { const p = arc(o, null).map(v => [v[0], v[1], v[2], way, 0, 0, 0, 0]), m = [o.x, o.m, 0, way, 0, 0, 0, 0]; for (let i = 0; i < N; i++) tris.push({ p: [m, p[i], p[i + 1]], r: k, plain: true }); };
+          strip(arc(a), arc(b)); if (ca) { const e = at(q.a, c); strip(arc(e, -1), arc(a, -1), { plain: true, worn: true }); lid(e, -1); } if (cb) { const e = at(q.b, c); strip(arc(b, 1), arc(e, 1), { plain: true, worn: true }); lid(e, 1); }
+        }
+      }
+      /** A recess, an opening, or another finish (bare: without the picture): every surface so far is cut along the region's edge, and what is inside goes down to its floor. */
+      function cutOut(S, r, T, k) {
+        const gone = r.as === 'round' || (r.t <= 2 && r.m === 'rubber'), paint = r.t > 200, Q = S.map(q => { const a = [q.a, yOf(q.t, q.a)], b = [q.b, yOf(q.t, q.b)], c = [q.b, yOf(q.u, q.b)], d = [q.a, yOf(q.u, q.a)]; return { p: [a, b, c, d], x0: q.a, x1: q.b, y0: Math.min(a[1], b[1]), y1: Math.max(c[1], d[1]) }; }), next = [], edges = rim(S).flat();
+        const blend = (a, b, t) => a.map((v, i) => mix(v, b[i], t)), side = (v, a, b) => (b[0] - a[0]) * (v[1] - a[1]) - (b[1] - a[1]) * (v[0] - a[0]);
+        for (const t of tris) {
+          const x = t.p.map(v => v[0]), y = t.p.map(v => v[1]), X0 = Math.min(...x), X1 = Math.max(...x), Y0 = Math.min(...y), Y1 = Math.max(...y), hit = Q.filter(q => q.x0 < X1 && q.x1 > X0 && q.y0 < Y1 && q.y1 > Y0 || (X1 - X0 < 1e-3 || Y1 - Y0 < 1e-3) && q.x0 <= X1 && q.x1 >= X0 && q.y0 <= Y1 && q.y1 >= Y0); if (!hit.length) { next.push(t); continue; }
+          const top = Math.max(...t.p.map(v => v[2])), fan = (p, more) => { for (let i = 1; i + 1 < p.length; i++) next.push({ ...t, ...more, p: [p[0], p[i], p[i + 1]] }); }; if (!gone && !paint && top <= Math.min(T(X0), T(X1)) + .01) { next.push(t); continue; }
+          const flat = Math.abs((t.p[1][0] - t.p[0][0]) * (t.p[2][1] - t.p[0][1]) - (t.p[1][1] - t.p[0][1]) * (t.p[2][0] - t.p[0][0])) < 1e-3; let rest = [t.p]; const inn = [];
+          for (const q of hit) { const go = []; for (let p of rest) { for (let i = 0; i < 4 && p.length; i++) { const a = q.p[i], b = q.p[(i + 1) % 4]; if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 1e-3) continue; const I = [], O = []; for (let j = 0; j < p.length; j++) { const u = p[j], v = p[(j + 1) % p.length], su = side(u, a, b), sv = side(v, a, b), eps = 1e-3; if (su >= -eps) I.push(u); if (su <= eps) O.push(u); if ((su > eps && sv < -eps) || (su < -eps && sv > eps)) { const w = blend(u, v, su / (su - sv)); I.push(w); O.push(w); } } if (O.length > 2) go.push(O); p = I.length > 2 ? I : []; } if (p.length) inn.push(p); } rest = go; }
+          for (const p of rest) fan(p); if (gone && !paint) continue;
+          for (const p of inn) if (paint) fan(p, { r: k, plain: t.plain || !!r.bare }); else if (flat) { const c = p.map(v => { const z = Math.min(v[2], T(v[0])); return [v[0], v[1], z, ...v.slice(3)]; }); fan(c); } else if (p.every(v => v[2] <= T(v[0]) + .01)) fan(p); else fan(p.map(v => [v[0], v[1], Math.min(v[2], T(v[0])), 0, 0, 1, v[0], v[1]]), { r: k, plain: false, worn: false });
+        }
+        if (!paint) for (const t of tris) {   // the walls of the recess, from the surface down
+          const [a, b, c] = t.p, det = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]); if (Math.abs(det) < 1e-3) continue; const s = Math.sign(det), X0 = Math.min(a[0], b[0], c[0]), X1 = Math.max(a[0], b[0], c[0]), Y0 = Math.min(a[1], b[1], c[1]), Y1 = Math.max(a[1], b[1], c[1]), z = (x, y) => { const u = ((x - a[0]) * (c[1] - a[1]) - (y - a[1]) * (c[0] - a[0])) / det, v = ((b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0])) / det; return a[2] + (b[2] - a[2]) * u + (c[2] - a[2]) * v; };
+          for (const e of edges) { if (Math.max(e[0], e[2]) < X0 || Math.min(e[0], e[2]) > X1 || Math.max(e[1], e[3]) < Y0 || Math.min(e[1], e[3]) > Y1) continue; let p = 0, q = 1; for (const [u, v] of [[a, b], [b, c], [c, a]]) { const su = side(e, u, v) * s, sv = side([e[2], e[3]], u, v) * s; if (su < 0 && sv < 0) { p = 1; q = 0; break; } if (su < 0) p = Math.max(p, su / (su - sv)); else if (sv < 0) q = Math.min(q, su / (su - sv)); } if (q - p < 1e-4) continue; const g = u => { const x = mix(e[0], e[2], u), y = mix(e[1], e[3], u); return [x, y, z(x, y)]; }, A = g(p), B = g(q), f = x => gone ? 0 : T(x); if (A[2] <= f(A[0]) + .05 && B[2] <= f(B[0]) + .05) continue; const n = [-e[4], -e[5], 0, 0, 0], m = [-e[6], -e[7], 0, 0, 0]; const w = (v, z, n) => [v[0], v[1], z, ...n]; next.push({ p: [w(A, A[2], n), w(B, B[2], m), w(B, Math.min(B[2], f(B[0])), m)], r: t.r, plain: true }, { p: [w(A, A[2], n), w(B, Math.min(B[2], f(B[0])), m), w(A, Math.min(A[2], f(A[0])), n)], r: t.r, plain: true }); }
+        }
+        tris = next;
+      }
+    }
+
+    /** Triangles as one mesh. Those with a picture are placed on it; a plain one asks for the row of its finish below the picture (told apart by 2 added to u). A rubbed edge has a longer normal in the middle of its turn. own: which region each corner is from, so a piece that moves is found whole. */
+    function pack(tris, { w, h, pad, px, py, box }, rows, tall) {
+      const seen = new Map(), v = [], idx = [], own = []; for (const { p, r, plain, worn } of tris) {
+        const [a, b, c] = p, ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2], nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; if (nx * nx + ny * ny + nz * nz < 1e-8) continue;
+        const id = p.map(q => { const l = worn && q[5] > .2 && q[5] < .95 ? 2 : 1, u = plain ? 2.5 : clamp(((q[6] - box[0]) * px + pad) / w, .5 / w, 1 - .5 / w), t = plain ? (h + rows[r] + .5) / tall : clamp(((q[7] - box[1]) * py + pad) / tall, .5 / tall, (h - .5) / tall), f = [q[0], q[1], Math.max(0, q[2]), q[3] * l, q[4] * l, q[5] * l, u, t], k = `${r},${Math.round(q[0] * 50)},${Math.round(q[1] * 50)},${Math.round(q[2] * 50)},${Math.round(f[3] * 60)},${Math.round(f[4] * 60)},${Math.round(f[5] * 60)},${Math.round(u * 5000)},${Math.round(t * 5000)}`; let i = seen.get(k); if (i === undefined) { seen.set(k, i = v.length / 8); v.push(...f); own.push(r); } return i; });
+        if (id[0] === id[1] || id[1] === id[2] || id[0] === id[2]) continue; if (nx * (a[3] + b[3] + c[3]) + ny * (a[4] + b[4] + c[4]) + nz * (a[5] + b[5] + c[5]) < 0) idx.push(id[0], id[2], id[1]); else idx.push(...id);
+      }
+      return { v: new Float32Array(v), idx: new Uint32Array(idx), own: Uint8Array.from(own) };
+    }
+    /**
+     * What a side view can't show, built from measurements and set on a photographed gun: rails with their true slots, sights with a real notch or ring, the plate
+     * at the back of a slide, a handle to pull. list: [kind, numbers ...], from solids.js. KIT.maker makes the solids, as for the parts of the custom rifles. own: which entry each corner is from.
+     */
+    function fittings(list, KIT) {
+      if (!KIT?.maker) return null; KIT.FITS ??= ['tan', 'stone', 'satin', 'coated', 'olive', 'umber', 'taupe', 'sand', 'slate', 'navy', 'blue', 'bronze', 'wood', 'laminate']; let k = null; const { rail, rect, circle } = KIT.shapes, FRONT = (u, v, w) => [w, v, u], TOP = (u, v, w) => [u, w, v], pts = l => l.length && l[0].length === undefined ? boxed(l) : l, had = KIT.FINISHES.length, v = [], idx = [], own = [];
+      const both = f => { f(1); f(-1); }, dot = (x, y, z, r, f) => k.lathe([x, y, z], [-1, 0, 0], [[-1, r + .9, 'dark'], [.25, r + .9, 'dark'], [.25, r, f], [.5, r * .96, f]], { around: 24 });
+      const MAKE = {
+        /** x from and to, top, bottom, finish: slots 20.6 wide every 39.37 (10 mm), as the standard has it */
+        rail(x0, x1, top, low, f = 'alloy') { const P = 39.37, n = Math.floor((x1 - x0 - 12) / P), from = x0 + (x1 - x0 - (n - 1) * P - 20.6) / 2, slots = Array.from({ length: Math.max(0, n) }, (_, i) => from + i * P); rail(k, x0, x1, top, Math.max(low, top + 28), slots, { f, foot: 31 }); },
+        /** a pistol's rear sight: where it is, half its width, how it is marked */
+        notch(x0, top, x1, base, t, mark, f = 'steel', wide = 7.2) {
+          const h = base - top, deep = Math.min(11, h * .55), L = x1 - x0, back = Math.min(L * .4, 26), side = (y0, y1, z0, z1, c) => k.prism([[x0 + .5, y0], [x0 + back, y0], [y0 > top + .1 ? x0 + back + (x1 - x0 - back) * (y0 - top) / h : x0 + back + .1, y0], [x0 + back + (x1 - x0 - back) * (y1 - top) / h, y1], [x0, y1]], z0, z1, { c, f });
+          side(top + deep, base + 1, -t, t, .9); both(s => side(top, top + deep + .02, s * wide, s * t, .9)); const y = top + deep * .62;
+          if (mark === 'outline') { const m = 'part mark', o = wide + 1.2, w = 2.3; both(s => k.box(x0 - .35, top + 1.6, s > 0 ? o : -o - w, x0 + 2, top + deep + 3.4, s > 0 ? o + w : -o, { c: .2, f: m })); k.box(x0 - .35, top + deep + 1.2, -o - w, x0 + 2, top + deep + 3.5, o + w, { c: .2, f: m }); } else if (mark === 'dots') both(s => dot(x0 + .3, y, s * (wide + (t - wide) * .42), 3.7, 'part mark')); else for (let i = 0; i < 4; i++) both(s => k.box(x0 - .5, top + 2 + i * 3.1, s > 0 ? wide + 1.4 : -t + 1.4, x0 + 1, top + 3.6 + i * 3.1, s > 0 ? t - 1.4 : -wide - 1.4, { c: .3, f }));
+        },
+        /** the front sight: a blade with a sloped back, or a square one, and its dot */
+        blade(x0, top, x1, base, t, mark, f = 'steel') { const h = base - top, L = x1 - x0, ramp = mark === 'plain' ? .5 : .12; k.prism([[x0 + L * ramp, top], [x0 + L * Math.max(.55, ramp + .1), top], [x1, base + 1], [x0, base + 1]], -t, t, { c: .9, f }); if (mark !== 'plain') dot(x0 + L * ramp * Math.min(.5, 6 / h) + .1, top + 6.4, 0, Math.min(4.2, t * .62), mark === 'red' ? 'part red' : 'part mark'); },
+        /** the plate that closes the back of a striker-fired pistol's slide: x at its top and at its bottom, y from and to, half its width */
+        plate(xa, xb, y0, y1, t, f = 'polymer') { const lean = (u, v, w) => [xa + (xb - xa) * (v - y0) / (y1 - y0) + w, v, u]; k.prism(rect(-t - 1.1, y0 - 1.1, t + 1.1, y1 + 1.1, 9, 5), 1, -.12, { c: 0, f: 'dark', to: lean }); k.prism(rect(-t, y0, t, y1, 8, 5), 1, -.7, { c: .5, f, to: lean }); },
+        /** a rear sight with a ring between two wings. l: its outline from the side */
+        ring(l, t, y, r, f = 'steel') {
+          const p = pts(l), x = p.map(q => q[0]), Y = p.map(q => q[1]), x0 = Math.min(...x), x1 = Math.max(...x), top = Math.min(...Y), low = Math.max(...Y), xm = p.filter(q => q[1] < top + (low - top) * .3).reduce((s, q, _, a) => s + q[0] / a.length, 0), foot = Math.min(low - 4, y + r + 7);
+          both(s => k.prism(p, s * (t - 6), s * t, { c: 1.1, f })); const under = p.map(q => [q[0], Math.max(q[1], foot)]); k.box(x0 + 2, foot, -t + 5.5, x1 - 2, low, t - 5.5, { c: 1.4, f }); k.box(xm - 6, y + r, -9, xm + 6, foot + 2, 9, { c: 1.2, f }); k.prism(circle(0, y, r, 40), xm - 3.2, xm + 3.2, { to: FRONT, c: 1.3, f, holes: [circle(0, y, r * .56, 32)] }); k.lathe([xm + 1, y + r + 4, t - 1], [0, 0, 1], [[0, 9, f], [5, 9, f], [6, 8, f]], { around: 22 });
+        },
+        /** a post between two ears. p: the outline from the side, ears: below which height it is one solid block */
+        tower(l, t, y, f = 'steel') { const p = pts(l), top = Math.min(...p.map(q => q[1])), up = p.filter(q => q[1] < y), xm = (Math.min(...up.map(q => q[0])) + Math.max(...up.map(q => q[0]))) / 2; both(s => k.prism(cutAt(p, y, -1), s * (t - 5), s * t, { c: 1.2, f })); k.prism(cutAt(p, y, 1), -t, t, { c: 1.2, f }); k.lathe([xm, y + 4, 0], [0, -1, 0], [[0, 6, f], [7, 6, f], [8, 3.4, f], [y - top - 5, 3.2, f], [y - top - 4, 2.7, f]], { around: 20 }); },
+        /** a leaf sight: its outline, with a notch cut in the end you look over */
+        leaf(l, t, wide = 5.5, f = 'steel') { const p = pts(l), x0 = Math.min(...p.map(q => q[0])), top = Math.min(...p.filter(q => q[0] < x0 + 30).map(q => q[1])), low = Math.max(...p.filter(q => q[0] < x0 + 30).map(q => q[1])), h = Math.min(12, (low - top) * .4); k.prism(p.map(q => [q[0], q[0] < x0 + 40 ? Math.max(q[1], top + h) : q[1]]), -t, t, { c: 1.2, f }); both(s => k.box(x0 + 1, top, s > 0 ? wide : -t, x0 + 13, top + h + 1, s > 0 ? t : -wide, { c: .8, f })); },
+        /** an AR's charging handle, seen from above: a shaft, the two wings of its handle and the latch on the left. x: its back end, y: its middle, w: half its width */
+        charge(x, y, w, L = 260, f = 'alloy') { const h = 9.5; k.prism([[x, -20], [x + 3, -w + 14], [x + 9, -w + 2], [x + 20, -w], [x + 34, -w + 3], [x + 42, -23], [x + 62, -21], [x + L, -21], [x + L, 21], [x + 62, 21], [x + 42, 23], [x + 34, w - 3], [x + 20, w], [x + 9, w - 2], [x + 3, w - 14], [x, 20]], y - h, y + h, { to: TOP, c: 2.2, round: 2, f }); both(s => { for (let i = 0; i < 5; i++) k.box(x + 13 + i * 4.6, y - h + 3, s > 0 ? w - 1 : -w - .9, x + 15.4 + i * 4.6, y + h - 3, s > 0 ? w + .9 : -w + 1, { c: .5, f }); k.lathe([x + 27, y - h - .6, s * 30], [0, 1, 0], [[0, 4.4, 'steel'], [1.4, 5, 'steel'], [4, 5, 'steel']], { around: 18 }); }); k.box(x - .4, y - h + 4, -16, x + 3, y + h - 4, 16, { c: 1.2, f }); },
+        /** the end of the barrel where it fills the slide's port, seen from above and from the right: a line around it, and a face of its own. low: how far down the port goes, t, e: the slide's half width and how round its shoulders are. low0: the slide's lower edge when it is one round shape, with e as in barrel() */
+        hood(x0, x1, top, low, t, e, f = 'steel', low0 = 0) {
+          const round = (r, y1) => { const m = (top + low0) / 2, R = (low0 - top) / 2, at = a => [(t + r) * Math.sign(Math.sin(a)) * Math.abs(Math.sin(a)) ** (2 / e), m - (R + r) * Math.sign(Math.cos(a)) * Math.abs(Math.cos(a)) ** (2 / e)], o = []; for (let i = -7; i <= 40; i++) { const q = at(i / 40 * Math.PI * (i < 0 ? .62 : .75)); if (q[1] > y1) break; o.push(q); } o.push([o.at(-1)[0], y1], [t - 8, y1], [t - 8, top + 14], [0, top + 6], [o[0][0], o[0][1] + 5]); return o; };
+          const S = low0 ? round : (r, y1) => { const R = Math.max(1.5, Math.min(e, t - 2) + r), o = [[-t * .46, top - r]]; for (let i = 0; i <= 8; i++) { const a = i / 8 * Math.PI / 2; o.push([t + r - R + R * Math.sin(a), top - r + R - R * Math.cos(a)]); } o.push([t + r, y1], [t - 8, y1], [t - 8, top + R + 4], [-t * .46, top + 5]); return o; };
+          k.prism(S(.25, low), x0, x1, { to: FRONT, c: 0, f: 'dark' }); k.prism(S(.7, low - 1.6), x0 + 1.7, x1 - 1.7, { to: FRONT, c: .7, f });
+        },
+        /** a handle that sticks out to the right of a bolt: straight with a wider end, or (bent) a horn */
+        handle(x, y, z0, z1, r, bent, f = 'steel') { const n = 9, path = Array.from({ length: n }, (_, i) => { const t = i / (n - 1); return [x + bent * t * t, y - bent * .25 * t * t, mix(z0, z1, t)]; }), ring = path.map((p, i) => { const t = i / (n - 1), q = r * (bent ? 1.12 - .3 * Math.sin(t * Math.PI) : t > .72 ? 1.14 : .9), h = i === n - 1 ? q * .8 : q; return Array.from({ length: 22 }, (_, j) => { const a = j / 22 * Math.PI * 2; return [p[0] + Math.cos(a) * h * (bent ? .8 : 1), p[1] + Math.sin(a) * h, p[2]]; }); }); k.loft(ring, { f, crease: 34 }); },
+        /** a round hood over a front sight, open at both ends, with the blade inside */
+        tunnel(x0, x1, y, rx, ry, base, f = 'steel') { const o = (a, b) => Array.from({ length: 36 }, (_, i) => { const q = i / 36 * Math.PI * 2; return [Math.cos(q) * a, y + Math.sin(q) * b]; }); k.prism(o(rx, ry), x0, x1, { to: FRONT, c: .8, f, holes: [o(rx - 3, ry - 3)] }); k.prism([[x0 + 30, y - ry * .3], [x0 + 42, y - ry * .3], [x1 - 8, base], [x0 + 22, base]], -3.2, 3.2, { c: .6, f }); k.lathe([x0 + 29.6, y - ry * .3 + 3.4, 0], [1, 0, 0], [[-.8, 3.1, 'part mark'], [2, 3.1, 'part mark']], { around: 20 }); },
+        /** the left side of an AR's lower: the bolt catch over the magazine well */
+        latch(x, y, t, f = 'steel') { k.prism([[x, y - 26], [x + 30, y - 30], [x + 36, y - 6], [x + 20, y + 4], [x + 18, y + 40], [x + 4, y + 40], [x + 2, y + 2], [x - 4, y - 6]], -t + 1, -t - 7, { c: 1.6, f }); for (let i = 0; i < 4; i++) k.box(x + 4, y - 24 + i * 5.4, -t - 8.4, x + 28, y - 21.4 + i * 5.4, -t - 6, { c: .5, f }); k.lathe([x + 11, y + 14, -t], [0, 0, -1], [[0, 4, f], [8.4, 4, f], [9, 3, f]], { around: 18 }); },
+        box(x0, y0, z0, x1, y1, z1, f = 'steel', c = 1.5) { k.box(x0, y0, z0, x1, y1, z1, { c, f }); },
+        disc(x, y, z, way, r, h, f = 'steel') { k.lathe([x, y, z], way, [[-1, r, f], [h - .8, r, f], [h, r - .8, f]], { around: 28 }); },
+      };
+      try {
+        for (const f of KIT.FITS) if (!KIT.FINISHES.includes(f)) KIT.FINISHES.push(f);
+        list.forEach(([kind, ...more], n) => { k = KIT.maker(); MAKE[kind]?.(...more); const r = k.done(0, 1), at = v.length / 8; for (const q of r.v) v.push(q); for (const q of r.idx) idx.push(q + at); for (let i = 0; i < r.v.length / 8; i++) own.push(n); });
+        return idx.length ? { v: new Float32Array(v), idx: new Uint32Array(idx), own: Uint8Array.from(own), names: [...KIT.FINISHES] } : null;
+      } finally { KIT.FINISHES.length = had; }
+    }
+    /** The part of an outline above (way -1) or below (way 1) a height. */
+    function cutAt(p, y, way) { const o = [], inn = q => (q[1] - y) * way >= 0; p.forEach((a, i) => { const b = p[(i + 1) % p.length]; if (inn(a)) o.push(a); if (inn(a) !== inn(b)) { const t = (y - a[1]) / (b[1] - a[1]); o.push([a[0] + (b[0] - a[0]) * t, y]); } }); return o; }
     /** Like sheet, but the surface runs at full height to the outline and a straight wall closes it, as a milled edge does. */
     function hull(mask, D, H, w, h, step, cover) {
       const m = sheet(mask, D, H, w, h, step, cover), n = m.pos.length / 3, nor = new Float32Array(n * 3), seen = new Map(), idx = m.idx, sd = (x, y) => { const i = clamp(Math.round(y), 0, h - 1) * w + clamp(Math.round(x), 0, w - 1); return mask[i] ? D[i] : 0; };
@@ -229,13 +445,23 @@
     }
     /** One piece of work: a part of kit.js (kit: which builder, and what for), or a shape raised from its outline. */
     async function make(job, KIT) {
+      if (job.fit) return fittings(job.fit, KIT);
       if (job.kit) { const [name, ...of] = job.kit, r = (name === 'partFor' ? KIT.partFor(...of)?.make() : KIT[name](...of)) ?? null; return r && { ...r, glass: glass(r, KIT.FINISHES) }; }
-      if (!job.regions) { const r = forge(job); return r && !job.turn ? rank(r, job.open) : r; } const s = await relief(job), r = carve({ ...job, ...s }); return r && { ...rank(r, job.open), seen: s.seen };
+      if (!job.regions) { const r = forge(job); return r && !job.turn ? rank(r, job.open) : r; } const s = await relief(job), r = carve({ ...job, ...s }); return r && { ...rank(r, job.open), ...r.other && { other: rank(r.other, job.open) }, seen: s.seen };
     }
-    return { distance, girth, raise, sheet, hull, turned, soften, forge, carve, rank, glass, make, FACING };
+    return { solids, slices, rings, rim, inset, pack, fittings, distance, girth, raise, sheet, hull, turned, soften, forge, carve, rank, glass, make, FACING };
   }
-  const shapes = geometry(), core = { ...shapes, TURN, HALF, WHOLE };
-  if (typeof module === 'object') module.exports = core; root.ShowCore = core;
+  const shapes = geometry(), boxed = l => Array.from({ length: l.length / 2 }, (_, i) => [l[i * 2], l[i * 2 + 1]]), core = { ...shapes, TURN, HALF, WHOLE };
+  /** Whether nothing solid stands between a and something far feet away along d (to it, not one foot long). Glass lets light through. */
+  function openTo(walls, a, d, far) { for (const s of walls) { if (s.is === 'glass') continue; let t0 = .02, t1 = 1 - Math.min(.9, .7 / far); for (let k = 0; k < 3 && t0 < t1; k++) { const i = 1 / (Math.abs(d[k]) < 1e-6 ? 1e-6 : d[k]), p = (s.at[k] - a[k]) * i, q = (s.to[k] - a[k]) * i; t0 = Math.max(t0, Math.min(p, q)); t1 = Math.min(t1, Math.max(p, q)); } if (t0 < t1) return false; } return true; }
+  /**
+   * A light shone at you, or a shot next to you, lands on what you hold only so many times brighter than the place itself, and never brighter than 10: the eye, opened for a dark room, and a night vision tube close on
+   * it at once. So a black rifle stays black, darker than the wall behind it. c: the light, place: how bright the place is, both as the eye takes them. times: how much more a flash may do than a gun light.
+   */
+  function glare(c, place, times = 1) { const l = 1 + (c[0] * .3 + c[1] * .5 + c[2] * .2) / Math.max(Math.min(10, place * 5) * times, 1e-4); return c.map(v => v / l); }
+  /** How much of the place's own light to keep on what you hold. Up to 3 (a well lit room, as the eye takes it) all of it; a stage beam that sweeps over you before the eye has closed is held under 7, or black steel turns pale. */
+  function keepOf(x) { return x > 3 ? (3 + (x - 3) / (1 + (x - 3) / 4)) / x : 1; }
+  Object.assign(core, { openTo, glare, keepOf }); if (typeof module === 'object') module.exports = core; root.ShowCore = core;
   if (typeof document === 'undefined') return;
 
   /* ---------- graphics ---------- */
@@ -329,6 +555,14 @@ void main(){
 layout(location=0)in vec3 p;layout(location=1)in vec3 n;layout(location=2)in vec2 t;
 uniform mat4 uP,uW;uniform vec3 uOff;uniform float uSide;out vec3 vP,vN,vL;out vec2 vT;
 void main(){vL=vec3(p.xy,p.z*uSide);vec4 w=uW*vec4(p.xy+uOff.xy,p.z*uSide+uOff.z,1.);vP=w.xyz;vN=vec3(n.xy,n.z*uSide);vT=t;gl_Position=uP*w;}`;
+  /* Reads a part's own pictures at one point, with its open ends cut out and its lettering the right way round. Both programs for solid things begin with it. */
+  const READ = `if(flank)for(int i=0;i<8;i++)if(uHole[i].z>0.&&(vL.x-uHole[i].x)*uHole[i].w>-40.&&distance(vL.yz,vec2(uHole[i].y,0.))<uHole[i].z)discard;vec4 tone=texture(uTone,uv,flank?3.:0.);vec4 b=texture(uBump,uv,flank?3.:0.);
+  /* The far side is the near side seen from behind, so its lettering would read backwards: each marked patch is turned round where it stands. */
+  if(uWords>0&&!cap&&!flank){vec2 dx=dFdx(uv),dy=dFdy(uv),at=uv*uPic.xy+uPic.zw;for(int i=0;i<uWords;i++){vec2 e=uLine[i],d=at-uWord[i].xy,q=vec2(dot(d,e),dot(d,vec2(-e.y,e.x)));vec2 in2=uWord[i].zw-abs(q);float k=min(in2.x,in2.y);if(k<=0.)continue;
+    vec2 f=2.*e/uPic.xy,uv2=uv-q.x*f;dx-=dot(dx*uPic.xy,e)*f;dy-=dot(dy*uPic.xy,e)*f;
+    /* Only the lettering is swapped. The body's own curve and shade, the same patch seen blurred, stay as they are, so no edge shows. */
+    float l=log2(max(1.,min(uWord[i].z,uWord[i].w)*float(textureSize(uBump,0).x)*.001));vec4 here=textureLod(uBump,uv,l),there=textureLod(uBump,uv2,l),b2=textureGrad(uBump,uv2,dx,dy)-there;vec2 s=sign(uPic.xy)*e;b2.xy-=2.*dot(b2.xy,s)*s;k=smoothstep(0.,2.5,k);
+    b=mix(b,clamp(here+b2,0.,1.),k);tone=mix(tone,clamp(textureLod(uTone,uv,l)+textureGrad(uTone,uv2,dx,dy)-textureLod(uTone,uv2,l),0.,1.),k);break;}}`;
   const FS = `#version 300 es
 precision highp float;in vec3 vP,vN;in vec2 vT;out vec4 o;
 uniform sampler2D uTone,uBump;uniform mat4 uW;uniform vec3 uEye,uAcc;uniform float uSide,uFull,uGold,uWave,uHot,uArt,uFade,uPick,uSteel,uFlash,uLamp,uForm;uniform vec4 uHole[8],uWord[8],uPic;uniform vec2 uLine[8],uRig;uniform vec3 uFire,uFireC;uniform int uWords;in vec3 vL;${LIGHT}${LAMPS}${TUBE}
@@ -353,13 +587,7 @@ vec3 made(vec4 tone,vec4 b,bool wall){
   return c;}
 void main(){
   if(uPick>0.){o=vec4(uPick/255.,0.,0.,1.);return;}
-  bool cap=vT.x<-.5;vec2 uv=cap?vec2(.5):vT;bool flank=uForm>.5&&uForm<1.5&&abs(vN.z)<.5;if(flank)for(int i=0;i<8;i++)if(uHole[i].z>0.&&(vL.x-uHole[i].x)*uHole[i].w>-40.&&distance(vL.yz,vec2(uHole[i].y,0.))<uHole[i].z)discard;vec4 tone=texture(uTone,uv,flank?3.:0.);vec4 b=texture(uBump,uv,flank?3.:0.);
-  /* The far side is the near side seen from behind, so its lettering would read backwards: each marked patch is turned round where it stands. */
-  if(uWords>0&&!cap&&!flank){vec2 dx=dFdx(uv),dy=dFdy(uv),at=uv*uPic.xy+uPic.zw;for(int i=0;i<uWords;i++){vec2 e=uLine[i],d=at-uWord[i].xy,q=vec2(dot(d,e),dot(d,vec2(-e.y,e.x)));vec2 in2=uWord[i].zw-abs(q);float k=min(in2.x,in2.y);if(k<=0.)continue;
-    vec2 f=2.*e/uPic.xy,uv2=uv-q.x*f;dx-=dot(dx*uPic.xy,e)*f;dy-=dot(dy*uPic.xy,e)*f;
-    /* Only the lettering is swapped. The body's own curve and shade, the same patch seen blurred, stay as they are, so no edge shows. */
-    float l=log2(max(1.,min(uWord[i].z,uWord[i].w)*float(textureSize(uBump,0).x)*.001));vec4 here=textureLod(uBump,uv,l),there=textureLod(uBump,uv2,l),b2=textureGrad(uBump,uv2,dx,dy)-there;vec2 s=sign(uPic.xy)*e;b2.xy-=2.*dot(b2.xy,s)*s;k=smoothstep(0.,2.5,k);
-    b=mix(b,clamp(here+b2,0.,1.),k);tone=mix(tone,clamp(textureLod(uTone,uv,l)+textureGrad(uTone,uv2,dx,dy)-textureLod(uTone,uv2,l),0.,1.),k);break;}}
+  bool cap=vT.x<-.5;vec2 uv=cap?vec2(.5):vT;bool flank=uForm>.5&&uForm<1.5&&abs(vN.z)<.5;${READ}
   if(uForm>.5){if(cap){tone=vec4(.13,.13,.14,.5);b=vec4(.5,.5,.6,.5);}vec3 c=made(tone,b,cap||abs(vN.z)<.5);c*=1.16;c=clamp(c*(2.51*c+.03)/(c*(2.43*c+.59)+.14),0.,1.);o=vec4(tube(pow(c,vec3(1./2.2)),gl_FragCoord.xy),1.)*uFade;return;}vec2 g=(b.xy*2.-1.);
   vec3 n;if(cap)n=vN;else if(uFull>.5){n=vec3(g,sqrt(max(0.,1.-dot(g,g))));n.z*=uSide;vec3 fn=normalize(cross(dFdx(vP),dFdy(vP)));}
   else n=normalize(vN+vec3(g*.9,0.)*(1.-.6*abs(vN.y)));
@@ -388,6 +616,96 @@ void main(){
   c+=vec3(1.,.8,.4)*uGold*exp(-abs(edge)*42.)*1.6*step(vT.x,2.)*step(edge,.4)*step(-.1,edge)*(1.-step(1.2,uWave));
   c+=uAcc*uHot*(.16+.9*pow(1.-nv,2.));c+=vec3(1.)*uFlash*(.35+pow(1.-nv,2.));
   c=1.-exp(-c*1.3);c=pow(c,vec3(.9));o=vec4(tube(c,gl_FragCoord.xy),1.)*uFade;}`;
+  /* ---------- the same models, in a real place ----------
+   * With `here` in what draw() is given, the solid parts take their light from where you stand and not from the studio: soft light from all round, the mirror picture of
+   * the room, the lamps nearest to you, shots and gun lights. Their pictures say what they are made of; what hands and holsters do to a surface is added here.
+   */
+  const FILM = `vec3 aces(vec3 x){return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
+vec3 film(vec3 x){x*=.72;float m=max(x.r,max(x.g,x.b)),t=aces(vec3(m)).x;vec3 h=x/max(m,1e-5);h=mix(h,vec3(1.),.42*smoothstep(1.2,9.,m))*t;return mix(aces(x),h,.72);}vec3 tone(vec3 c){return pow(max(film(c),0.),vec3(1./2.2));}`;
+  /* Only how near things are: the same points as in the program below, to the last bit, so that one can ask for exactly what the other left. */
+  const SAME = VS.replace('void main(', 'invariant gl_Position;\nvoid main('), NEAR = `#version 300 es
+precision highp float;in vec3 vN,vL;uniform highp vec4 uHole[8];uniform highp float uForm;out vec4 o;void main(){if(uForm>.5&&uForm<1.5&&abs(vN.z)<.5||uForm>2.5&&abs(vN.x)>.6)for(int i=0;i<8;i++)if(uHole[i].z>0.&&(vL.x-uHole[i].x)*uHole[i].w>-40.&&distance(vL.yz,vec2(uHole[i].y,0.))<uHole[i].z)discard;o=vec4(0.);}`;
+  const HERE = tone => `#version 300 es
+precision highp float;precision highp int;precision highp sampler2DArray;in vec3 vP,vN,vL;in vec2 vT;out vec4 o;
+${tone}
+vec3 shown(vec3 c){return tone(c);}
+uniform sampler2D uTone,uBump,uWear;uniform sampler2DArray uEnv;uniform highp sampler2DShadow uSh;uniform mat4 uW,uSL;uniform mat3 uTurn;uniform vec3 uAt;uniform float uFoot,uOpen,uSide,uFull,uForm,uArt,uFade,uShade,uCross;uniform vec4 uHole[8],uWord[8],uPic,uGlass;uniform vec2 uLine[8];uniform int uWords,uLampN,uShotN,uBeamN;
+uniform vec3 uAll,uFromX,uFromY,uFromZ;uniform vec4 uRoomA[2],uRoomB[2],uRoomC[2],uRoomG[2],uLampA[4],uLampB[4],uLampC[4],uShotA[4],uShotC[4],uBeamA[3],uBeamD[3],uBeamC[3];
+/* a direction, also when it comes to nothing; and the last part of how a shallow angle shines */
+vec3 unit(vec3 v){return v/sqrt(max(dot(v,v),1e-12));}float graze(float c){c=clamp(1.-c,0.,1.);float d=c*c;return d*d*c;}
+float lumi(vec3 c){return dot(c,vec3(.3,.5,.2));}
+float lit(vec3 p,vec3 N,vec3 L){if(uShade<.5)return 1.;vec4 q=uSL*vec4(p+N*(.004+.012*(1.-max(dot(N,L),0.)))+L*.003,1.);vec3 s=q.xyz*.5+.5;if(s.x<0.||s.y<0.||s.x>1.||s.y>1.)return 1.;float a=0.;for(int i=-1;i<2;i++)for(int j=-1;j<2;j++)a+=texture(uSh,vec3(s.xy+vec2(i,j)*.0011,s.z-.0012));return a/9.;}
+/* how a rough surface throws light that comes from l toward v */
+vec3 gg(vec3 n,vec3 v,vec3 l,float a,vec3 f0){vec3 h=unit(l+v);float nh=clamp(dot(n,h),0.,1.),nl=max(dot(n,l),0.),nv=clamp(dot(n,v),.02,1.),a2=a*a,q=nh*nh*(a2-1.)+1.,k=a*.5,g=.25/((nv*(1.-k)+k)*(nl*(1.-k)+k));return min(a2/(q*q)*g*nl,60.)*(f0+max(vec3(1.-sqrt(a))-f0,0.)*graze(dot(h,v)));}
+/* soft light from all round, more from some sides than from others */
+vec3 around(vec3 n){return max(uAll+uFromX*n.x+uFromY*n.y+uFromZ*n.z,uAll*.12);}
+vec2 octa(vec3 d){d/=abs(d.x)+abs(d.y)+abs(d.z);vec2 q=d.y>=0.?d.xz:(1.-abs(d.zx))*vec2(d.x>=0.?1.:-1.,d.z>=0.?1.:-1.);return q*.5+.5;}
+/* what is seen from p along r: the room's own picture, moved to where you stand. lod: how blurred */
+vec3 seenAt(int i,vec3 p,vec3 r,float lod){vec3 lo=uRoomA[i].xyz,hi=uRoomB[i].xyz,ps=clamp(p,lo+.05,hi-.05),iv=1./(r+vec3(lessThan(abs(r),vec3(1e-5)))*2e-5),t=max((lo-ps)*iv,(hi-ps)*iv),d=unit(ps+r*min(t.x,min(t.y,t.z))-uRoomC[i].xyz);float e=.5*exp2(lod)*uRoomC[i].w;return textureLod(uEnv,vec3(mix(vec2(e),vec2(1.-e),octa(d)),uRoomA[i].w),lod).rgb*uRoomG[i].rgb;}
+vec3 mirror(vec3 p,vec3 r,float ro){vec3 q=uAt+uTurn*p/uFoot,w=uTurn*r;float lod=clamp(sqrt(ro)*5.2-.4,0.,5.);vec3 c=seenAt(0,q,w,lod);if(uCross>0.)c=mix(c,seenAt(1,q,w,lod),uCross);return c*uOpen;}
+/* you stand in the way: a dark coat behind and below what you hold, and your face. 1 where nothing of you is in line */
+float clear(vec3 p,vec3 r,float ro){float k=1.;for(int i=0;i<2;i++){vec3 c=(i==0?vec3(0.,-1.55,-.55):vec3(0.,-.02,-.28))*uFoot-p;float R=(i==0?1.12:.34)*uFoot,b=dot(c,r),d=sqrt(max(dot(c,c)-b*b,0.))/R,w=.10+ro*.9;k*=1.-.82*smoothstep(1.+w,1.-w,d)*smoothstep(-.1,.3,b/uFoot);}return k;}
+void main(){
+  bool cap=vT.x<-.5,trued=uForm>2.5,plain=trued&&vT.x>1.5;vec2 uv=cap?vec2(.5):plain?vec2(.5,vT.y):vT;bool flank=uForm>.5&&uForm<1.5&&abs(vN.z)<.5||trued&&abs(vN.x)>.6;
+  ${READ}
+  if(trued)flank=false;if(uForm>.5&&cap){tone=vec4(.13,.13,.14,.5);b=vec4(.5,.5,.6,.0);}
+  bool drawn=uForm>.5&&uForm<1.5||trued&&!plain,wall=cap||flank;vec2 g=b.xy*2.-1.;if(uForm>1.5&&!drawn)g=vec2(0.);vec3 V=unit(-vP),dPx=dFdx(vP),dPy=dFdy(vP),n;
+  /* where one part of the shape drops to another, its triangles make steps like a comb's teeth: there the relief, seen blurred, says which way it faces and what it is made of */
+  vec3 face=unit(cross(dPx,dPy));if(dot(face,V)<0.)face=-face;float steep=uForm<1.5&&uFull>.5&&!wall&&!cap?smoothstep(.62,.36,abs(dot(face,unit(mat3(uW)*vec3(0.,0.,1.))))):0.;vec2 turns=vec2(0.);if(drawn&&steep>0.){vec4 c=textureLod(uBump,uv,3.);turns=c.xy*2.-1.;b=mix(b,c,steep);tone=mix(tone,textureLod(uTone,uv,3.),steep);g=b.xy*2.-1.;}
+  /* the relief comes from a picture, and its edges are ragged close by: a broad step is read from the height smoothed over a few points, so that a cut edge is one even line. Small things, like lettering, average out there and keep their own */
+  float edge=0.,slope=0.,step1=0.;if(drawn&&!wall){vec2 sz=vec2(textureSize(uBump,0)),st=max(2.6/sz,1.2*max(abs(dFdx(uv)),abs(dFdy(uv))));float l=log2(max(st.x*sz.x,st.y*sz.y));vec4 e1=textureLod(uBump,uv+vec2(st.x,0.),l),e2=textureLod(uBump,uv-vec2(st.x,0.),l),e3=textureLod(uBump,uv+vec2(0.,st.y),l),e4=textureLod(uBump,uv-vec2(0.,st.y),l),e5=(e1+e2+e3+e4)*.25;
+    vec2 g5=e5.xy*2.-1.;slope=smoothstep(.10,.34,length(g5));step1=slope*smoothstep(.14,.42,length(e1.xy-e2.xy)+length(e3.xy-e4.xy));g=mix(g,g5*(1.-.5*step1),slope);b.zw=mix(b.zw,e5.zw,slope*.8);edge=smoothstep(.34,.62,e1.x-e2.x+e3.y-e4.y);}
+  if(trued)n=unit(unit(vN)+vec3(g/max(.35,sqrt(max(0.,1.-dot(g,g)))),0.));else if(uForm>1.5)n=unit(vN);else if(uForm>.5)n=wall?vN:vec3(g,sqrt(max(0.,1.-dot(g,g)))*uSide);else if(cap)n=vN;else if(uFull>.5)n=vec3(g,sqrt(max(0.,1.-dot(g,g)))*uSide);else n=unit(vN+vec3(g*.9,0.)*(1.-.6*abs(vN.y)));
+  vec3 G=unit(mat3(uW)*(uForm>1.5?vN:wall||cap?vN:vec3(0.,0.,uSide))),N=unit(mat3(uW)*n);if(uForm<.5&&uFull>.5&&!cap)N=G=unit(mix(N,face,steep));else if(steep>0.)N=G=unit(mix(N,mat3(uW)*vec3(turns/max(length(turns),1e-3),.18*uSide)*(length(turns)>.05?1.:0.)/length(uW[0].xyz)+face*(length(turns)>.05?.15:1.),steep));
+  /* the outline's own walls, like the teeth of a rail: flat faces with real corners, dark where they fold inward */
+  float fold=0.;if(wall&&!cap){vec3 w0=mat3(uW)*vN/length(uW[0].xyz);fold=-(dot(dFdx(w0),dPx)+dot(dFdy(w0),dPy))/(dot(dPx,dPx)+dot(dPy,dPy)+1e-9);if(dot(face,N)>.5)N=unit(mix(N,face,.65));if(flank)N=unit(N+unit(mat3(uW)*vec3(0.,0.,1.))*clamp(vL.z*.0045,-.42,.42));}
+  /* what it is made of. The picture is of the side: how deep in shade it says something lies means nothing on the top of a stock, and its rim would leave a scale on every facet there. Its colors are read blurred there, for the same reason */
+  if(trued&&drawn){float turned=1.-smoothstep(.45,.80,abs(unit(vN).z));tone.a=mix(tone.a,1.,turned);if(turned>0.){vec4 c=textureLod(uTone,uv,3.5);tone.rgb=mix(tone.rgb,c.rgb,turned*.7);b.z=mix(b.z,textureLod(uBump,uv,3.5).z,turned);}}
+  vec3 al=tone.rgb*tone.rgb;float ao=tone.a,ro=b.z,me=b.w;if(uForm<.5){float l=lumi(al);me=uArt>.5?smoothstep(.10,.28,l)*(1.-smoothstep(.25,.6,(max(al.r,max(al.g,al.b))-min(al.r,min(al.g,al.b)))/(max(al.r,max(al.g,al.b))+.01))):.3;ro=mix(.55,.24,me);ao=1.;if(uArt<.5)al*=.12;}
+  /* a product photo has its own light baked in: broad pale patches go back to the color of the part, print and cuts stay */
+  if(drawn&&!wall){vec3 lo=textureLod(uTone,uv,5.).rgb;lo*=lo;float q=lumi(textureLod(uTone,uv,2.5).rgb);q*=q;al*=pow(clamp(max(q,.004)/max(lumi(lo),.004),.25,4.),-.55);al=mix(al,min(al,lo),max(step1,steep)*.9);}
+  ao*=1./(1.+.022*max(fold,0.));float steel=smoothstep(.62,.8,me),bright=smoothstep(.86,.97,me),bare=smoothstep(.25,.45,me),raw=1.-bare,hue=(max(al.r,max(al.g,al.b))-min(al.r,min(al.g,al.b)))/(max(al.r,max(al.g,al.b))+.004);
+  /* the surface close by, in inches along the part */
+  vec3 an=abs(uForm>1.5||wall?unit(vN):vec3(0.,0.,1.)),gx=dFdx(vL)*.01,gy=dFdy(vL)*.01,L0=vL*.01;vec2 q,qx,qy;if(an.z>.55){q=L0.xy;qx=gx.xy;qy=gy.xy;}else if(an.y>an.x){q=L0.xz;qx=gx.xz;qy=gy.xz;}else{q=L0.zy;qx=gx.zy;qy=gy.zy;}
+  float px=max(length(qx),length(qy)),fine=smoothstep(.022,.006,px)*smoothstep(.14,.50,abs(dot(G,V)))*(1.-steep)*(1.-.7*slope);vec4 w1=textureGrad(uWear,q*.8,qx*.8,qy*.8),w2=textureGrad(uWear,q*.171+.31,qx*.171,qy*.171);vec2 gr=vec2(0.);if(fine>.01)gr=vec2(textureGrad(uWear,q*.8+vec2(.0045,0.),qx*.8,qy*.8).g,textureGrad(uWear,q*.8+vec2(0.,.0045),qx*.8,qy*.8).g)-w1.g;
+  float grit=mix(mix(.40,.22,bare),.08,steel)*(1.-bright)*(hue>.45&&me<.2?.35:1.);{vec3 t=an.z>.55?vec3(gr,0.):an.y>an.x?vec3(gr.x,0.,gr.y):vec3(0.,gr.y,gr.x);N=unit(N-mat3(uW)*t/length(uW[0].xyz)*grit*fine);}
+  /* wood and leather: photographed bright, but oiled walnut and an old grip are dark. On the back of a grip the photo has nothing to say across the width, so the grain is made here, running lengthwise */
+  float warm=smoothstep(.40,.62,hue)*(1.-smoothstep(.12,.3,me))*step(.5,uForm);if(warm>0.){vec3 m=al;if(wall){vec3 t=textureLod(uTone,uv,4.).rgb;m=t*t;float s1=textureGrad(uWear,vec2(L0.z*1.35,(L0.x+L0.y)*.05),vec2(gx.z*1.35,(gx.x+gx.y)*.05),vec2(gy.z*1.35,(gy.x+gy.y)*.05)).r,s2=textureGrad(uWear,vec2(L0.z*3.1+.4,(L0.x+L0.y)*.11),vec2(gx.z*3.1,(gx.x+gx.y)*.11),vec2(gy.z*3.1,(gy.x+gy.y)*.11)).g;m*=mix(.45,1.35,s1)*mix(.8,1.2,s2);}al=mix(al,m*vec3(.50,.47,.45),warm);ro=mix(ro,ro*.86+.02,warm);}
+  /* black oxide, hard coat and polymer give back two or three parts in a hundred: the photo's studio made them paler */
+  float black=(1.-bright)*(1.-smoothstep(.22,.45,hue))*(1.-smoothstep(.07,.20,lumi(al))),dull=(1.-steel)*black;al*=1.-.52*dull;ao*=1.-.30*step1;ro+=.10*step1;
+  /* edges, from how the relief turns, where hands and holsters have rubbed the finish thin */
+  edge*=1.-steep;if(plain)edge=max(edge,smoothstep(1.15,1.8,length(vN)));float rub=(1.-.6*step1)*edge*smoothstep(.35,.75,w2.r*.65+w1.r*.35+edge*.12);
+  vec3 under=mix(vec3(.60,.61,.62),vec3(.42,.41,.40),steel);al=mix(al,under,rub*bare*(1.-bright)*.34);me=mix(me,1.,rub*bare*(1.-bright)*.5);ro=mix(ro,mix(ro*.72,.34,bare),rub);
+  /* fingerprints, wiped streaks and fine scratches: nothing in the shade, only in a highlight */
+  ro+=(w2.a-.12)*mix(.10,.16,steel)*(1.-.4*raw)+(w1.r-.5)*.09;ro=mix(ro,ro*.62,w1.b*(.35+.5*bare)*fine);if(steel>.0&&bright<.5)ro+=(textureGrad(uWear,q*vec2(.06,1.7),qx*vec2(.06,1.7),qy*vec2(.06,1.7)).g-.5)*.16*steel;
+  al*=.90+.20*w2.r;ro=clamp(ro*mix(mix(1.08,.84,bare),1.,bright),.045,1.);if(flank&&bright<.5)ro=max(ro,.40);
+  /* hard coat, black oxide and polymer are matte: a lamp on them is a broad, soft sheen and never a patch with an edge. Only where a finish is rubbed through does it shine */
+  ro=max(ro,mix(.36,.47,dull)*smoothstep(.25,.70,black)*(1.-rub*.8));
+  /* where the surface turns within one point, its highlight is wider, or it would crawl */
+  {vec3 a=dFdx(N),c=dFdy(N);ro=sqrt(sqrt(min(ro*ro*ro*ro+min(.35*(dot(a,a)+dot(c,c)),.16),1.)));}
+  if(dot(N,V)<0.)N=unit(N-V*dot(N,V)*1.02);float nv=clamp(dot(N,V),.02,1.),a=max(ro*ro,.002);vec3 f0=mix(mix(vec3(.04-.016*dull),al*1.25+.012,me),sqrt(al)*1.04,bright),df=al*(1.-me*.95),R=reflect(-V,N);
+  bool glass=false;if(uGlass.w>0.){float k=uGlass.w>1.5?floor(vT.y*uGlass.w):floor(vT.x*4.);glass=k==uGlass.x||k==uGlass.y;if(glass){N=G=unit(mat3(uW)*vN);if(dot(N,V)<0.)N=G=-N;nv=clamp(dot(N,V),.02,1.);ro=.05+.10*smoothstep(.5,.9,w2.a);a=.004;f0=vec3(.04);df=vec3(0.);R=reflect(-V,N);}}
+  /* light */
+  vec3 key=uLampN>0?unit((uLampA[0].xyz+uLampB[0].xyz)*.5-vP):vec3(0.,1.,0.);float sh=1.;{vec3 Gv=G*sign(dot(G,V));if(uLampN>0)sh=dot(Gv,key)<-.05?0.:lit(vP,Gv,key);}
+  vec3 E=around(N);{float k=clamp(lumi(uLampC[0].rgb)*max(dot(N,key),0.)/max(lumi(E),1e-5),0.,.85);E*=1.-k*(1.-sh);}vec3 body=unit(vec3(0.,-1.3,-.4)*uFoot-vP);E*=(1.-.45*max(dot(N,body),0.))*ao;
+  vec3 dif=vec3(0.),spe=vec3(0.);
+  for(int i=0;i<uLampN;i++){vec3 q0=uLampA[i].xyz-vP,ab=uLampB[i].xyz-uLampA[i].xyz,p1=q0;float aa=dot(ab,ab);if(aa>1e-6){float rab=dot(R,ab),t=clamp((dot(R,q0)*rab-dot(ab,q0))/max(aa-rab*rab,1e-4*aa),0.,1.);p1=q0+ab*t;}vec3 c2=dot(p1,R)*R-p1;p1+=c2*clamp(uLampA[i].w/max(length(c2),1e-5),0.,1.);float dd=length(p1);vec3 l=p1/dd;float a1=clamp(a+uLampA[i].w*.5/dd,0.,1.),e=a/a1;spe+=uLampC[i].rgb*gg(N,V,l,a,f0)*(1.-.35*dull)*(aa>1e-6?e:e*e)*(i==0?sh:1.)*smoothstep(-.02,.12,dot(G,l));}
+  for(int i=0;i<uShotN;i++){vec3 l=(uShotA[i].xyz-vP)/uFoot;float d2=dot(l,l)+.04;l/=sqrt(d2);vec3 c=uShotC[i].rgb/d2;dif+=c*max(dot(N,l)*.9+.1,0.);spe+=c*gg(N,V,l,max(a,.03),f0);}
+  for(int i=0;i<uBeamN;i++){vec3 l=(uBeamA[i].xyz-vP)/uFoot;float d2=dot(l,l)+.5;l/=sqrt(d2);float k=max(dot(-l,uBeamD[i].xyz),0.),w=uBeamC[i].w;vec3 c=uBeamC[i].rgb*(pow(k,w)+pow(k,w*.12)*.045)/(1.+d2*.0035);dif+=c*max(dot(N,l),0.);spe+=c*gg(N,V,l,max(a,.05),f0);}
+  float so=clamp(pow(nv+ao,exp2(-16.*a-1.))-1.+ao,0.,1.)*(1.-.55*steep),me2=clear(vP,R,ro);vec3 env=mirror(vP,R,ro);
+  vec4 e1=vec4(-1.,-.0275,-.572,.022)*ro+vec4(1.,.0425,1.04,-.04);float e2=min(e1.x*e1.x,exp2(-9.28*nv))*e1.x+e1.y;vec2 fg=vec2(-1.04,1.04)*e2+e1.zw;fg.y*=1.-.5*dull;
+  vec3 c=df*(E+dif)+env*(f0*fg.x+fg.y)*me2*so;
+  /* the eye takes the color of the room out of a black thing: only what shines on it keeps the lamp's color */
+  {float l=lumi(c);c=mix(c,vec3(l*.80),dull*.62*(1.-smoothstep(.06,.35,l)));}
+  /* on black finishes a strong colored lamp is a dim sheen, and paler than the lamp; on blued or painted steel a little more than on polymer */
+  {float l=lumi(spe);spe=mix(spe,mix(spe,vec3(l),.45)/(1.+l/mix(.17,.10,dull)),black*(1.-rub));}
+  c+=spe*so;
+  if(glass){                                                       /* a coated lens: a dark tube behind it with the far end's light at the bottom, a thin tinted mirror in front, a weaker one from the glass inside */
+    mat3 B=transpose(mat3(uW));vec3 v1=unit(B*V);vec2 at=vN.yz/.33,slope=v1.yz/max(abs(v1.x),.12),in1=at-slope*1.1,in2=at-slope*2.6;float rim=smoothstep(.55,1.,length(at)),f=.028+.95*graze(nv);
+    vec3 z=unit(uW[0].xyz)*sign(v1.x),R2=reflect(-V,unit(mix(N,z,2.4)));vec3 t1=mix(vec3(.62,.30,1.),vec3(.28,1.,.62),smoothstep(.30,.95,nv+rim*.25)),t2=vec3(1.,.55,.22);if(uGlass.w>1.5&&floor(vT.y*uGlass.w)==uGlass.y)t1=vec3(1.,.22,.12);
+    vec3 tube=E*.030*smoothstep(.75,1.25,length(in1))*(1.-.5*smoothstep(1.2,2.2,length(in1))),end=mirror(vP,-V,.10)*.55*vec3(.90,1.,.93)*smoothstep(.62,.46,length(in2));
+    c=(tube+end)*(1.-f)*mix(1.,.35,rim)+mirror(vP,R,ro)*me2*(f+.055*t1)*mix(vec3(1.),t1,.55)+mirror(vP,R2,.12)*.022*t2+spe*mix(vec3(1.),t1,.7)*.7;}
+  o=vec4(shown(c),1.)*uFade;}`;
   /* Light in the air and on the glass, added over the picture. uKind 0: a beam in mist and rain. 1: the glare of a lamp or laser that points your way. 2: a laser's line. 3: a lit lens or reticle. */
   const GLOW_VS = `#version 300 es
 layout(location=0)in vec3 p;uniform mat4 uP;uniform int uKind;uniform vec3 uA,uX,uY,uD;uniform vec4 uS;uniform vec2 uR;out vec3 vW;out vec2 vQ;
@@ -439,6 +757,62 @@ layout(location=0)in vec3 p;uniform mat4 uSL,uW;uniform vec3 uOff;uniform float 
   const tri = gl.createVertexArray(), tb = gl.createBuffer(); gl.bindVertexArray(tri); gl.bindBuffer(gl.ARRAY_BUFFER, tb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); gl.bindVertexArray(null);
   const texture = (src, w, h, mip = true) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); if (src instanceof Uint8Array) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, src); else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src); for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE); if (mip) gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mip ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR); return t; };
 
+  /** Its program, for one film: asked for early, and never waited for in a frame. True once it is there. tone: "vec3 tone(vec3 c)" as source, as Stage.toneGLSL gives it. */
+  const parallel = gl.getExtension('KHR_parallel_shader_compile'), films = new Map(); let wear = null, nearFirst = null;
+  function askHere(tone = FILM) {
+    let f = films.get(tone); if (!f) films.set(tone, f = { p: begin(SAME, HERE(tone)), q: begin(SAME, NEAR), it: null, bad: false }); if (f.it) return true; if (f.bad) return true; if (parallel && [f.p, f.q].some(p => !gl.getProgramParameter(p, parallel.COMPLETION_STATUS_KHR))) return false;
+    try { f.it = program(null, null, f.p); nearFirst ??= program(null, null, f.q); wear ??= worn(); } catch (e) { f.bad = true; console.warn('The weapon keeps its studio light:', e.message); } return true;
+  }
+  /** What years in hands do to a surface, in one picture that repeats: red broad blotches, green fine grain, blue scratches, alpha fingers. */
+  function worn(N = 256) {
+    let s = 90210; const die = () => { s = s * 16807 % 2147483647; return s / 2147483647; }, at = (x, y) => (y & N - 1) * N + (x & N - 1), a = new Float32Array(N * N), g = new Float32Array(N * N), b = new Float32Array(N * N), p = new Float32Array(N * N), d = new Uint8Array(N * N * 4);
+    for (const [n, k] of [[4, .42], [9, .28], [21, .18], [47, .12]]) { const l = Float32Array.from({ length: n * n }, die); for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const u = x / N * n, v = y / N * n, i = u | 0, j = v | 0, q = smooth(u - i), r = smooth(v - j), L = (e, f) => l[f % n * n + e % n]; a[y * N + x] += k * mix(mix(L(i, j), L(i + 1, j), q), mix(L(i, j + 1), L(i + 1, j + 1), q), r); } }
+    const w = Float32Array.from({ length: N * N }, die); for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) g[y * N + x] = .5 + ((w[at(x, y)] * 2 + w[at(x + 1, y)] + w[at(x - 1, y)] + w[at(x, y + 1)] + w[at(x, y - 1)]) / 6 - .5) * 1.7;
+    for (let i = 0; i < 70; i++) { let x = die() * N, y = die() * N, t = (die() < .7 ? (die() - .5) * .5 : die() * Math.PI), long = 14 + die() ** 2 * 120, k = .25 + .75 * die() ** 2; const bend = (die() - .5) * .012; for (let j = 0; j < long; j++, t += bend) { x += Math.cos(t); y += Math.sin(t); const e = at(Math.floor(x), Math.floor(y)), u = Math.sin(Math.PI * j / long); b[e] = Math.max(b[e], k * u); } }
+    for (let i = 0; i < 15; i++) { const X = die() * N, Y = die() * N, t = die() * 3.14, c = Math.cos(t), q = Math.sin(t), R = 15 + die() * 9, k = .35 + .65 * die(), o = (die() - .5) * .5; for (let y = -30; y <= 30; y++) for (let x = -30; x <= 30; x++) { const u = (x * c + y * q) / R, v = (y * c - x * q) / (R * .72), r = Math.hypot(u, v); if (r > 1) continue; const e = at(Math.round(X + x), Math.round(Y + y)); p[e] = Math.max(p[e], k * smooth(clamp((1 - r) * 2.6)) * (.55 + .45 * Math.sin(Math.hypot(u, v + o) * R * 1.9)) * clamp(.4 + a[e])); } }
+    for (let i = 0; i < N * N; i++) { d[i * 4] = clamp((a[i] - .5) * 1.7 + .5) * 255; d[i * 4 + 1] = clamp(g[i]) * 255; d[i * 4 + 2] = b[i] * 255; d[i * 4 + 3] = p[i] * 255; }
+    gl.activeTexture(gl.TEXTURE3); const t = texture(d, N, N); for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.REPEAT); gl.activeTexture(gl.TEXTURE0); return t;
+  }
+  const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], less = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], brightness = c => c[0] * .3 + c[1] * .5 + c[2] * .2, stood = new WeakMap();
+  /** The lamps that count most at one place, strongest first: [{ a, b, r, c }] in feet, a and b its ends, c its light there. One behind a wall doesn't count, and one that comes round a corner comes softly. rows: as rowsOf in the stage makes them. */
+  function nearest({ rows, level = [1, 1, 1], rest = .034, solids = [], at: eye, air, dt = 0 }, on) {
+    const found = []; rows.forEach((r, i) => {
+      const L = level[r[11]]; if (!(L > rest)) return; let a = r.slice(0, 3), b = r.slice(4, 7), thick = r[3], q, f = 1, inv; const way = r.slice(12, 15);
+      if (r[7] === 1) { const ab = less(b, a), l = Math.hypot(...ab) || .01, s = clamp(dot3(less(eye, a), ab) / (l * l)); q = less(a.map((v, k) => v + ab[k] * s), eye); const d = Math.hypot(...q) + .05; inv = 2 * Math.atan(.5 * l / d) / (d * l); }
+      else {
+        if (r[7] === 2) { const lo = a.map((v, k) => Math.min(v, b[k])), hi = a.map((v, k) => Math.max(v, b[k])), mi = lo.map((v, k) => (v + hi[k]) / 2), big = lo.map((v, k) => hi[k] - v), k = big.indexOf(Math.max(...big)), w = Math.max(...big.filter((_, e) => e !== k)); thick = w / 2; a = [...mi]; b = [...mi]; a[k] = lo[k] + w / 2; b[k] = Math.max(a[k], hi[k] - w / 2); q = less(eye.map((v, e) => (clamp(v, lo[e], hi[e]) + mi[e]) / 2), eye); f = Math.max(0, -dot3(way, q) / Math.hypot(...q)); }
+        else { b = a; q = less(a, eye); if (r[7] === 3) f = smooth(clamp((-dot3(way, q) / Math.hypot(...q) - r[15]) / Math.max((1 - r[15]) * .35, 1e-4))); }
+        inv = 1 / (dot3(q, q) + .03);
+      }
+      const c = r.slice(8, 11).map(v => v * L * f * inv), m = brightness(c); if (m > 0) found.push({ i, a, b, r: thick, q, c, m });
+    });
+    const least = brightness(air) * .03, soft = dt > 0 ? 1 - Math.exp(-dt * 8) : 1; found.sort((x, y) => y.m - x.m); found.length = Math.min(found.length, 8);
+    found.forEach((l, k) => { const see = k < 7 && l.m > least && openTo(solids, eye, l.q, Math.hypot(...l.q)) ? 1 : 0; l.w = mix(on.get(l.i) ?? (dt > 0 ? 0 : see), see, soft); if (l.w > .004) on.set(l.i, l.w); else on.delete(l.i); });
+    const sum = found.reduce((n, l) => n + l.m * l.w, 0), most = Math.min(1, brightness(air) * 3.4 / (sum || 1));   // together no more than the light worked out for the place allows: a candle at your elbow isn't the sun
+    return found.filter(l => l.w > .004).map(l => ({ ...l, c: l.c.map(v => v * l.w * most), m: l.m * l.w * most })).sort((x, y) => y.m - x.m).slice(0, 4);
+  }
+  /**
+   * The light of the place, as numbers for that program. here:
+   *   tone                the film, as source (Stage.toneGLSL). open: how far the lens is open
+   *   at, way             where you stand, in feet, and your axes in the place: { right, up, ahead }, one foot long. dt: seconds since the last frame
+   *   air                 the light there in twelve numbers, as the stage's probe() gives it: from all round, then how much more from x, y and z, each red, green, blue
+   *   env                 the rooms' mirror pictures: a TEXTURE_2D_ARRAY, one eight-sided map a room, six steps of blur
+   *   roomOf(x, z)        which of them. lo, hi, mid, gain: four numbers a room: its corners, where its picture was taken from (and 1 over the picture's size), how bright it is now (and the light at its middle)
+   *   rows, level, rest   the lamps as the stage's rows, how far each group is turned up, and what counts as off. solids: the walls, for which lamps you can see
+   *   points, lights      shots [{ at, c }], c their light at 5 feet, and gun lights [{ at, dir, c, tight }], c the light in the middle of the beam, which hardly falls off in a room. In feet
+   */
+  function lightOf(H) {
+    const FT = root.House?.FOOT ?? .816, A = H.air, k = (H.open ?? 1) * keepOf(brightness(A) * (H.open ?? 1)), W = H.way, four = (n, l) => { const o = new Float32Array(n * 4); l.slice(0, n).forEach((v, i) => o.set(v, i * 4)); return o; }, side = d => [0, 1, 2].map(c => (A[3 + c] * d[0] + A[6 + c] * d[1] + A[9 + c] * d[2]) * k), turn = d => [dot3(d, W.right), dot3(d, W.up), dot3(d, W.ahead)], put = p => turn(less(p, H.at)).map(v => v * FT);
+    const place = H.env ?? H.rows; let mine = stood.get(place); if (!mine) stood.set(place, mine = { on: new Map(), room: -1, was: -1, since: 1, at: H.at }); const jump = Math.hypot(H.at[0] - mine.at[0], H.at[2] - mine.at[2]) > 3, dt = jump ? 0 : H.dt ?? 0; mine.at = [...H.at]; if (jump) mine.on.clear(); const rm = H.roomOf?.(H.at[0], H.at[2]) ?? 0; if (rm !== mine.room) { mine.was = mine.room; mine.room = rm; mine.since = mine.was < 0 ? 1 : 0; } mine.since = dt > 0 ? Math.min(1, mine.since + dt * 3) : 1;
+    const lamps = nearest({ ...H, dt }, mine.on).map(l => ({ a: put(l.a), b: put(l.b), r: l.r * FT, c: l.c })), rooms = [rm, mine.since < 1 ? mine.was : rm], of = (l, n = 0) => four(2, rooms.map(i => [...l.slice(i * 4, i * 4 + 3), n ? l[i * 4 + 3] : i])), dark = clamp(brightness(A) / (H.gain[rm * 4 + 3] + 1e-5) * 1.6 + .22);
+    const all = [A[0] * k, A[1] * k, A[2] * k], front = side(W.ahead), walls = H.solids ?? [], opens = at => { const d = less(at, H.at), far = Math.hypot(...d); return far < 1.5 || openTo(walls, H.at, d, far); }, calm = (c, n) => glare(c, brightness(A) * k, n), shots = (H.points ?? []).filter(s => opens(s.at)).slice(0, 4).map(s => [put(s.at), calm(s.c.map(c => c * 25 * (H.open ?? 1)), 5)]), beams = [];
+    for (const b of H.lights ?? []) { const at = put(b.at), c = b.c.map(v => v * (H.open ?? 1)); if (Math.hypot(...at) > FT * 1.2) { if (opens(b.at)) beams.push([at, turn(b.dir), calm(c), b.tight ?? 90]); } else for (let i = 0; i < 3; i++) { all[i] += c[i] * 1.4e-4; front[i] += c[i] * 2.2e-4; } }   // your own light comes back to you off what it falls on
+    beams.length = Math.min(beams.length, 3); const key = lamps[0];
+    return { turn: new Float32Array([...W.right, ...W.up, ...W.ahead]), at: H.at, foot: FT, open: H.open ?? 1, all, x: side(W.right), y: side(W.up), z: front, cross: 1 - mine.since, env: H.env, ra: of(H.lo), rb: of(H.hi), rc: of(H.mid, 1), rg: of(H.gain).map((v, i) => i % 4 < 3 ? v * dark : 0),
+      n: lamps.length, la: four(4, lamps.map(l => [...l.a, l.r])), lb: four(4, lamps.map(l => [...l.b, 0])), lc: four(4, lamps.map(l => [...l.c.map(c => c * k), 0])), key: key ? key.a.map((v, i) => (v + key.b[i]) / 2) : null,
+      shots: shots.length, sa: four(4, shots.map(s => [...s[0], 0])), sc: four(4, shots.map(s => [...s[1], 0])), beams: beams.length, ba: four(3, beams.map(b => [...b[0], 0])), bd: four(3, beams.map(b => [...b[1], 0])), bc: four(3, beams.map(b => [...b[2], b[3]])) };
+  }
+
   /**
    * Some work can only happen on the page's own thread: reading pictures, building the parts of kit.js, handing shapes to the graphics chip. A model needs a lot
    * of it at once, and done at once it would hold up a few frames. So it stands in line: a few milliseconds' worth in every frame, the rest in the next one.
@@ -475,8 +849,8 @@ layout(location=0)in vec3 p;uniform mat4 uSL,uW;uniform vec3 uOff;uniform float 
 
   const cache = new Map(), ROOM_FOR = navigator.maxTouchPoints > 1 && Math.min(screen.width, screen.height) < 900 ? 1.6e7 : 5e7; let held = 0;   // surface pixels kept on the graphics chip, about 11 bytes each: 180 MB on a phone
   /** Where a surface's lettering is, ready for the shader: each patch is [middle x, y, half length, half height, angle] in thousandths of the picture's width, and swaps along its own line on the side that shows the picture from behind. */
-  function lettering(words, seen, w, h, pad, flip) {
-    const list = words?.slice(0, 8); if (!list?.length || !seen) return null; const at = new Float32Array(32), line = new Float32Array(16), tall = 1000 * seen[1] / seen[0], X = 1000 * w / (w - pad * 2), Y = tall * h / (h - pad * 2);
+  function lettering(words, seen, w, h, pad, flip, all = h) {
+    const list = words?.slice(0, 8); if (!list?.length || !seen) return null; const at = new Float32Array(32), line = new Float32Array(16), tall = 1000 * seen[1] / seen[0], X = 1000 * w / (w - pad * 2), Y = tall * all / (h - pad * 2);
     list.forEach(([x, y, u, v, a = 0], i) => { at.set([x, y, u, v], i * 4); line.set([Math.cos(a * Math.PI / 180), Math.sin(a * Math.PI / 180)], i * 2); });
     return { n: list.length, at, line, pic: flip ? [-X, Y, 1000 + 1000 * pad / (w - pad * 2), -tall * pad / (h - pad * 2)] : [X, Y, -1000 * pad / (w - pad * 2), -tall * pad / (h - pad * 2)], side: flip ? 1 : -1 };
   }
@@ -487,6 +861,14 @@ layout(location=0)in vec3 p;uniform mat4 uSL,uW;uniform vec3 uOff;uniform float 
     kinds ??= [texture(px(f => [...f.slice(0, 3).map(c => Math.sqrt(c) * 255), 255]), 2, F.length, false), texture(px(f => [128, 128, f[3] * 255, f[4] * 255]), 2, F.length, false)]; for (const k of kinds) { gl.bindTexture(gl.TEXTURE_2D, k); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST); }
     const vao = gl.createVertexArray(), vb = gl.createBuffer(), ib = gl.createBuffer(); gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, r.v, gl.STATIC_DRAW); [[0, 3, 0], [1, 3, 12], [2, 2, 24]].forEach(([l, c, o]) => { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, c, gl.FLOAT, false, 32, o); }); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, r.idx, gl.STATIC_DRAW); gl.bindVertexArray(null);
     const mesh = { id, vao, vb, ib, n: r.idx.length, tone: kinds[0], bump: kinds[1], turn: true, form: 2, art: 0, steel: 0, px: 0, used: 0, glass: r.glass }; return mesh; })); made.set(id, job); job.catch(() => made.delete(id)); return job;
+  }
+  /** What a side view can't show of a photographed gun (see fittings), in the gun's own finishes. */
+  const fits = new Map(); let shades = null;
+  function fitted(key, list, box) {
+    if (!root.KIT?.maker) return null; if (fits.has(key)) return fits.get(key); const plain = JSON.parse(JSON.stringify(list)), job = forge(() => ({ fit: plain })).then(r => r && inTurn(() => {
+      shades ??= [f => [...f.slice(0, 3).map(c => Math.sqrt(c) * 255), 255], f => [128, 128, f[3] * 255, f[4] * 255]].map(g => { const t = texture(new Uint8Array(r.names.flatMap(n => { const f = FINISH[n] ?? root.KIT.FINISH[n]; return [...g(f), ...g(f)]; })), 2, r.names.length, false); gl.bindTexture(gl.TEXTURE_2D, t); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST); return t; });
+      return { id: `fit:${key}`, ...corners(r.v, r.idx), n: r.idx.length, tone: shades[0], bump: shades[1], turn: true, form: 2, art: 0, steel: 0, px: 0, used: 0, reach: [...box, 60], own: r.own };
+    })).catch(e => { console.warn('Fittings:', key, e.message); fits.delete(key); return null; }); fits.set(key, job); return job;
   }
   /** What kit.js can build for this item, if anything. */
   async function kitFor(i) {
@@ -514,17 +896,20 @@ layout(location=0)in vec3 p;uniform mat4 uSL,uW;uniform vec3 uOff;uniform float 
     const near = k => { gl.bindTexture(gl.TEXTURE_2D, k); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST); return k; };
     const mesh = { id, vao, vb, ib, n: idx.length, tone: near(texture(new Uint8Array([60, 61, 64, 255, 6, 6, 7, 40, 34, 30, 62, 255, 30, 30, 33, 255]), 4, 1, false)), bump: near(texture(new Uint8Array([128, 128, 90, 200, 128, 128, 230, 0, 128, 128, 22, 235, 128, 128, 130, 90]), 4, 1, false)), turn: true, form: 2, art: 0, steel: 0, px: 0, used: 0, open: list.filter(e => e[0] !== 'pane').map(e => e[1]).slice(0, 8) }; bores.set(id, mesh); return mesh;
   }
+  /** Corners of eight numbers and their triangles, on the graphics chip. */
+  function corners(v, idx) { const vao = gl.createVertexArray(), vb = gl.createBuffer(), ib = gl.createBuffer(); gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, v, gl.STATIC_DRAW); [[0, 3, 0], [1, 3, 12], [2, 2, 24]].forEach(([l, c, o]) => { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, c, gl.FLOAT, false, 32, o); }); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idx, gl.STATIC_DRAW); gl.bindVertexArray(null); return { vao, vb, ib }; }
   /** One part as a mesh with its surface. spec: { half(x), soft(x), turn, art, steel }, x in drawing units from the left of the box. */
   function part(svg, box, scale, spec, key) {
     const id = `${key ?? svg}|${scale.toFixed(3)}`; if (cache.has(id)) { const v = cache.get(id); cache.delete(id); cache.set(id, v); return v; }
     const job = (async () => {
       const pad = 3, w = Math.max(8, Math.min(2048, Math.round((box[2] - box[0]) * scale) + pad * 2)), h = Math.max(8, Math.min(1400, Math.round((box[3] - box[1]) * scale) + pad * 2)), px = (w - pad * 2) / (box[2] - box[0]), py = (h - pad * 2) / (box[3] - box[1]);
       const half = new Float32Array(w), soft = new Float32Array(w); for (let x = 0; x < w; x++) { half[x] = Math.max(1.2, spec.half((x - pad) / px) * px); soft[x] = Math.max(1.2, spec.soft((x - pad) / px) * px); }
-      const drawn = async () => (await paint(svg, [box[0] - pad / px, box[1] - pad / py, box[2] + pad / px, box[3] + pad / py], w, h)).data, map = spec.form && (await surface(spec.form.key) ?? {}), r = map ? await forge(async () => ({ data: await drawn(), photo: map.photo, flip: spec.form.flip, w, h, pad, px, py, box, regions: spec.form.r, finish: FINISH, open: openings(spec.form) })) : await forge(async () => ({ data: await drawn(), w, h, pad, px, py, box, half, soft, turn: spec.turn, teeth: spec.teeth ? spec.teeth * px : 0, art: !!spec.art, paint: spec.art || spec.plain ? null : FINISH[spec.m ?? 'alloy'] })); if (!r) return null;
+      const drawn = async () => (await paint(svg, [box[0] - pad / px, box[1] - pad / py, box[2] + pad / px, box[3] + pad / py], w, h)).data, map = spec.form && (await surface(spec.form.key) ?? {}), r = map ? await forge(async () => ({ data: await drawn(), photo: map.photo, flip: spec.form.flip, w, h, pad, px, py, box, regions: spec.form.r, finish: FINISH, open: openings(spec.form), ...spec.form.solid && { loops: spec.form.solid.o.map(l => boxed(l)), skip: spec.form.solid.skip ?? [], left: spec.form.solid.left } })) : await forge(async () => ({ data: await drawn(), w, h, pad, px, py, box, half, soft, turn: spec.turn, teeth: spec.teeth ? spec.teeth * px : 0, art: !!spec.art, paint: spec.art || spec.plain ? null : FINISH[spec.m ?? 'alloy'] })); if (!r) return null;
       const teeth = spec.teeth ? await part(svg, box, scale, { half: () => 41, soft: () => 5 }, `${key ?? svg}~teeth`) : null;
       const vao = gl.createVertexArray(), vb = gl.createBuffer(), ib = gl.createBuffer(); await inTurn(() => { gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, r.v, gl.STATIC_DRAW); [[0, 3, 0], [1, 3, 12], [2, 2, 24]].forEach(([l, c, o]) => { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, c, gl.FLOAT, false, 32, o); }); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, (r.idx.length + (r.far?.length ?? 0)) * 4, gl.STATIC_DRAW); gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER, 0, r.idx); if (r.far) gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER, r.idx.length * 4, r.far); gl.bindVertexArray(null); });
-      const tone = await inTurn(() => texture(new Uint8Array(r.tone.buffer), w, h)), bump = await inTurn(() => texture(r.bump, w, h));
-      const mesh = { id, vao, vb, ib, n: r.idx.length, ends: r.ends, far: r.far?.length ?? 0, reach: [...box, r.deep ?? 0], tone, bump, turn: !!spec.turn && !map, form: map ? 1 : spec.art || spec.plain ? 0 : spec.turn ? 2 : 1, art: spec.art ? 1 : 0, steel: spec.steel ?? 0, px: w * h, teeth, words: lettering(map?.words, r.seen, w, h, pad, spec.form?.flip), used: performance.now() };
+      const tone = await inTurn(() => texture(new Uint8Array(r.tone.buffer), w, r.h ?? h)), bump = await inTurn(() => texture(r.bump, w, r.h ?? h));
+      const mesh = { id, vao, vb, ib, n: r.idx.length, ends: r.ends, far: r.far?.length ?? 0, reach: [...box, r.deep ?? 0], tone, bump, turn: !!spec.turn && !map, form: r.true ? 3 : map ? 1 : spec.art || spec.plain ? 0 : spec.turn ? 2 : 1, art: spec.art ? 1 : 0, steel: spec.steel ?? 0, px: w * h, teeth, words: lettering(map?.words, r.seen, w, h, pad, spec.form?.flip, r.h ?? h), used: performance.now(), own: r.own };
+      if (r.other) { const o = r.other; mesh.only = spec.form.solid.left.flip ? -1 : 1; mesh.other = { ...mesh, ...await inTurn(() => corners(o.v, o.idx)), n: o.idx.length, ends: o.ends, far: 0, own: o.own, only: -mesh.only, get gone() { return mesh.gone; } }; }   // the left side of a gun without what only the right side has (flip: the other way round, when the picture is of the left)
       held += mesh.px; tidy(); return mesh;
     })();
     cache.set(id, job); job.then(m => { if (!m) return; }, () => cache.delete(id)); return job;
@@ -532,7 +917,7 @@ layout(location=0)in vec3 p;uniform mat4 uSL,uW;uniform vec3 uOff;uniform float 
   /** Lets go of the parts not drawn for longest once there are too many. Whoever needs one again asks for its model again. */
   async function tidy() {
     if (held < ROOM_FOR) return; const now = performance.now();
-    for (const [id, job] of [...cache]) { if (held < ROOM_FOR * .8) return; const m = await job.catch(() => null); if (!m || m.gone || now - m.used < 8000 || cache.get(id) !== job) continue; cache.delete(id); m.gone = true; held -= m.px; gl.deleteTexture(m.tone); gl.deleteTexture(m.bump); gl.deleteVertexArray(m.vao); gl.deleteBuffer(m.vb); gl.deleteBuffer(m.ib); }
+    for (const [id, job] of [...cache]) { if (held < ROOM_FOR * .8) return; const m = await job.catch(() => null); if (!m || m.gone || now - m.used < 8000 || cache.get(id) !== job) continue; cache.delete(id); m.gone = true; held -= m.px; gl.deleteTexture(m.tone); gl.deleteTexture(m.bump); for (const q of [m, m.other]) if (q) { gl.deleteVertexArray(q.vao); gl.deleteBuffer(q.vb); gl.deleteBuffer(q.ib); } }
   }
 
   /** How thick a drawn item is and how it is rounded, from what it is. Everything in hundredths of an inch. */
@@ -564,19 +949,25 @@ layout(location=0)in vec3 p;uniform mat4 uSL,uW;uniform vec3 uOff;uniform float 
     if (!f) return []; const list = (f.lens ?? []).map(([x, y, R, r, s = 1]) => { const at = x - s * (Math.min(16, R * .4) - r * .16); return { is: 'lens', x0: at, x1: at, y, z: 0, h: r, w: r, rim: x, faces: s }; });
     return [...list, ...(f.pane ?? []).map(([x, a, b, w, s = 1]) => ({ is: 'pane', x0: x + s * 1.1, x1: x + s * 1.1, y: (a + b) / 2, z: 0, h: Math.abs(b - a) / 2 - 5, w: w - 5, rim: x, faces: s }))];
   }
-  async function model(g, scale) {
-    const parts = await Promise.all(g.items.map(async (i, n) => {
+  /** The clean outlines, fetched the first time a true model is wanted. A script, like the surfaces. */
+  let clean = null; const outlines = () => clean ??= root.SOLIDS ? Promise.resolve(root.SOLIDS) : new Promise(ok => { const s = document.createElement('script'); s.src = `${base}solids.js`; s.onload = s.onerror = () => { s.remove(); ok(root.SOLIDS ?? {}); }; document.head.append(s); });
+  /** real: photographed guns as true solids, for close by. The site's own pages leave it out. */
+  async function model(g, scale, real) {
+    const S = real && root.FORMS ? await outlines() : null;
+    const more = [], parts = await Promise.all(g.items.map(async (i, n) => {
       if (i.back || i.box.some(v => !Number.isFinite(v)) || i.box[2] - i.box[0] < 1) return null;   // back: what shows through the holes in a flat drawing
       // The same traced part in a new place is the same mesh, moved.
       const m = traced(i.svg), known = m && sized(m.form, m.sx, m.sy), off = m ? m.off : [0, 0], box = known?.box ?? (m ? i.box.map((v, k) => v - off[k % 2]) : i.box), size = m && (m.sx !== 1 || m.sy !== 1) ? ` transform="scale(${m.sx} ${m.sy})"` : '', shape = known?.d ? `<path class="b" fill-rule="evenodd" d="${known.d}"${size}/>` : m ? `<use href="#s-${m.key}"${size}/>` : i.svg, svg = known?.cut ? `<mask id="cut"><rect x="-9999" y="-9999" width="19998" height="19998" fill="#fff"/><polygon points="${known.cut}" fill="#000"/></mask><g mask="url(#cut)">${shape}</g>` : shape;   // a form may bring a truer outline than the drawing's, or leave a piece to kit.js
       let own = null; try { own = await kitFor(i); } catch (e) { console.warn('3D part:', i.role, i.sku, e.message); } if (own) return { mesh: own.mesh, off: own.at ?? [0, 0], box: i.box, role: i.role, sku: i.sku, name: i.name, move: i.move, inside: !!i.inside, id: n + 1, in: 1, hot: 0, gold: 0, flash: 0, glass: own.mesh.glass };
-      const form = known ?? (m && i.role !== 'Knife' && i.role !== 'Sword' ? plainForm(i.role, box) : null), mesh = await part(svg, box, scale, { ...specFor(i, g, box), ...form && { form: { key: m.key, ...form } } }, `${i.role}:${svg}`).catch(() => null);
+      const form = known ?? (m && i.role !== 'Knife' && i.role !== 'Sword' ? plainForm(i.role, box) : null), true1 = S && known && !known.d && !known.cut && m.sx === 1 && m.sy === 1 ? S[m.key] : null, mesh = await part(svg, box, scale, { ...specFor(i, g, box), ...form && { form: { key: m.key, ...form, ...true1 && { solid: true1 } } } }, `${i.role}:${svg}${true1 ? ':true' : ''}`).catch(() => null);
+      if (mesh && true1?.x) { const f = await fitted(m.key, true1.x, box); if (f) more.push([n, f]); }
       return mesh && { mesh, off, box: i.box, role: i.role, sku: i.sku, name: i.name, move: i.move, inside: !!i.inside, id: n + 1, in: 1, hot: 0, gold: 0, flash: 0, glass: glazed(known) };
     }));
     const long = Math.max(...g.items.map(i => i.box[2])) - Math.min(...g.items.map(i => i.box[0])) > 1500;
     for (const p of parts) if (p && long && /^(Weapon|IR) light$/.test(p.role) && !root.KIT?.partFor?.(g.items[p.id - 1])) p.side = 138;   // on a long gun a light hangs beside the forend: the drawing can only show it in front
     for (const [n, i] of g.items.entries()) { const k = !root.KIT?.partFor?.(i) && traced(i.svg), b = k && sized(k.form, k.sx, k.sy), host = b && parts.find(p => p?.id === n + 1), mesh = host && ends(b); if (!mesh) continue; const cuts = mesh.open.filter(e => !e[5]);   // one set back between prongs opens no outer wall
       host.holes = Float32Array.from({ length: 32 }, (_, i) => { const e = cuts[i >> 2]; return e ? [e[0], e[1], e[3] + .8, e[4] ?? 1][i & 3] : 0; }); parts.push({ ...host, mesh, off: host.off, glass: null }); }
+    for (const p of [...parts]) if (p?.mesh.other) parts.push({ ...p, mesh: p.mesh.other, glass: null }); for (const [n, mesh] of more) { const host = parts.find(p => p?.id === n + 1); if (host) parts.push({ ...host, mesh, glass: null, holes: null }); }
     return { parts: parts.filter(Boolean), frame: g.frame, apart: g.apart, get gone() { return this.parts.some(p => p.mesh.gone); } };
   }
 
@@ -634,6 +1025,7 @@ layout(location=0)in vec3 p;uniform mat4 uSL,uW;uniform vec3 uOff;uniform float 
   const turned = ([x, y, z], az) => { const c = Math.cos(az), s = Math.sin(az); return [x * c - z * s, y, x * s + z * c]; };
   /** What a camera sees: at, and three directions it measures by (right, up, ahead). */
   function lens({ at, right, up, ahead }, fx, fy, cx, cy, A, B) { const o = new Float32Array(16), e = d => -(d[0] * at[0] + d[1] * at[1] + d[2] * at[2]), r = e(right), u = e(up), a = e(ahead); for (let i = 0; i < 3; i++) { o[i * 4] = fx * right[i] + cx * ahead[i]; o[i * 4 + 1] = fy * up[i] + cy * ahead[i]; o[i * 4 + 2] = A * ahead[i]; o[i * 4 + 3] = ahead[i]; } o[12] = fx * r + cx * a; o[13] = fy * u + cy * a; o[14] = A * a + B; o[15] = a; return o; }
+  const toward = (a, b) => { const d = a.map((v, i) => v - b[i]), l = Math.hypot(...d) || 1; return d.map(v => v / l); };
   const rgb = c => [1, 3, 5].map(i => (parseInt(c.slice(i, i + 2), 16) / 255) ** 1.6);
   const NEON = ['#ff2a4d', '#2cc8ff', '#a56bff', '#2dffb5', '#ff9a1f'];
   /**
@@ -641,17 +1033,18 @@ layout(location=0)in vec3 p;uniform mat4 uSL,uW;uniform vec3 uOff;uniform float 
    * v: { w, h, eye:[x,y], f, c:[x,y], z, t, hues, glow, acc, room, rain, dim, beat, coin, lamp, night, things:[{ model, s, yaw, pitch, roll, pos, apart, fade, gone }] }
    * A scene with a camera of its own gives cam: { at, right, up, ahead, az, near } instead of eye, fire: { at, c } for a blast that lights things, and
    * hall: { mirror, room, air }, which draw what the wet floor reflects, the hall itself, and what is in the air over the things. shot.js does.
+   * here: the light of a real place, in place of the studio (see lightOf). Without it, or before its program is there, things look as they do on the page.
    */
   function draw(cv, v) {
     const { w, h } = v, [cx, cy] = v.c ?? [0, 0], F = v.f ?? 1.75, cam = v.cam, eye = cam?.at ?? [(v.eye?.[0] ?? 0) * .16, -.12 + (v.eye?.[1] ?? 0) * .06, 0], asp = w / h, n = cam?.near ?? .05, f = cam ? 6000 : 60, A = (f + n) / (f - n), B = -2 * f * n / (f - n);
     const P = cam ? lens(cam, F / asp, F, cx, cy, A, B) : new Float32Array([F / asp, 0, 0, 0, 0, F, 0, 0, cx, cy, A, 1, -eye[0] * F / asp, -eye[1] * F, B, 0]), hues = (v.hues ?? NEON).flatMap(rgb), acc = rgb(v.acc ?? '#e3b34c');
-    fit(w, h);
+    fit(w, h); const real = v.here && !v.pick && askHere(v.here.tone) && films.get(v.here.tone ?? FILM).it, sky = real ? lightOf(v.here) : null;
     const lights = u => { gl.uniform1f(u.uT, v.t ?? 0); gl.uniform1f(u.uZ, v.z ?? 0); gl.uniform1f(u.uBeat, v.beat ?? 0); gl.uniform1fv(u.uG, v.glow ?? [1, 1, 1, 1, 1]); gl.uniform3fv(u.uHue, hues); };
     let L = null; const poses = g => { const k = g.apart ?? 0, F0 = g.model.frame, F1 = g.model.apart ?? F0, mid = [0, 1].map(i => mix((F0[i] + F0[i + 2]) / 2, (F1[i] + F1[i + 2]) / 2, k)); return { k, size: mix(Math.hypot(F0[2] - F0[0], F0[3] - F0[1]), Math.hypot(F1[2] - F1[0], F1[3] - F1[1]), k) * g.s, W: place(g.mid ?? mid, g.s, g.yaw ?? 0, g.pitch ?? 0, g.roll ?? 0, g.pos) }; };
     if (!v.pick && v.things.some(g => g.model.parts.some(p => p.mesh.form))) {
-      const g = v.things.map(g => [g, poses(g)]).sort((a, b) => b[1].size - a[1].size)[0], d = darkroom(), key = turned(KEY, v.cam?.az ?? 0), from = key.map((k, i) => g[0].pos[i] + k * 1e4); L = sun(g[0].pos, g[1].size * .53 + .02, key);   // from: where the light stands, far off; what faces away from it casts nothing
+      const g = v.things.map(g => [g, poses(g)]).sort((a, b) => b[1].size - a[1].size)[0], d = darkroom(), key = !sky ? turned(KEY, v.cam?.az ?? 0) : sky.key ? toward(sky.key, g[0].pos) : [0, 1, .001], from = key.map((k, i) => g[0].pos[i] + k * 1e4); L = sun(g[0].pos, g[1].size * .53 + .02, key);   // from: where the light stands, far off; what faces away from it casts nothing
       gl.bindFramebuffer(gl.FRAMEBUFFER, d.f); gl.viewport(0, 0, DARK, DARK); gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.clear(gl.DEPTH_BUFFER_BIT); gl.useProgram(shade.p); const u = shade.u; gl.uniformMatrix4fv(u.uSL, false, L); gl.uniformMatrix4fv(u.uW, false, g[1].W); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.5, 2);
-      for (const p of g[0].model.parts) for (const q of p.mesh.teeth ? [p.mesh, p.mesh.teeth] : [p.mesh]) { if (q.gone || p.hide || p.inside && g[1].k < .02 || p.in < .9) continue; const m = p.move ?? [0, 0], away = g[1].k + (1 - p.in) * .55; const o = [p.off[0] + m[0] * away, p.off[1] + m[1] * away, p.side ?? 0]; gl.uniform3f(u.uOff, ...o); gl.bindVertexArray(q.vao); for (const s of q.turn ? [1] : [1, -1]) { gl.uniform1f(u.uSide, s); gl.drawElements(gl.TRIANGLES, shows(q, g[1].W, o, s, from), gl.UNSIGNED_INT, 0); } }
+      for (const p of g[0].model.parts) for (const q of p.mesh.teeth ? [p.mesh, p.mesh.teeth] : [p.mesh]) { if (q.gone || p.hide || p.inside && g[1].k < .02 || p.in < .9) continue; const m = p.move ?? [0, 0], away = g[1].k + (1 - p.in) * .55; const o = [p.off[0] + m[0] * away, p.off[1] + m[1] * away, p.side ?? 0]; gl.uniform3f(u.uOff, ...o); gl.bindVertexArray(q.vao); for (const s of q.turn ? [1] : q.only ? [q.only] : [1, -1]) { gl.uniform1f(u.uSide, s); gl.drawElements(gl.TRIANGLES, shows(q, g[1].W, o, s, from), gl.UNSIGNED_INT, 0); } }
       gl.disable(gl.POLYGON_OFFSET_FILL); gl.bindVertexArray(null); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     }
     const night = v.night ?? 0, shining = v.pick ? [] : v.things.filter(g => g.model.parts.some(p => p.lit?.length)).map(g => lit(g, poses(g).W, eye)), all = k => shining.flatMap(q => q[k]), lamps = all('lamps').slice(0, 3), rays = all('rays').slice(0, 2), marks = all('marks'), over = (y, flip) => flip ? 2 * FLOOR - y : y;
@@ -683,9 +1076,26 @@ layout(location=0)in vec3 p;uniform mat4 uSL,uW;uniform vec3 uOff;uniform float 
           if (p.inside && k < .02 || p.hide) continue; const m = p.move ?? [0, 0], away = 1 - p.in, o = [p.off[0] + m[0] * (k + away * .55), p.off[1] + m[1] * (k + away * .55), p.side ?? 0];
           gl.uniform3f(u.uOff, ...o); gl.uniform1f(u.uFull, q.turn ? 0 : 1); gl.uniform1f(u.uArt, q.art); gl.uniform1f(u.uForm, q.form ?? 0); gl.uniform4fv(u.uHole, p.holes ?? NONE); gl.uniform1f(u.uSteel, q.steel); gl.uniform1f(u.uGold, p.gold > 0 ? 1 : 0); gl.uniform1f(u.uWave, p.gold * 1.25); gl.uniform1f(u.uHot, p.hot); gl.uniform1f(u.uFlash, p.flash); gl.uniform1f(u.uFade, only ? 1 : (g.fade ?? 1) * clamp(p.in * 3)); gl.uniform1f(u.uPick, only ? p.id : 0);
           gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, q.tone); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, q.bump); gl.bindVertexArray(q.vao);
-          for (const s of q.turn ? [1] : [1, -1]) { gl.uniform1f(u.uSide, s); const word = q.words?.side === s && !only ? q.words : null; gl.uniform1i(u.uWords, word ? word.n : 0); if (word) { gl.uniform4fv(u.uWord, word.at); gl.uniform2fv(u.uLine, word.line); gl.uniform4fv(u.uPic, word.pic); } if (flip && q.far) gl.drawElements(gl.TRIANGLES, q.far, gl.UNSIGNED_INT, q.n * 4); else gl.drawElements(gl.TRIANGLES, shows(q, W, o, s, eye), gl.UNSIGNED_INT, 0); }
+          for (const s of q.turn ? [1] : q.only ? [q.only] : [1, -1]) { gl.uniform1f(u.uSide, s); const word = q.words?.side === s && !only ? q.words : null; gl.uniform1i(u.uWords, word ? word.n : 0); if (word) { gl.uniform4fv(u.uWord, word.at); gl.uniform2fv(u.uLine, word.line); gl.uniform4fv(u.uPic, word.pic); } if (flip && q.far) gl.drawElements(gl.TRIANGLES, q.far, gl.UNSIGNED_INT, q.n * 4); else gl.drawElements(gl.TRIANGLES, shows(q, W, o, s, eye), gl.UNSIGNED_INT, 0); }
         }
       } gl.bindVertexArray(null);
+    };
+    /** The same things in the light of a real place. */
+    const placed = () => {
+      const { p: prog, u } = real, now4 = performance.now(), pic = (i, kind, t) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(kind, t); }; darkroom(); gl.useProgram(prog); pic(2, gl.TEXTURE_2D, dark.t); pic(3, gl.TEXTURE_2D, wear); pic(4, gl.TEXTURE_2D_ARRAY, sky.env); for (const [k, i] of [['uTone', 0], ['uBump', 1], ['uSh', 2], ['uWear', 3], ['uEnv', 4]]) gl.uniform1i(u[k], i);
+      gl.uniformMatrix4fv(u.uP, false, P); gl.uniform1f(u.uShade, L && sky.key ? 1 : 0); if (L) gl.uniformMatrix4fv(u.uSL, false, L); gl.uniformMatrix3fv(u.uTurn, false, sky.turn); gl.uniform3fv(u.uAt, sky.at); gl.uniform1f(u.uFoot, sky.foot); gl.uniform1f(u.uOpen, sky.open); gl.uniform1f(u.uCross, sky.cross); gl.uniform3fv(u.uAll, sky.all); gl.uniform3fv(u.uFromX, sky.x); gl.uniform3fv(u.uFromY, sky.y); gl.uniform3fv(u.uFromZ, sky.z);
+      for (const [k, l] of [['uRoomA', sky.ra], ['uRoomB', sky.rb], ['uRoomC', sky.rc], ['uRoomG', sky.rg], ['uLampA', sky.la], ['uLampB', sky.lb], ['uLampC', sky.lc], ['uShotA', sky.sa], ['uShotC', sky.sc], ['uBeamA', sky.ba], ['uBeamD', sky.bd], ['uBeamC', sky.bc]]) gl.uniform4fv(u[k], l); gl.uniform1i(u.uLampN, sky.n); gl.uniform1i(u.uShotN, sky.shots); gl.uniform1i(u.uBeamN, sky.beams); gl.enable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);
+      const names = root.KIT?.FINISHES ?? [], lensOf = q => q.open ? [2, -1, 0, 1] : q.glass?.length ? [names.indexOf('part glass'), names.indexOf('part ruby'), 0, names.length] : [0, 0, 0, 0];
+      /* first only how near everything is, then the light on what can be seen: a gun has many parts behind one another, and each point of light costs a lot */
+      const all4 = (u, paint) => { for (const g of v.things) {
+        const { k, W } = poses(g); gl.uniformMatrix4fv(u.uW, false, W);
+        for (const p of g.model.parts) for (const q of p.mesh.teeth ? [p.mesh, p.mesh.teeth] : [p.mesh]) {
+          q.used = now4; if (q.gone || p.inside && k < .02 || p.hide) continue; const m = p.move ?? [0, 0], away = k + (1 - p.in) * .55, o = [p.off[0] + m[0] * away, p.off[1] + m[1] * away, p.side ?? 0]; gl.uniform3f(u.uOff, ...o); gl.uniform1f(u.uFull, q.turn ? 0 : 1); gl.uniform1f(u.uForm, q.form ?? 0); gl.uniform4fv(u.uHole, p.holes ?? NONE);
+          if (paint) { gl.uniform1f(u.uArt, q.art); gl.uniform1f(u.uFade, (g.fade ?? 1) * clamp(p.in * 3)); gl.uniform4fv(u.uGlass, lensOf(q)); pic(0, gl.TEXTURE_2D, q.tone); pic(1, gl.TEXTURE_2D, q.bump); } gl.bindVertexArray(q.vao);
+          for (const s of q.turn ? [1] : q.only ? [q.only] : [1, -1]) { gl.uniform1f(u.uSide, s); if (paint) { const word = q.words?.side === s ? q.words : null; gl.uniform1i(u.uWords, word ? word.n : 0); if (word) { gl.uniform4fv(u.uWord, word.at); gl.uniform2fv(u.uLine, word.line); gl.uniform4fv(u.uPic, word.pic); } } gl.drawElements(gl.TRIANGLES, shows(q, W, o, s, eye), gl.UNSIGNED_INT, 0); }
+        }
+      } };
+      const n0 = nearFirst; gl.useProgram(n0.p); gl.uniformMatrix4fv(n0.u.uP, false, P); gl.colorMask(false, false, false, false); all4(n0.u, false); gl.colorMask(true, true, true, true); gl.useProgram(prog); gl.depthMask(false); gl.depthFunc(gl.EQUAL); all4(u, true); gl.depthMask(true); gl.depthFunc(gl.LESS); gl.bindVertexArray(null); gl.activeTexture(gl.TEXTURE0);
     };
     const set = { w, h, P, eye, cam, F, c: [cx, cy], acc, lights, soft: (W = Math.ceil(w * SOFT), H = Math.ceil(h * SOFT)) => soft(W, H), tri };
     gl.clearColor(0, 0, 0, 0); gl.disable(gl.BLEND);
@@ -699,11 +1109,11 @@ layout(location=0)in vec3 p;uniform mat4 uSL,uW;uniform vec3 uOff;uniform float 
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, coinFace); gl.uniform1i(room.u.uK, 0); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, near ? refl.t : coinFace); gl.uniform1i(room.u.uRef, 1); gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.useProgram(front.p); see(front.u, w, h); gl.uniform1f(front.u.uNight, night); gl.uniform1i(front.u.uK, 0); gl.bindTexture(gl.TEXTURE_2D, s.t); gl.uniform1i(front.u.uPic, 1); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindVertexArray(null); }
     } else { gl.viewport(0, 0, w, h); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); }
-    if (v.things.length) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); things(false, h); shine(false, h); }
+    if (v.things.length) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); if (real) placed(); else things(false, h); shine(false, h); }
     v.hall?.air(set);
     if (cv) { if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } const x = cv.getContext('2d'); if (v.room === false) x.clearRect(0, 0, w, h); x.drawImage(glc, 0, glc.height - h, w, h, 0, 0, w, h); }
   }
   let coinFace = texture(new Uint8Array([0, 0, 0, 255]), 1, 1); const setCoin = c => { gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true); const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); coinFace = t; };
 
-  root.Show = { gl, glc, model, draw, place, setCoin, cache, ready, begin, program, turned, rgb, LIGHT, RAIN, NEON, FLOOR };
+  root.Show = { gl, glc, model, draw, askHere, toneGLSL: FILM, place, setCoin, cache, ready, begin, program, turned, rgb, LIGHT, RAIN, NEON, FLOOR };
 })(globalThis);

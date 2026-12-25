@@ -279,7 +279,7 @@ void main(){vec2 at=gl_FragCoord.xy/uR,s0=(at*2.-1.-uC)*vec2(uR.x/uR.y,1.),p=s0/
     /* The aiming game's sights up close, one kind for every kind of gun, at the size they are from behind it. uForm: which kind, how wide, how round, how bright its steel is.
        0 a pistol with a striker, 1 one with a hammer, 2 a revolver, 3 an AK, 4 a lever gun, 5 a peep sight, 6 a shotgun's ghost ring, 7 holographic, 8 a red dot in a tube, 9 one in a pistol's window.
        uAct: the slide's travel, the hammer, the cylinder's turn, the notch's or window's half width. uCase, uBrass: the empty case in the air: where, which way it points, how long, how thick, how blurred, how much of it shows. */
-    front: [FLAT, `${HEAD}out vec4 o;uniform vec2 uR,uC,uMid,uMark;uniform vec4 uLook,uForm,uAct,uCase,uBrass;uniform vec3 uHot,uGlow;uniform float uTime,uSize,uFlash,uLit,uRetK;uniform sampler2D uPic,uRet;
+    front: [FLAT, `${HEAD}out vec4 o;uniform vec2 uR,uC,uMid,uMark;uniform vec4 uLook,uForm,uAct,uCase,uBrass;uniform vec3 uHot,uGlow;uniform float uTime,uSize,uFlash,uLit,uRetK,uBare,uShow;uniform sampler2D uPic,uRet;
 vec2 ret(vec2 a){return texture(uRet,a*vec2(uRetK,-uRetK)+.5).rg;}
 float halo(vec2 a){vec2 u=a*vec2(uRetK,-uRetK)+.5;return textureLod(uRet,u,2.).g*.20+textureLod(uRet,u,3.4).g*.28+texture(uRet,u).b*.62;}
 float hash(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
@@ -305,10 +305,10 @@ void main(){vec2 at=gl_FragCoord.xy/uR,s0=(at*2.-1.-uC)*vec2(uR.x/uR.y,1.),p=s0/
     bool lens=uLook.x>0.;float back=uAct.x;vec2 q=d/(1.+.085*back),f=e/(1.+.062*back);float post=box(f-vec2(0.,-.20),vec2(uForm.x>1.5?.0225:.0235,.20),.0015);if(!lens)PUT(post,s,steel(f,G,post,.005,0.)*.9)float bead=length(f-vec2(0.,-.029))-.0108;if(!lens){c=mix(c,vec3(.010),on(bead-.0035,s)*.8);c+=uHot*(on(bead,s)*.86+exp(-max(bead,0.)/(px*4.+.004))*.13);}
     float soft=.0052;
     /* the hands, behind the gun's frame and beside it */
-    {float a=seg(q,vec2(-.33,-.93),vec2(-.34,-1.35),.125,.15);float arm=min(seg(q,vec2(-.36,-1.38),vec2(-.72,-2.5),.155,.21),seg(q,vec2(.17,-1.34),vec2(.52,-2.5),.155,.21));PUT(arm,.016,glove(q*.6,G,arm,.14)*.8)PUT(a,.013,glove(q,G,a,.11))}
+    {float a=seg(q,vec2(-.33,-.93),vec2(-.34,-1.35),.125,.15);float arm=min(seg(q,vec2(-.36,-1.38),vec2(-.72,-2.5),.155,.21),seg(q,vec2(.17,-1.34),vec2(.52,-2.5),.155,.21));if(uBare<.5){PUT(arm,.016,glove(q*.6,G,arm,.14)*.8)}if(uBare<.5){PUT(a,.013,glove(q,G,a,.11))}}
     if(uForm.x<1.5){
       float top=lens?-uLook.x*.93:-.100,H=.265,rr=mix(.016,W*.86,uForm.z),slide=box(q-vec2(0.,top-H),vec2(W,H),rr);if(uForm.z<.3)slide=max(slide,(abs(q.x)-W+q.y-top)*.7071+.030);slide+=.0016*sin(q.y*215.)*smoothstep(-.15,-.19,q.y)*smoothstep(W*.8,W,abs(q.x));
-      float tang=box(q-vec2(0.,-.66),vec2(W*.80,.17),.06),web=melt(length((q-vec2(.015,-.93))/vec2(1.12,1.))-.215,seg(q,vec2(.18,-.86),vec2(.21,-1.25),.115,.15),.10);PUT(tang,.010,steel(q,G,tang,.05,0.)*.55)PUT(web,.012,glove(q,G,web,.12))
+      float tang=box(q-vec2(0.,-.66),vec2(W*.80,.17),.06),web=melt(length((q-vec2(.015,-.93))/vec2(1.12,1.))-.215,seg(q,vec2(.18,-.86),vec2(.21,-1.25),.115,.15),.10);PUT(tang,.010,steel(q,G,tang,.05,0.)*.55)if(uBare<.5){PUT(web,.012,glove(q,G,web,.12))}
       vec2 r=vec2(q.x/(1.-q.y*1.2),q.y);float sight=max(box(r-vec2(0.,-.056),vec2(.118,.056),.007),-box(r-vec2(0.,-.012),vec2(uAct.w,.044),.003));
       float pin=length(q-vec2(0.,top-.075))-.0125,seen=on(slide,soft);vec2 Gs=out2(slide),Gp=out2(pin);if(seen>0.){vec3 m=steel(q,Gs,slide,.020,tone);float plate2=box(q-vec2(0.,top-H*.98),vec2(W*.50,H*.66),.030),line=on(abs(plate2)-.0014,.0022),under=on(abs(plate2-.0035)-.0010,.0022)*smoothstep(0.,-.3,q.y-top);
       if(uForm.x<.5){m*=1.-.80*line;m+=(vec3(.035)+uGlow*.03)*under;float tab=box(q-vec2(0.,top-H*1.52),vec2(W*.30,.016),.006);m*=1.-.55*on(abs(tab)-.0016,.0022);m=mix(m,m*.80,on(plate2,.002)*.6);}
@@ -317,13 +317,13 @@ void main(){vec2 at=gl_FragCoord.xy/uR,s0=(at*2.-1.-uC)*vec2(uR.x/uR.y,1.),p=s0/
 
       if(!lens){c=mix(c,vec3(.004),on(max(sight-.010,q.y+.09),.010)*on(slide,.004)*.55);PUT(sight,soft,steel(q,G,sight,.008,0.))for(int i=0;i<2;i++){float z=length(r-vec2(i==0?-.074:.074,-.036))-.0112;c=mix(c,vec3(.006),on(z-.003,soft)*.7);c+=uHot*(on(z,soft)*.60+exp(-max(z,0.)/.010)*.07);}}
       if(uForm.x>.5){vec2 h=q-vec2(0.,mix(-.315,-.375,back));float ring=abs(length(h*vec2(1.,.92))-.036)-.0125,stem=box(h-vec2(0.,-.115),vec2(.022,.085),.008),ham=melt(ring,stem,.02);c=mix(c,vec3(.002),on(ham-.012,.016)*.6);PUT(ham,.0085,steel(h,G,ham,.012,max(tone,.12))*1.1)}
-      float thumb=seg(q,vec2(.03,-.80),vec2(-.205,-.735),.066,.052),low=seg(q,vec2(-.33,-.98),vec2(-.232,-.80),.075,.055);c=mix(c,vec3(.002),on(low-.012,.02)*.5);PUT(low,.012,glove(q,G,low,.07))c=mix(c,vec3(.002),on(thumb-.012,.02)*.5);PUT(thumb,.012,glove(q+.3,G,thumb,.06))
+      float thumb=seg(q,vec2(.03,-.80),vec2(-.205,-.735),.066,.052),low=seg(q,vec2(-.33,-.98),vec2(-.232,-.80),.075,.055);if(uBare<.5){c=mix(c,vec3(.002),on(low-.012,.02)*.5);PUT(low,.012,glove(q,G,low,.07))}if(uBare<.5){c=mix(c,vec3(.002),on(thumb-.012,.02)*.5);PUT(thumb,.012,glove(q+.3,G,thumb,.06))}
     }else{
       vec2 m0=vec2(0.,lens?-.62:-.545);float R=W,ring=length(q-m0)-R;vec2 Gc=out2(ring);if(ring<.0065&&ring>-R*.42){float ang=atan(q.y-m0.y,q.x-m0.x)+uAct.z,n6=uForm.z,no=abs(fract(ang/6.2832*n6)-.5),notch=on(length(vec2(no*6.2832/n6*R,length(q-m0)-R*.955))-.018,.004);c=mix(c,steel(q-m0,Gc,ring,.055,tone)*(1.-.7*notch),on(ring,.0065));}float shield=melt(box(q-vec2(0.,-.62),vec2(R*.80,R*.86),R*.52),box(q-vec2(0.,-.24),vec2(.090,.18),.030),.11);c=mix(c,vec3(.002),on(shield-.008,.014)*.7);PUT(shield,.0075,steel(q,G,shield,.045,tone)*.92)
-      float web=melt(length((q-vec2(.02,-1.20))/vec2(1.15,1.))-.22,seg(q,vec2(.19,-1.10),vec2(.23,-1.45),.12,.15),.10);PUT(web,.012,glove(q,G,web,.12))
+      float web=melt(length((q-vec2(.02,-1.20))/vec2(1.15,1.))-.22,seg(q,vec2(.19,-1.10),vec2(.23,-1.45),.12,.15),.10);if(uBare<.5){PUT(web,.012,glove(q,G,web,.12))}
       if(!lens){float sight=max(box(q-vec2(0.,-.036),vec2(.082,.036),.005),-box(q-vec2(0.,-.008),vec2(uAct.w,.034),.003));c=mix(c,vec3(.003),on(sight-.006,.010)*.6);PUT(sight,soft,steel(q,G,sight,.007,0.))}
       vec2 h=q-vec2(0.,mix(-.345,-.205,uAct.y));float spur=box(h-vec2(0.,.020*cos(h.x*22.)-.012),vec2(.047,.021),.012),stem=box(h-vec2(0.,-.13),vec2(.023,.12),.008),ham=melt(spur,stem,.02);c=mix(c,vec3(.002),on(ham-.012,.016)*.6);PUT(ham,.0085,steel(h,G,ham,.013,tone*.8+.06)*1.1*(1.-.45*on(spur,.004)*step(.5,fract(h.y*115.))));
-      float thumb=seg(q,vec2(.05,-1.02),vec2(-.24,-.93),.070,.055);PUT(thumb,.012,glove(q+.3,G,thumb,.06))
+      float thumb=seg(q,vec2(.05,-1.02),vec2(-.24,-.93),.070,.055);if(uBare<.5){PUT(thumb,.012,glove(q+.3,G,thumb,.06))}
     }
     if(lens){float R=uLook.x,w=box(q-vec2(0.,.02*R),vec2(1.0,.72)*R,.24*R),b=box(q,vec2(1.16,.88)*R,.34*R),foot=box(q-vec2(0.,-.84*R),vec2(1.10,.20)*R,.05*R),body=min(b,foot);vec2 Gw=out2(w),Gb=out2(body);c=mix(c,vec3(.002),on(foot-.006,.010)*.6);if(w<.0035)c=mix(c,glass(texture(uPic,at).rgb,q,e,w,R,px,false),1.);if(body<.0055&&w>-.0035)c=mix(c,steel(q,Gb,body,.060*R,0.)+(vec3(.05)+uGlow*.16)*exp(-pow((w-.004)/.005,2.))*pow(max(dot(-Gw,vec2(.2,.98)),0.),2.),on(body,.0055)*(1.-on(w,.0035)));}
   }else if(uForm.x<4.5){ /* open sights on a rifle */
@@ -351,7 +351,7 @@ void main(){vec2 at=gl_FragCoord.xy/uR,s0=(at*2.-1.-uC)*vec2(uR.x/uR.y,1.),p=s0/
   }
   /* the empty case, turning over as it goes */
   if(uBrass.z>0.){vec2 a=vec2(cos(uCase.z),sin(uCase.z)),g=p-uCase.xy,l=vec2(dot(g,a),dot(g,vec2(-a.y,a.x)));float L=uCase.w,h=uBrass.x,neck=uBrass.w,hh=h*mix(1.,.72,smoothstep(L*.35,L*.62,l.x)*max(neck,0.)),b=box(l,vec2(L,hh),h*.16),u=l.y*sign(a.x+1e-4)/hh,rim=smoothstep(.06,.0,abs(l.x+L*.90)/L)*.55;vec3 br=vec3(.30,.175,.045)*(.35+.65*smoothstep(-1.,.6,u))+vec3(1.,.80,.42)*(exp(-pow((u-.42)/.20,2.))*.95+exp(-pow((u+.55)/.14,2.))*.18)+uGlow*.22*exp(-pow((u+.15)/.4,2.));if(neck<0.)br=mix(br,vec3(.42,.020,.018)*(.35+.65*smoothstep(-1.,.6,u))+vec3(.35,.20,.18)*exp(-pow((u-.45)/.16,2.)),smoothstep(-.62,-.58,l.x/L));br*=1.-rim;br=mix(br,vec3(.02,.012,.006),smoothstep(L*.90,L*.97,l.x)*.8);c=mix(c,br,on(b,uBrass.y)*uBrass.z);}
-  c+=vec3(1.,.62,.30)*uFlash*exp(-dot(p-uMark,p-uMark)*3.)*.05;o=vec4(c*smoothstep(2.6,.75,length(s0*vec2(.62,1.))),1.);}`],
+  c+=vec3(1.,.62,.30)*uFlash*exp(-dot(p-uMark,p-uMark)*3.)*.05;c*=smoothstep(2.6,.75,length(s0*vec2(.62,1.)));o=vec4(uShow<1.?mix(texture(uPic,at).rgb,c,uShow):c,1.);}`],
     /* The bullet, cut on a lathe, with the barrel's rifling pressed into it. uGone: how far it has run into the steel. Past the steel's face its metal has nowhere to go but out. */
     slug: [`#version 300 es
 layout(location=0)in vec4 a;layout(location=1)in vec2 b;uniform mat4 uP;uniform vec3 uTip,uBody;uniform float uGone,uFlip;out vec3 vP,vN;out vec4 vQ;out float vR;
@@ -547,7 +547,7 @@ void main(){vec2 at=gl_FragCoord.xy/uR,a=vec2(uR.x/uR.y,1.),px=vec2(1./a.x,1.);v
     if (look) {
       grab(w, h); const tube = look.tube ?? 0, sort = tube ? 0 : { scope: 0, holo: 1, dot: sight.small ? 3 : 2, peep: 4, notch: 5 }[sight.is], pattern = sort > 3 && !tube ? null : sight.reticles?.[look.pattern ?? 0] ?? sight.reticles?.[0] ?? (sight.plain ??= Reticle.plain(sight)), mil = lens * (glass0 && (pattern?.plane ? pattern.plane === 'sfp' : sight.fixed) ? pattern?.at ?? sight.high : look.times) / 1000, wide2 = look.wide ?? [.80, .54, .52, .46, .50, .5][sort], etch0 = pattern ? etch(pattern, mil * big * h / 2, wide2 * 1.25 / mil) : null;
       if (etch0) bind(1, etch0.t); gl.activeTexture(gl.TEXTURE0); gl.bindVertexArray(flat()); const both = { uRet: 1, uRetK: etch0?.per ?? 0, uR: [w, h], uC: c, uMid: look.mid, uMark: look.mark, uHot: sight?.hot ?? [1, .10, .07], uGlow: Show.rgb(acc), uTime: t, uLit: look.lit ?? 1, uSize: big, uPic: 0 }, dot0 = (sight.moa ?? 2) * MOA / 2;
-      if (live && !glass0 && !tube) use('front', { ...both, ...look.hot && { uHot: look.hot }, uForm: look.form, uAct: look.act, uCase: brass?.at ?? [0, 0, 0, 0], uBrass: brass?.is ?? [0, 0, 0, 0], uFlash: flash, uLook: [look.ring, mil, 0, dot0] });
+      if (live && !glass0 && !tube) use('front', { ...both, ...look.hot && { uHot: look.hot }, uForm: look.form, uAct: look.act, uCase: brass?.at ?? [0, 0, 0, 0], uBrass: brass?.is ?? [0, 0, 0, 0], uFlash: flash, uBare: look.bare ?? 0, uShow: look.show ?? 1, uLook: [look.ring, mil, 0, dot0] });
       else use('sight', { ...both, ...tube && look.hot && { uHot: look.hot }, uMag: tube, uPupil: look.pupil, uSort: sort, uWarm: still ? 0 : .0011 * Math.sqrt(look.times), uBlow: blown * 2.2, uTrace: trace ?? [0, 0, 1, 0], uTail: tail ?? [0, 0, 1], uLook: [wide2, mil, look.blur, dot0] });
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }

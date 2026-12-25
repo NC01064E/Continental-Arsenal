@@ -207,7 +207,7 @@
     job.bring = (kind, [x, z], face = 0, more = {}) => { const m = manOf(kind, more), s = N.snap(x, z); m.at = [N.X(s), N.y[s], N.Z(s)]; m.face = face; m.track = [m.at[0] + Math.sin(face) * 20, m.at[1] + 4, m.at[2] + Math.cos(face) * 20]; m.aimAt = [...m.track]; m.act = 'arrive'; m.mark = [m.at[0], m.at[2]]; m.until = job.t + .5; job.men.push(m); roles(); return m; };
     function arrive(q) {
       const o = doorFor(!!q.more?.last); if (!o) return; o.used = job.t; const m = job.bring(q.kind, [o.x + (d() - .5) * 2, o.z + (d() - .5) * 2], Math.atan2(o.way[0], o.way[1]), q.more);
-      if (m.last && !job.men.some(x => x !== m && x.last)) { say('last', { name: m.name, id: m.id, say: (LAST[map.id] ?? LAST.hotel).say }); tell(`${m.name} has taken the contract.`); if (m.how === 'keeper') lightsOut([0, 1, 2]); if (m.how === 'marksman') lightsOut([0]); }
+      if (m.last && !job.men.some(x => x !== m && x.last)) { say('last', { name: m.name, id: m.id, say: (LAST[map.id] ?? LAST.hotel).say }); tell(`${m.name} ${(LAST[map.id] ?? LAST.hotel).two ? 'have' : 'has'} taken the contract.`); if (m.how === 'keeper') lightsOut([0, 1, 2]); if (m.how === 'marksman') lightsOut([0]); }
     }
     /** Who does what: some press, one goes round, one watches the way out. */
     function roles() { const up = job.men.filter(m => !m.down && !m.last && m.kind !== 'blade'); up.forEach((m, i) => { m.role = i % 4 === 1 ? 'round' : i % 4 === 3 ? 'hold' : 'press'; }); if (up.length === 1) up[0].role = 'press'; }
@@ -279,7 +279,7 @@
     }
     const SLOW = .38;
     /** What your wounds do, in numbers for the controls and the picture. */
-    job.hinder = () => { const h = you.health, thin = smooth(55, 8, h); return { walk: clamp(1 - .42 * you.leg - .12 * you.body - .10 * thin, .45, 1) * (you.patch != null ? .25 : 1), sway: 1 + 1.5 * you.arm + .7 * thin + .5 * you.body + 1.2 * you.head, reload: 1 + .55 * you.arm + .15 * thin, breath: clamp(1 - .55 * you.body - .2 * thin, .3, 1), blur: clamp(you.head * .8 + smooth(30, 4, h) * .6), limp: you.leg, red: clamp(smooth(60, 5, h) * .85 + Math.max(0, 1 - you.quiet / .7) * .45), drain: smooth(50, 5, h) * .75, heart: smooth(55, 10, h), tilt: you.leg * .03 + you.head * .07 * Math.sin(job.t * 1.3), slow: you.slow ? SLOW : 1, bleed: you.bleed > 0 }; };
+    job.hinder = () => { const h = you.health, thin = smooth(55, 8, h); return { walk: clamp(1 - .42 * you.leg - .12 * you.body - .10 * thin, .45, 1) * (you.patch != null ? .25 : 1), sway: 1 + 1.5 * you.arm + .7 * thin + .5 * you.body + 1.2 * you.head, reload: 1 + .55 * you.arm + .15 * thin, breath: clamp(1 - .55 * you.body - .2 * thin, .3, 1), blur: clamp(you.head * .8 + smooth(22, 4, h) * .2), limp: you.leg, red: clamp(smooth(60, 5, h) * .85 + Math.max(0, 1 - you.quiet / .7) * .45), drain: smooth(50, 5, h) * .75, heart: smooth(55, 10, h), tilt: you.leg * .03 + you.head * .07 * Math.sin(job.t * 1.3), slow: you.slow ? SLOW : 1, bleed: you.bleed > 0 }; };
     /** Hold to bandage yourself, in one place. Says whether you can. */
     job.patch = on => { if (!on) { if (you.patch != null) { you.patch = null; say('patch', { on: false }); } return false; } if (you.patch != null) return true; if (you.dead || job.done || you.kits < 1 || you.health >= 99.5 && !you.bleed && you.arm + you.leg < .1) return false; you.patch = 0; you.patchAt = [...me.at]; say('patch', { on: true }); return true; };
     /** Slows time down while there is focus left. Says whether it is on. */
@@ -321,7 +321,7 @@
       return { hits, panes, breaker, thin: thin.map(t => ({ far: t.far, box: t.box, face: t.face })), stop: halt ? null : stop };
     };
     /** Someone who has nothing to do with it was hit: the house fines you. They are hurt, not killed, and crawl under something. */
-    function harmed(q) { q.hurt = true; q.act = 'cower'; q.since = 0; q.vel = [0, 0]; job.count.guests++; const fine = Math.min(job.coins, 3); job.coins -= fine; money(job.price * 1.1); say('guest', { id: q.id, fine }); tell(`A guest was hit. The house fines you ${fine} coins.`); }
+    function harmed(q) { q.hurt = true; q.act = 'cower'; q.since = 0; q.vel = [0, 0]; job.count.guests++; const fine = Math.min(job.coins, 3); job.coins -= fine; money(job.price * 1.1); say('guest', { id: q.id, fine }); tell(`A guest was hit. ${fine ? `The house fines you ${fine} ${fine === 1 ? 'coin' : 'coins'}, and the` : 'The'} price goes up.`); }
     /** A cut or a thrust. swipe: which way the edge goes across your view, or null for a thrust. blade: what edgeOf takes, or only its length in inches. */
     job.strike = (from, way, swipe, blade, actors = null) => {
       const its = typeof blade === 'number' ? { long: blade } : blade, long = its.long;
