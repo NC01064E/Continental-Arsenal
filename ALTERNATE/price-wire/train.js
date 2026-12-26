@@ -39,8 +39,6 @@
   }
   /** How slowly time runs when the last target of a room is hit. The room's clock has stopped by then, so it costs nothing. */
   const SLOWEST = .085;
-  /** How many points the picture has in a place that watches its own frame time (stage.js draws the scene smaller when frames come late, and part is its last resort). Film.pixels would shrink the whole canvas for the same late frames as well: soft words and sights, and every new size means new pictures in the middle of a fight. */
-  const steady = (cv, part) => { const w = cv.clientWidth, h = cv.clientHeight, k = Math.min(devicePixelRatio || 1, 2, Math.sqrt(1.6e6 / Math.max(1, w * h))) * part; return [Math.max(2, Math.round(w * k)), Math.max(2, Math.round(h * k))]; };
   /** What a controller is, from the name the browser gives it, and what its buttons are called. */
   function padNames(id = '') { const sony = /054c|dual ?shock|dual ?sense|playstation|^wireless controller/i.test(id); return sony ? { kind: 'PlayStation', a: 'Cross', b: 'Circle', x: 'Square', y: 'Triangle', r2: 'R2', l2: 'L2', l1: 'L1', r1: 'R1', r3: 'R3', start: 'Options' } : { kind: 'Controller', a: 'A', b: 'B', x: 'X', y: 'Y', r2: 'RT', l2: 'LT', l1: 'LB', r1: 'RB', r3: 'RS', start: 'Menu' }; }
   /** A stick, 0 in the middle and gentler near it, so small corrections are easy. */
@@ -62,7 +60,19 @@
   /** The same in words. */
   const inWords = s => { const t = Math.round(s * 10) / 10; return t < 60 ? `${t.toFixed(1)} seconds` : `${Math.floor(t / 60)} min ${Math.round(t % 60)} s`; };
 
-  const core = { WALK, CAREFUL, BUCK, HIP, SLOWEST, feedOf, inGun, wander, swingOf, cutOf, said, outline, watch, inWords, sectorOf, paired, pairWith, carried, chosen, placed, padNames, eased, nextBox };
+  /** How many points a picture may have: what every computer gets, and two sharper ones for those with time to spare. Phones and tablets stay with the first, since they close a page that takes too much memory. */
+  const SHARP = [1.6e6, 2.4e6, 3.4e6];
+  /**
+   * Finds out which of them this computer can draw, while the first page of a contract is up. Called once a picture. s: { step, n, asked, done, sure }; pace: what stage.js knows of its own speed; more: whether the screen has more points than it gets.
+   * A size is taken when nine of ten calm pictures are ready within 10 ms: a fight takes about a third more, and that still fits in a sixtieth of a second. Where they are not, it is back to the size before, until one fits.
+   */
+  const sharper = (s, pace, more = true) => {
+    if (s.sure) return s; if (!s.n) return { ...s, n: 1, asked: pace.asked, done: pace.done }; const n = s.n + 1, asked = pace.asked - s.asked, down = { step: Math.max(0, s.step - 1), n: 0, sure: s.step < 2, fell: true };
+    if (n > 600) return pace.k ? down : { ...s, sure: true }; if (asked < 60) return { ...s, n }; if (pace.done - s.done < asked * .9) return down; if (pace.k) return { ...s, n }; /* a new size takes a moment to make, and that alone comes late */
+    return more && !s.fell && s.step < SHARP.length - 1 ? { step: s.step + 1, n: 0, sure: false } : { ...s, sure: true };
+  };
+
+  const core = { SHARP, sharper, WALK, CAREFUL, BUCK, HIP, SLOWEST, feedOf, inGun, wander, swingOf, cutOf, said, outline, watch, inWords, sectorOf, paired, pairWith, carried, chosen, placed, padNames, eased, nextBox };
   if (typeof module === 'object') module.exports = core; root.TrainCore = core; root.Train = { open() {}, now: () => null, tools: null, places: {} };
   const { House, Film, Show, Game, CourseCore: C, GameCore: G, Traits: Q } = root; if (!House || !Film?.sighted || !Game?.dress || !Q) return;
 
@@ -70,6 +80,10 @@
   const KEY = 'partsLedger.course', calm = Film.calm, PART = 'train', EASY = ['custom', 'tactical', 'pistols', 'shotguns', 'knives', 'swords'], isBlade = b => b.kind === 'knife' || b.kind === 'sword';
   const memory = (() => { let m = {}; try { m = JSON.parse(localStorage.getItem(KEY)) ?? {}; } catch { /* starts empty */ } if (typeof m !== 'object' || Array.isArray(m)) m = {}; for (const k of ['best', 'how', 'on']) m[k] = m[k] && typeof m[k] === 'object' ? m[k] : {}; return m; })();
   const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(memory)); } catch { /* only for this visit */ } };
+  /** How many points this computer's picture may have, as found out the last time a contract was opened. */
+  const touch = matchMedia('(pointer: coarse)').matches, points = () => TrainCore.SHARP[touch ? 0 : clampStep(memory.sharp)], clampStep = v => Number.isInteger(v) ? Math.max(0, Math.min(TrainCore.SHARP.length - 1, v)) : 0;
+  /** How many points the picture has in a place that watches its own frame time (stage.js draws the scene smaller when frames come late, and part is its last resort). Film.pixels would shrink the whole canvas for the same late frames as well: soft words and sights, and every new size means new pictures in the middle of a fight. */
+  const steady = (cv, part) => { const w = cv.clientWidth, h = cv.clientHeight, k = Math.min(devicePixelRatio || 1, 2, Math.sqrt(points() / Math.max(1, w * h))) * part; return [Math.max(2, Math.round(w * k)), Math.max(2, Math.round(h * k))]; };
   const everything = () => [...F.builds, ...F.arms.filter(b => EASY.includes(catOf(b)))].filter(b => drawable(b)), find = id => everything().find(b => b.id === id);
   let now = null;
 
@@ -337,9 +351,21 @@
     /* ---------- one frame ---------- */
     const view = { cv, sc: {}, step, brisk: true }; g.v = view; g.eye = [0, C.EYES, 2.2]; g.look = [0, 0]; g.point = [0, 0];
     function step(dt) {
-      const own = g.house?.info?.pace, [w, h] = own ? steady(cv, own.part) : Film.pixels(cv, 1.6e6); if (g.wrong) return false; if (w < 8) return true; try { if (!(X ? X.ask() : [House.ask(), root.Fx?.ask(root.Fx.PLAIN) ?? true].every(Boolean)) || !Film.shotWarm()) { waiting(X?.missing?.() ? 'Could not load, trying again' : Show.progress() < 1 || !X || X.may() ? 'programs' : 'Loading the place'); return true; } if (!g.course) lay(g.seed); } catch (e) { stuck('refused', e); return false; } dt = Math.min(dt, .05); g.real = (g.real ?? 0) + dt; const run = going(), still = calm.matches; if (run && g.slow > 0) { g.slow -= dt; dt *= g.slow > .4 ? SLOWEST : mix(1, SLOWEST, smooth(0, .4, g.slow)); g.slow = Math.max(0, g.slow); if (g.slow <= .3) box.classList.remove('slowmo'); } if (run && X) dt *= X.pace(dt); if (run) { move(dt); hands(dt); } else { menu(dt); if (g.phase === 'gone') return false; } if (!run && g.phase === 'ready') { g.clock += dt; if (X) X.menu(dt, still); else { g.yaw = still ? 0 : Math.sin(g.clock * .21) * .42; g.at = [g.course.start.x, g.course.start.z]; } }
-      const f = picture(w, h, dt, run, still); if (g.wrong) return false; let all = false; try { g.house.draw(cv, f); all = !g.set && rehearsed(w, h, f); } catch (e) { stuck('refused', e); return false; } if (g.wrong) return false; if (all) { g.set = true; g.simple.done(); cv.dataset.ready = 1; const x = el('[data-do=start]'); if (x) { x.disabled = false; x.textContent = X?.begins ?? 'Start'; x.focus({ preventScroll: true }); } } return going() || g.phase === 'ready' && (!still || !g.set) || !!found();
+      const own = g.house?.info?.pace, [w, h] = own ? steady(cv, own.part) : Film.pixels(cv, points()); if (g.wrong) return false; if (w < 8) return true; try { if (!(X ? X.ask() : [House.ask(), root.Fx?.ask(root.Fx.PLAIN) ?? true].every(Boolean)) || !Film.shotWarm()) { waiting(X?.missing?.() ? 'Could not load, trying again' : Show.progress() < 1 || !X || X.may() ? 'programs' : 'Loading the place'); return true; } if (!g.course) lay(g.seed); } catch (e) { stuck('refused', e); return false; }
+      if (g.phase !== 'gone' && (!g.set || g.house.warm && g.warm !== g.house)) try { if (!chip.free()) return true; if (g.house.warm && g.warm !== g.house) { if (!g.set) waiting('Almost ready'); if (g.house.warm()) g.warm = g.house; chip.busy(); return true; } /* no time passes until the place is made, also when a contract starts and it is made anew */ } catch (e) { stuck('refused', e); return false; }
+      dt = Math.min(dt, .05); g.real = (g.real ?? 0) + dt; const run = going(), still = calm.matches; if (run && g.slow > 0) { g.slow -= dt; dt *= g.slow > .4 ? SLOWEST : mix(1, SLOWEST, smooth(0, .4, g.slow)); g.slow = Math.max(0, g.slow); if (g.slow <= .3) box.classList.remove('slowmo'); } if (run && X) dt *= X.pace(dt); if (run) { move(dt); hands(dt); } else { menu(dt); if (g.phase === 'gone') return false; } if (!run && g.phase === 'ready') { g.clock += dt; if (X) X.menu(dt, still); else { g.yaw = still ? 0 : Math.sin(g.clock * .21) * .42; g.at = [g.course.start.x, g.course.start.z]; } }
+      const f = picture(w, h, dt, run, still); if (g.wrong) return false; let all = false; try { g.house.draw(cv, f); all = !g.set && rehearsed(w, h, f); if (!g.set) chip.busy(); } catch (e) { stuck('refused', e); return false; } if (g.wrong) return false; if (all) { g.set = true; g.simple.done(); cv.dataset.ready = 1; const x = el('[data-do=start]'); if (x) { x.disabled = false; x.textContent = X?.begins ?? 'Start'; x.focus({ preventScroll: true }); } } 
+      if (own && !touch) { if (g.phase === 'ready' && g.set && !document.hidden) { const was = g.keen ??= { step: clampStep(memory.sharp), n: 0, sure: false }, q = g.keen = TrainCore.sharper(was, own, w * h < Math.min(devicePixelRatio || 1, 2) ** 2 * cv.clientWidth * cv.clientHeight * .98); if (q.step !== clampStep(memory.sharp)) memory.sharp = q.step; if (q.sure && !was.sure) keep(); }
+        else if (own.part < 1 && memory.sharp > 0 && !g.eased) { g.eased = true; memory.sharp--; memory.sharp = clampStep(memory.sharp); keep(); own.part = 1; /* too much for it after all: one size less, and the sights stay as sharp as they can */ } }
+      return going() || g.phase === 'ready' && (!still || !g.set) || !!found();
     }
+    /**
+     * Until a contract or a course can start, the graphics chip gets its next piece of work only when it is done with the last. A page can hand out work much faster than a busy chip does it, and all that waits takes memory: phones close a page for that.
+     * A chip that does not answer within 1.5 s is not waited for, and after three times it is not asked again.
+     */
+    const chip = { s: null, t: 0, mute: 0,
+      busy() { if (this.mute > 2 || this.s) return; const gl = Show.gl; this.s = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); this.t = performance.now(); gl.flush(); },
+      free() { if (!this.s) return true; const gl = Show.gl, done = gl.getSyncParameter(this.s, gl.SYNC_STATUS) === gl.SIGNALED; if (!done && performance.now() - this.t < 1500) return false; if (!done) this.mute++; gl.deleteSync(this.s); this.s = null; return true; } };
     /** The graphics chip stops for a moment the first time it draws anything new, so every kind of picture is drawn once behind the first page. */
     let turn2 = 0; function rehearsed(w, h, f) {
       const lame = g.w.find(x => x.lame); if (lame) { stuck('model', `${lame.name}: ${lame.lame}`); return false; } const here = g.w.filter(x => x.model).length; if (here < g.w.length) { waiting(`Loading weapon ${here + 1} of ${g.w.length}`); return false; } waiting('Almost ready'); const n = turn2++, rooms = X ? { length: X.rehearse(w, h, f, n) } : g.course.rooms; if (n < rooms.length) { if (X) return false; const r = rooms[n]; g.house.draw(cv, { ...f, eye: [r.in, C.EYES, r.z0 + 2], yaw: 0, room: n, beam: { at: [r.in, 5, r.z0 + 2], dir: [0, 0, 1], c: [1, 1, 1], tight: 240 }, marks: [{ at: [r.in, 4, r.z1 - .1], way: [0, 0, -1], size: .1, kind: 0 }], bits: [{ at: [r.in, 4, r.z0 + 9], way: [0, 0, -1], when: g.clock, seed: 1, pace: .1, c: [0, 0, 0], n: 1 }], puffs: [{ at: [r.in, 4, r.z0 + 9], way: [0, 0, -1], when: g.clock, long: 1, size: .1, seed: 1, show: .01, c: [0, 0, 0] }], laser: { at: [r.in, 4, r.z0 + 9], from: [r.in, 4, r.z0 + 4], c: [.01, 0, 0] }, flare: { at: [0, 0], c: [0, 0, 0] }, shut: .02 }); return false; }
@@ -536,5 +562,5 @@
     box.addEventListener('close', () => { left(); removeEventListener('pagehide', left); removeEventListener('showlost', lost); removeEventListener('hashchange', away); document.removeEventListener('pointerlockchange', locked); removeEventListener('blur', blur); removeEventListener('resize', wake); removeEventListener('gamepadconnected', wake); document.removeEventListener('visibilitychange', blur); if (document.pointerLockElement === cv) document.exitPointerLock(); g.phase = 'gone'; Film.play('hush', { part: PART }); Film.drop(view); X?.close(); g.house?.close(); root.Stage?.free?.(); now = null; document.documentElement.classList.remove('gaming'); box.remove(); for (const v of resting) if (v.cv.isConnected) Film.add(v); back?.(); });
     addEventListener('showlost', lost); box.showModal(); arm(); sheet('ready'); Film.add(view); return g;
   }
-  Object.assign(root.Train, { open, now: () => now, calm, withMag, poseOf, onIt, carry, shellOf });
+  Object.assign(root.Train, { points, open, now: () => now, calm, withMag, poseOf, onIt, carry, shellOf });
 })(globalThis);
