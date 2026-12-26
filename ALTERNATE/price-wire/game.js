@@ -179,7 +179,7 @@
     let w = null, state = 'loading', why = '', hold = null, model = null, irons = null, bad = false, last = null; const born = performance.now(), small = Math.min(innerWidth, innerHeight) < 600, give = s => { state = 'none'; why = s; console.info('Range: the drawn sight stays,', s); return true; };
     try { w = T.carry(b); A.ask({ small })?.catch?.(() => { bad = true; }); } catch (e) { give(e.message); }
     function ready() {
-      if (state !== 'loading') return true; if (w.lame || bad) return give(w.lame ?? 'no hands'); if (performance.now() - born > 25000) return give('it takes too long'); if (!w.model || !A.ready || !Show.askHere(Show.toneGLSL)) return false;
+      if (state !== 'loading') return true; if (w.lame || bad) return give(w.lame ?? 'no hands'); if (performance.now() - born > 25000) return give('it takes too long'); if (!w.model || !A.ready || ![Show.askHere(Show.toneGLSL), A.early?.(Show.toneGLSL) ?? true].every(Boolean)) return false;
       try { const fit = A.fit(w); hold = A.holdOf(w); if (!hold) return give('no hold'); model = M?.fit?.(w, fit) ?? fit; const v = w.views[0]; irons = kind === 'pistol' && !dot && v.face.form < 2.5 ? A.irons(w) : null; if (!irons && !M?.of(w, v, false)) return give('no line of sight'); state = 'there'; } catch (e) { return give(e.message); } return true;
     }
     /** o: { asp, fit, size, thru, inn, mil, K, sway, up, busy, since, share, still, calm, touch, times, ret, flip, swung, lit, look, stand, blast } */

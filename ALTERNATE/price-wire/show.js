@@ -778,8 +778,19 @@
   // No graphics chip, or a pretend one run by the processor, which would crawl: the page keeps its drawings.
   const chip = gl?.getExtension('WEBGL_debug_renderer_info'), maker = gl ? String(gl.getParameter(chip ? chip.UNMASKED_RENDERER_WEBGL : gl.RENDERER)) : '';
   if (!gl || /swiftshader|llvmpipe|softpipe|software|basic render/i.test(maker)) { gl?.getExtension('WEBGL_lose_context')?.loseContext(); root.Show = null; return; }
+  /* A phone or a tablet: it has a fraction of a computer's memory, and closes a page that takes too much of it. There, what is far bigger than its screen can show is made smaller. */
+  const LEAN = !!root.matchMedia?.('(pointer: coarse)').matches || (navigator.deviceMemory ?? 8) <= 2;
+  /* Where one value holds for a whole triangle (flat), the rules take it from its last corner, and Apple's chips take it from the first. To make up for that, Safari and every browser on an iPhone wrote the whole list of corners out again for each thing drawn, 8.7 MB for each person, and kept the copies: 1.5 GB, and an iPhone then closes the page. All three corners have the same value here, so the first one will do. */
+  gl.getExtension('WEBGL_provoking_vertex')?.provokingVertexWEBGL(0x8E4D);
   // The browser can take the graphics chip back (a driver restart, a sleeping laptop). The page then goes back to its drawings.
   glc.addEventListener('webglcontextlost', () => { root.Show = null; dispatchEvent(new Event('showlost')); });
+  /* The picture this device can draw. Where the full one took far too long to get ready, or brought the graphics chip down, the next try is a simpler one: the same places, people and game, with plainer light. The page remembers that and offers to go back.
+     on: whether it is the simpler one. begin(), done(), left(ms), failed(): what became of a try to open a place. choose(on): what the player wants. */
+  const SIMPLE = (() => {
+    const YES = 'partsLedger.simple', TRY = 'partsLedger.opening', store = (f, or = null) => { try { return f(localStorage) ?? or; } catch { return or; } }, last = () => { try { return JSON.parse(store(s => s.getItem(TRY), 'null')); } catch { return null; } }, put = v => store(s => v ? s.setItem(TRY, JSON.stringify(v)) : s.removeItem(TRY)), choose = on => { store(s => on ? s.setItem(YES, '1') : s.removeItem(YES)); put(null); };
+    const t = last(); if (t && (t.slow || t.n > 1 || Date.now() - t.at > 2e4)) choose(true); // it never got there, twice or for long: the page was closed, or it crashed
+    return { on: store(s => s.getItem(YES)) === '1', begin() { put({ at: Date.now(), n: (last()?.n ?? 0) + 1 }); }, done() { put(null); }, left(ms) { put(ms > 25e3 ? { ...last(), slow: 1 } : null); }, failed() { put({ ...last(), slow: 1 }); }, choose };
+  })();
   const LIGHT = `
 uniform float uT,uZ,uSoft,uBeat;uniform float uG[5];uniform vec3 uHue[5];
 const float D=2.4;
@@ -988,7 +999,7 @@ void main(){
   float black=(1.-bright)*(1.-smoothstep(.22,.45,hue))*(1.-smoothstep(.07,.20,lumi(al))),dull=(1.-steel)*black;al*=1.-.52*dull;ao*=1.-.30*step1;ro+=.10*step1;
   /* edges, from how the relief turns, where hands and holsters have rubbed the finish thin */
   edge*=1.-steep;if(plain)edge=max(edge,smoothstep(1.15,1.8,length(vN)));float rub=(1.-.6*step1)*edge*smoothstep(.35,.75,w2.r*.65+w1.r*.35+edge*.12)*(1.-.7*fresh);
-  vec3 under=mix(vec3(.60,.61,.62),vec3(.42,.41,.40),steel);al=mix(al,under,rub*bare*(1.-bright)*.34);me=mix(me,1.,rub*bare*(1.-bright)*.5);ro=mix(ro,mix(ro*.72,.34,bare),rub);
+  vec3 under=mix(vec3(.60,.61,.62),vec3(.42,.41,.40),steel);/* a holster dulls an edge to grey, it doesn't polish it: never a white line */al=mix(al,under,rub*bare*(1.-bright)*.17);me=mix(me,1.,rub*bare*(1.-bright)*.32);ro=mix(ro,mix(ro*.80,.47,bare),rub);
   /* fingerprints, wiped streaks and fine scratches: nothing in the shade, only in a highlight. A blade is new: a trace of them, no scratches across it, and a finer grain (fresh). On polished steel a scratch would look like a crack, so there it is faint */
   ro+=((w2.a-.12)*mix(.10,.16,steel)*(1.-.4*raw)+(w1.r-.5)*.09)*(1.-.85*fresh);ro=mix(ro,ro*.62,w1.b*(.35+.5*bare)*fine*(1.-max(fresh,.8*bright)));if(steel>.0&&bright<.5)ro+=(1.-.5*fresh)*(textureGrad(uWear,q*vec2(.06,1.7),qx*vec2(.06,1.7),qy*vec2(.06,1.7)).g-.5)*.16*steel;
   al*=mix(.90+.20*w2.r,1.,.8*fresh);ro=clamp(ro*mix(mix(1.08,.84,bare),1.,bright),.045,1.);if(flank&&bright<.5)ro=max(ro,.40);
@@ -1052,13 +1063,26 @@ void main(){vec3 c=vec3(0.);
   o=vec4(tube(1.-exp(-c*uLevel*1.2),gl_FragCoord.xy),0.);}`;
   /* On the few devices that can't draw to pictures brighter than white, each color would stop at white on its own: fire turned green and marble blue. There, light that is too bright is brought down as a whole, so it keeps its color. */
   const PLAIN = !gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float'), kept = f => /out vec4 o;/.test(f) && /void main\(\)/.test(f) ? `${f.replace(/void main\(\)/, 'void shade0()')}\nvoid main(){shade0();float most=max(o.r,max(o.g,o.b));if(most>1.)o.rgb/=most;}` : f;
-  const making = new Set(), aside = gl.getExtension('KHR_parallel_shader_compile'); let wanted = 0;
+  /* Programs are made a few at a time. A driver that makes them one after another would otherwise hold up the whole page, from the first question about one of them until the last was done: on a slow laptop that can take minutes, and the page could not even say so. */
+  const making = new Set(), queue = [], busy = new Set(), early = new Map(), aside = gl.getExtension('KHR_parallel_shader_compile'), SIDE = aside ? 8 : 1; let wanted = 0, pumped = -99;
+  function start(p) { p.made = [[gl.VERTEX_SHADER, p.src[0]], [gl.FRAGMENT_SHADER, p.src[1]]].map(([t, s]) => { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); gl.attachShader(p, x); return x; }); gl.linkProgram(p); }
+  /** Lets the next ones in when some are done. Without a driver that says so, one is waited for at a time, so that each frame of the page takes no longer than one program. */
+  function pump() {
+    const now = performance.now(); if (now - pumped < (aside ? 4 : 10)) return; const lost = gl.isContextLost();
+    for (const p of busy) if (lost || gl.getProgramParameter(p, aside ? aside.COMPLETION_STATUS_KHR : gl.LINK_STATUS) || !aside) { busy.delete(p); making.delete(p); }
+    let n = 0; while (queue.length && busy.size < SIDE) { const p = queue.shift(); start(p); busy.add(p); n++; } if (n) gl.flush(); pumped = performance.now(); // counted from here, or one that was waited for would let the next one in at once
+  }
+  /** Whether a program that was asked for is there. Asking never waits for it. */
+  const finished = p => { pump(); return !!p.made && !busy.has(p) || gl.isContextLost(); };
+  /** For programs that somebody will want later: list() gives their pairs of sources. The function that comes back asks for them all, and is true once they are there. program() with the same sources then finds what was made here. */
+  const ahead = list => { let all = null; return () => (all ??= list().map(([v, f]) => { const k = `${v}\n${f}`; if (!early.has(k)) early.set(k, begin(v, f)); return early.get(k); })).every(finished); };
+  const taken = (v, f) => { const k = `${v}\n${f}`, p = early.get(k); early.delete(k); return p ?? begin(v, f); };
   /** How far the browser is with the programs asked for so far, 0 to 1. A driver that sees them for the first time can need a while. */
-  const progress = () => { if (aside) for (const p of making) if (gl.getProgramParameter(p, aside.COMPLETION_STATUS_KHR)) making.delete(p); return wanted ? 1 - making.size / wanted : 0; };
+  const progress = () => { pump(); return wanted ? 1 - making.size / wanted : 0; };
   /** Asks for a program without waiting for it: the browser can make it on another thread. */
-  function begin(v, f) { if (PLAIN) f = kept(f); const p = gl.createProgram(); wanted++; making.add(p); p.made = [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]].map(([t, s]) => { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); gl.attachShader(p, x); return x; }); gl.linkProgram(p); return p; }
-  function program(v, f, p = begin(v, f)) {
-    making.delete(p);
+  function begin(v, f) { const p = gl.createProgram(); p.src = [v, PLAIN ? kept(f) : f]; wanted++; making.add(p); queue.push(p); pump(); return p; }
+  function program(v, f, p = taken(v, f)) {
+    if (!p.made) { const i = queue.indexOf(p); if (i >= 0) queue.splice(i, 1); start(p); } busy.delete(p); making.delete(p);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(p.made.map(x => gl.getShaderInfoLog(x)).join(' ').trim() || gl.getProgramInfoLog(p));
     const u = {}; for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) { const a = gl.getActiveUniform(p, i); u[a.name.replace('[0]', '')] = gl.getUniformLocation(p, a.name); } return { p, u };
   }
@@ -1077,9 +1101,9 @@ layout(location=0)in vec3 p;uniform mat4 uSL,uW;uniform vec3 uOff;uniform float 
   const texture = (src, w, h, mip = true) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); if (src instanceof Uint8Array) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, src); else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src); for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE); if (mip) gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mip ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR); return t; };
 
   /** Its program, for one film: asked for early, and never waited for in a frame. True once it is there. tone: "vec3 tone(vec3 c)" as source, as Stage.toneGLSL gives it. */
-  const parallel = gl.getExtension('KHR_parallel_shader_compile'), films = new Map(); let wear = null, nearFirst = null;
+  const films = new Map(); let wear = null, nearFirst = null;
   function askHere(tone = FILM) {
-    let f = films.get(tone); if (!f) films.set(tone, f = { p: begin(SAME, HERE(tone)), q: begin(SAME, NEAR), it: null, bad: false }); if (f.it) return true; if (f.bad) return true; if (parallel && [f.p, f.q].some(p => !gl.getProgramParameter(p, parallel.COMPLETION_STATUS_KHR))) return false;
+    let f = films.get(tone); if (!f) films.set(tone, f = SIMPLE.on ? { it: null, bad: true } /* it keeps its studio light */ : { p: begin(SAME, HERE(tone)), q: begin(SAME, NEAR), it: null, bad: false }); if (f.it || f.bad) return true; if (![f.p, f.q].every(finished)) return false;
     try { f.it = program(null, null, f.p); nearFirst ??= program(null, null, f.q); wear ??= worn(); } catch (e) { f.bad = true; console.warn('The weapon keeps its studio light:', e.message); } return true;
   }
   /** What years in hands do to a surface, in one picture that repeats: red broad blotches, green fine grain, blue scratches, alpha fingers. */
@@ -1150,13 +1174,15 @@ layout(location=0)in vec3 p;uniform mat4 uSL,uW;uniform vec3 uOff;uniform float 
     await img.decode(); const c = new OffscreenCanvas(w, h), x = c.getContext('2d', { willReadFrequently: true }); return inTurn(() => { x.drawImage(img, 0, 0, w, h); return x.getImageData(0, 0, w, h); });
   }
   /** Shapes are worked out on other processor cores, so nothing on screen stutters meanwhile. Without workers it happens here. */
-  const crew = []; let calls = 0; const waiting = new Map();
-  try {
-    const url = URL.createObjectURL(new Blob([`const { make } = (${geometry})(); ${(root.KIT?.from ?? []).map(f => `(${f})(self);`).join('\n')} onmessage = async ({ data: { id, job } }) => { try { const r = await make(job, self.KIT); postMessage({ id, r }, r ? [...new Set(Object.values(r).filter(ArrayBuffer.isView).map(a => a.buffer))] : []); } catch (e) { postMessage({ id, e: String(e) }); } };`], { type: 'text/javascript' }));
-    for (let i = 0, n = clamp((navigator.hardwareConcurrency || 4) - 2, 1, 4); i < n; i++) { const w = new Worker(url); w.load = 0; w.onmessage = ({ data: { id, r, e } }) => { const c = waiting.get(id); waiting.delete(id); w.load--; if (e) c.no(new Error(e)); else c.ok(r); }; w.onerror = () => { w.dead = true; for (const [id, c] of waiting) if (c.w === w) { waiting.delete(id); c.no(new Error('worker')); } }; crew.push(w); }
-  } catch { crew.length = 0; }
+  const crew = []; let calls = 0, url = null, idle = 0, unable = false; const waiting = new Map(), MOST = clamp((navigator.hardwareConcurrency || 4) - 2, 1, LEAN ? 2 : 4);
+  /** One more worker. They come when there is work and go when there has been none for a while: each keeps room for everything it ever made, 100 MB and more between them. */
+  function hire() {
+    url ??= URL.createObjectURL(new Blob([`const { make } = (${geometry})(); ${(root.KIT?.from ?? []).map(f => `(${f})(self);`).join('\n')} onmessage = async ({ data: { id, job } }) => { try { const r = await make(job, self.KIT); postMessage({ id, r }, r ? [...new Set(Object.values(r).filter(ArrayBuffer.isView).map(a => a.buffer))] : []); } catch (e) { postMessage({ id, e: String(e) }); } };`], { type: 'text/javascript' }));
+    const w = new Worker(url); w.load = 0; w.onmessage = ({ data: { id, r, e } }) => { const c = waiting.get(id); waiting.delete(id); w.load--; w.did = true; if (e) c.no(new Error(e)); else c.ok(r); clearTimeout(idle); if (!waiting.size) idle = setTimeout(() => { if (!waiting.size) for (const q of crew.splice(0)) q.terminate(); }, 2500); }; w.onerror = () => { if (!w.did) unable = true; crew.splice(crew.indexOf(w), 1); w.terminate(); for (const [id, c] of waiting) if (c.w === w) { waiting.delete(id); c.no(new Error('worker')); } }; crew.push(w); return w;
+  }
+  const worker = () => { if (unable) return null; const w = crew.reduce((a, b) => a && a.load <= b.load ? a : b, null); if (w && (!w.load || crew.length >= MOST)) return w; try { return hire(); } catch { unable = !w; return w; } };
   /** ask gives the job, and gives it afresh should a worker fail and it has to be done here after all. */
-  const forge = async ask => { const job = await ask(), able = crew.filter(w => !w.dead).sort((a, b) => a.load - b.load)[0], here = j => shapes.make(j, root.KIT); if (!able) return here(job); return new Promise((ok, no) => { const id = ++calls; waiting.set(id, { ok, no, w: able }); able.load++; able.postMessage({ id, job }, job.data ? [job.data.buffer] : []); }).catch(async () => here(await ask())); };
+  const forge = async ask => { const job = await ask(), able = worker(), here = j => shapes.make(j, root.KIT); if (!able) return here(job); return new Promise((ok, no) => { const id = ++calls; waiting.set(id, { ok, no, w: able }); able.load++; try { able.postMessage({ id, job }, job.data ? [job.data.buffer] : []); } catch (e) { waiting.delete(id); able.load--; no(e); /* or it would never look idle, and never go */ } }).catch(async () => here(await ask())); };
   /** Finishes: colour (linear), roughness, how metallic, how strongly the photo's tone shows. */
   const FINISH = { polymer: [.0105, .0108, .0118, .60, 0, 1.5], steel: [.034, .035, .038, .40, .75, 1.35], alloy: [.021, .0215, .0235, .50, .55, 1.5], bright: [.235, .24, .252, .34, 1, .8], rubber: [.007, .007, .0075, .8, 0, 1.3], wood: [.16, .058, .020, .42, 0, 1.8], tan: [.118, .084, .050, .58, 0, 1.2], bronze: [.13, .078, .050, .42, .7, 1.3], glass: [.01, .03, .04, .06, .2, 1],
     honed: [.40, .405, .415, .16, 1, .8], satin: [.155, .159, .168, .38, 1, .8], stone: [.17, .174, .185, .46, .95, 1.1], coated: [.020, .021, .024, .42, .45, 1.4], leather: [.115, .038, .017, .56, 0, 1.6], sand: [.15, .108, .066, .6, 0, 1.2], olive: [.040, .044, .025, .6, 0, 1.3], umber: [.056, .040, .031, .5, .35, 1.4], taupe: [.105, .092, .075, .6, 0, 1.2], blue: [.018, .062, .19, .42, .5, 1.3], navy: [.024, .026, .085, .55, .2, 1.3], slate: [.085, .087, .094, .46, .85, 1.1], laminate: [.058, .056, .061, .5, 0, 1.9], clear: [.115, .12, .125, .2, .12, .5], green: [.022, .046, .028, .22, .08, .7] };
@@ -1442,5 +1468,5 @@ layout(location=0)in vec3 p;uniform mat4 uSL,uW;uniform vec3 uOff;uniform float 
   }
   let coinFace = texture(new Uint8Array([0, 0, 0, 255]), 1, 1); const setCoin = c => { gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true); const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); coinFace = t; };
 
-  root.Show = { gl, glc, maker, progress, model, draw, askHere, toneGLSL: FILM, place, laserOf, setCoin, cache, ready, begin, program, turned, rgb, LIGHT, RAIN, NEON, FLOOR };
+  root.Show = { gl, glc, maker, lean: LEAN, progress, finished, ahead, simple: SIMPLE, model, draw, askHere, toneGLSL: FILM, place, laserOf, setCoin, cache, ready, begin, program, turned, rgb, LIGHT, RAIN, NEON, FLOOR };
 })(globalThis);

@@ -83,7 +83,7 @@
     function best() { const b = mine.best[bestKey()]; el('.best').innerHTML = b ? html`Your best here is <b class="num">${b.stars}</b> of 5 with <b class="num">${dollars(b.price)}</b> on your head, in ${K.inWords(b.seconds)}.`.s : ''; }
     /** The buttons only these pages have. */
     function click(x) {
-      const { x: what, v } = x.dataset; if (!what) return false; if (what === 'map' && v !== mine.map) { mine.map = v; g.set = false; g.course = null; g.house?.close(); g.house = null; ready = null; turn = 0; fetchIt(v); } else if (what === 'level') mine.level = v; keep(); const s = el('.sheet'), top = s.scrollTop; sheet('ready'); s.scrollTop = top; $(`[data-x="${what}"][data-v="${v}"]`, box)?.focus({ preventScroll: true }); Film.wake(); return true;
+      const { x: what, v } = x.dataset; if (!what) return false; if (what === 'map' && v !== mine.map) { mine.map = v; g.set = false; delete cv.dataset.ready; g.since = null; g.part = 0; g.simple.begin(); g.course = null; g.house?.close(); g.house = null; ready = null; turn = 0; fetchIt(v); } else if (what === 'level') mine.level = v; keep(); const s = el('.sheet'), top = s.scrollTop; sheet('ready'); s.scrollTop = top; $(`[data-x="${what}"][data-v="${v}"]`, box)?.focus({ preventScroll: true }); Film.wake(); return true;
     }
     
     /* ---------- once it is open ---------- */
@@ -207,7 +207,7 @@
     let ready = null, turn = 0, tuned = -9, faced = 0, rustled = -9, winded = 0, breathes = 0, murmur = -9, pulse = 0;
     /** How much of the club's music reaches you, 0 to 1: all of it on the dance floor, and less through every room between. */
     function floorNear() { const f = map.floor ?? map.rooms.find(r => /floor/i.test(r.name)) ?? map.rooms[0], dx = Math.max(f.x0 - g.at[0], 0, g.at[0] - f.x1), dz = Math.max(f.z0 - g.at[1], 0, g.at[1] - f.z1); return clamp(1 - Math.hypot(dx, dz) / 34); }
-    const ask = () => { if (!got || got !== mine.map) fetchIt(mine.map); const all = [Stage.ask(), People.ask(), root.Fx?.ask?.() ?? true]; return got === mine.map && all.every(Boolean); };
+    const ask = () => { if (!got || got !== mine.map) fetchIt(mine.map); const all = [Stage.ask(!!Maps.LIST.find(x => x.id === mine.map)?.rains), People.ask(), root.Fx?.ask?.() ?? true]; return got === mine.map && all.every(Boolean); };
     /** Draws the place once from everywhere behind the first page, so nothing is new to the graphics chip later. Gives a number above n while there is more to do. */
     const rehearse = (w, h, f, n) => { if (!ready) { if (g.house.rehearse?.(cv, f, turn++) === false && turn < 60) return n + 1; ready = n; if (fx) fx.warm = false; } return ready; };
     const views = () => map.views ?? [{ at: [map.start.x, Maps.floorAt(map, map.start.x, map.start.z) + 5.4, map.start.z], yaw: map.start.yaw, pitch: 0 }];
@@ -228,8 +228,12 @@
     /** Whose breath shows in the cold: yours, and that of anybody near. */
     function heads(f) { if (!COLD.has(map.id)) return []; const v = root.House.facing(f.yaw, f.pitch), l = [{ of: g, at: f.eye.map((x, i) => x + v.ahead[i] * .45 - v.up[i] * .42), way: v.ahead, hard: clamp(g.pace / 9), seed: 0 }]; for (const a of [...Object.values(actors), ...guests]) { const at = a.P?.[4], r = a.R?.[4]; if (!a.set || a.fell || !at || !r || a.of.gone || Math.hypot(at[0] - f.eye[0], at[2] - f.eye[2]) > 30) continue; const way = r.slice(6), up = r.slice(3, 6); l.push({ of: a, at: at.map((x, i) => x + way[i] * .29 + up[i] * .12), way, hard: clamp((a.of.speed ?? 0) / 9), seed: (a.look.seed ?? 1) % 9 }); } return l; }
     const viewing = () => job.inView(g.eye);
+    /** Everybody in plain sight, for the picture around a scope that enlarges: who is after you first, then the nearest guests. Looked up eight times a second. Each comes and goes softly. */
+    const shades = new Map(); let shadesAt = -9, shadesOf = null, was = 0;
+    function folk() { const c = g.clock, dt = Math.min(.1, Math.max(0, c - was)); was = c; if (shadesOf !== job) { shades.clear(); shadesOf = job; shadesAt = -9; } if (Math.abs(c - shadesAt) > .12) { shadesAt = c; for (const s of shades.values()) s.on = 0; for (const m of g.viewing ?? []) shades.set(m, { k: 0, ...shades.get(m), on: 1, deep: .78 }); for (const q of job.guestsInView(g.eye).slice(0, 8)) shades.set(q.who, { k: 0, ...shades.get(q.who), on: 1, deep: .6 }); }
+      const l = []; for (const [m, s] of shades) { s.k += Math.sign(s.on - s.k) * Math.min(Math.abs(s.on - s.k), dt * 6); if (!s.on && s.k <= 0) { shades.delete(m); continue; } l.push({ at: m.at, crouch: m.crouch ?? (m.act === 'cower' ? 1.3 : m.act === 'sit' ? .8 : 0), deep: s.deep * s.k }); } return l.sort((a, b) => b.deep - a.deep); }
     fetchIt(mine.map);
-    return { begins: 'Open the contract', missing, lay, begin, room, dark, busy, lower, hinder: hinders, shoot, look, hit, fired, edge, struck, dropped, get brass() { return !!fx; }, feed, fed, spare, pace, step, tick, tell: told, sheet: pageOf, best, click, keys, dress: dressed, DO, ONCE, up, pad, takes, wares, buy, ask, rehearse, menu, picture, viewing, may: () => got === mine.map,
+    return { begins: 'Open the contract', missing, lay, begin, room, dark, busy, lower, hinder: hinders, shoot, look, hit, fired, edge, struck, dropped, get brass() { return !!fx; }, feed, fed, spare, pace, step, tick, tell: told, sheet: pageOf, best, click, keys, dress: dressed, DO, ONCE, up, pad, takes, wares, buy, ask, rehearse, menu, picture, viewing, folk, may: () => got === mine.map,
       maneuver: (id, _, state) => job.maneuver(id, state), leanRoom: (_, at, yaw, side) => job.leanRoom(at, yaw, side, g.low), route: (_, at, i, reach) => { const q = job.route(me(), reach); return { ...q, man: job.men.find(m => m.id === q.target) ?? null }; }, run: () => 7.4,
       close() { fx = own = g.fx = null; caller?.close(); din?.stop?.(); T.tune?.(null); box.classList.remove('dying'); } };
   }

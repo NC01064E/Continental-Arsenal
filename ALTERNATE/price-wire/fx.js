@@ -28,7 +28,7 @@
     water: { hole: -1, wide: .3, pale: [0, 0, 0], dust: { c: [.5, .52, .54], n: 2, hang: .55, sink: 2.5 }, chips: { n: 0, long: .1, shape: 0, c: [0, 0, 0] }, sparks: 0, skips: .12, on: 'water', drops: 34 },
   };
   /** What the places are made of, as a round sees it. Painted things are whatever is under the paint. */
-  const MADE = { plaster: 'plaster', stucco: 'plaster', shutter: 'metal', posters: 'paper', rooms: 'glass', stone: 'stone', wetstone: 'stone', concrete: 'stone', marble: 'marble', darkmarble: 'marble', brick: 'brick', tile: 'tile', asphalt: 'asphalt', wood: 'wood', parquet: 'wood', panel: 'wood', brass: 'metal', steel: 'metal', chrome: 'metal', carpaint: 'metal', velvet: 'cloth', cloth: 'cloth', carpet: 'cloth', leather: 'cloth', paper: 'paper', bottle: 'glass', lamp: 'glass', neon: 'glass', screen: 'glass', leaf: 'leaf', rubber: 'rubber', water: 'water', wax: 'plaster' };
+  const MADE = { plaster: 'plaster', stucco: 'plaster', shutter: 'metal', posters: 'paper', rooms: 'glass', stone: 'stone', wetstone: 'stone', concrete: 'stone', marble: 'marble', darkmarble: 'marble', brick: 'brick', tile: 'tile', asphalt: 'asphalt', wood: 'wood', parquet: 'wood', panel: 'wood', brass: 'metal', steel: 'metal', chrome: 'metal', carpaint: 'metal', velvet: 'cloth', cloth: 'cloth', carpet: 'cloth', burlap: 'cloth', leather: 'cloth', paper: 'paper', bottle: 'glass', lamp: 'glass', neon: 'glass', screen: 'glass', leaf: 'leaf', rubber: 'rubber', water: 'water', wax: 'plaster' };
   const SAID = { stone: 'stone', plaster: 'plaster', wood: 'wood', metal: 'metal', cloth: 'cloth', water: 'water', glass: 'glass', wall: 'plaster', crate: 'wood', desk: 'wood', drum: 'metal', door: 'metal', floor: 'stone', gel: 'cloth' };
   /** What no round gets to: the sky and the far town are pictures. And what lies deeper in a wall than the rest, in feet: a window's room is painted on its glass. */
   const FAR = ['sky', 'city'], DEEP = { rooms: .5 };
@@ -295,11 +295,11 @@ void main(){float f=float(gl_VertexID),B=15.;vec3 s=vec3(h1(f*1.13+.7),h1(f*2.31
   const TEX = { uNoise: 13, uDepth: 14 };
 
   /* ---------- what the graphics chip keeps ---------- */
-  const kits = new Map(); let gpu = null; const parallel = gl.getExtension('KHR_parallel_shader_compile');
+  const kits = new Map(); let gpu = null;
   /** Asks for the programs, and says whether they are ready. glsl: the light of the place they are for (Stage.glsl), or nothing for a plain one. */
   function ask(glsl = root.Stage?.glsl ?? PLAIN) {
     let K = kits.get(glsl); if (!K) kits.set(glsl, K = { asked: Object.entries(SRC).map(([k, [v, f]]) => [k, Show.begin(HEAD + (typeof v === 'function' ? v(glsl) : v), HEAD + SAFE + f(glsl))]), done: {} }); if (K.ready) return true; ready1();
-    if (parallel && K.asked.some(([k, p]) => !K.done[k] && !gl.getProgramParameter(p, parallel.COMPLETION_STATUS_KHR))) return false;
+    if (K.asked.some(([k, p]) => !K.done[k] && !Show.finished(p))) return false;
     for (const [k, p] of K.asked) if (!K.done[k]) { const g = Show.program(null, null, p); gl.useProgram(g.p); for (const [n, i] of Object.entries(TEX)) if (g.u[n]) gl.uniform1i(g.u[n], i); K.done[k] = g; } return K.ready = true;
   }
   const SOFT = 900, BITS = 1100, HOLES = 256, LOOSE = 96;

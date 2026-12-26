@@ -246,4 +246,7 @@ button svg{pointer-events:none}   /* a press is the button's: its icon may be re
 @media(max-height:560px) and (min-aspect-ratio:1/1){.train:has(.wheel:not([hidden])) .watch{visibility:hidden}}
 /* behind a long gun's sights the short lines make way: beside the gun, and on an upright phone between the sight and your thumbs */
 .hunt.eyeing .lines{left:max(48px,3.4vw);right:auto;top:auto;bottom:clamp(206px,28vh,320px);justify-items:start}.hunt.eyeing .heard{text-align:left}.hunt.eyeing .heard li::before{margin-left:0}.hunt.touch.eyeing .lines{bottom:56%;max-width:calc(50vw - 42vh)}.hunt.touch.eyeing .heard{white-space:normal}@media(max-aspect-ratio:1/1){.hunt.touch.eyeing .lines{left:0;right:0;justify-items:center;bottom:282px;max-width:none}.hunt.touch.eyeing .heard{text-align:center;white-space:nowrap}}
-.train .row .wait{flex:1 1 15rem;margin:0;font-size:.85rem;line-height:1.35}.train .fault{margin-top:.7rem;font-size:.8rem;opacity:.65;overflow-wrap:anywhere}.train .fault+.row{margin-top:1rem}
+.train .row :is(.wait,.plainer){flex:1 1 15rem;margin:0;font-size:.85rem;line-height:1.35}.train .wait~.plainer{display:none}.train .plainer button{min-height:0;padding:0;border:0;background:none;color:inherit;font:inherit;text-decoration:underline;text-underline-offset:3px}.train .plainer button:is(:hover,:focus-visible){color:var(--ink)}.train .fault{margin-top:.7rem;font-size:.8rem;opacity:.65;overflow-wrap:anywhere}.train .fault+.row{margin-top:1rem}
+
+/* While a game fills the screen, the browser doesn't have to keep the page behind it drawn: on a phone that is some 100 MB. */
+.gaming body>:is(main,header,footer,section){content-visibility:hidden;contain-intrinsic-size:auto 100vw auto 100vh}

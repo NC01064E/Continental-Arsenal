@@ -599,8 +599,7 @@ void main(){vec2 at=gl_FragCoord.xy/uR,a=vec2(uR.x/uR.y,1.),px=vec2(1./a.x,1.);v
   let lane0 = false;
   const kit = {}; let asked = null;
   /** Asks for every program at once, off the page's own thread where the browser can. True once they are there. */
-  const parallel = gl.getExtension('KHR_parallel_shader_compile');
-  function ask(live) { if (gl.isContextLost()) return false; asked ??= Object.entries(SRC).filter(([k]) => k !== 'lane').map(([k, s]) => [k, Show.begin(...s)]); if (live && !lane0) { lane0 = true; asked.push(['lane', Show.begin(...SRC.lane)]); } if (parallel && asked.some(([k, p]) => !kit[k] && !gl.getProgramParameter(p, parallel.COMPLETION_STATUS_KHR))) return false; const next = asked.find(([k]) => !kit[k]); if (next) kit[next[0]] = Show.program(null, null, next[1]); return asked.every(([k]) => kit[k]); }
+  function ask(live) { if (gl.isContextLost()) return false; asked ??= Object.entries(SRC).filter(([k]) => k !== 'lane').map(([k, s]) => [k, Show.begin(...s)]); if (live && !lane0) { lane0 = true; asked.push(['lane', Show.begin(...SRC.lane)]); } if (asked.some(([k, p]) => !kit[k] && !Show.finished(p))) return false; const next = asked.find(([k]) => !kit[k]); if (next) kit[next[0]] = Show.program(null, null, next[1]); return asked.every(([k]) => kit[k]); }
   /** Switches to a program and hands it numbers: by length for lists, whole numbers for the names that need them. */
   const WHOLE = new Set(['uDigits', 'uPic', 'uRet', 'uRef', 'uWay', 'uBall']);
   function use(name, values) { const { p, u } = kit[name]; gl.useProgram(p); tell(u, values); return u; }

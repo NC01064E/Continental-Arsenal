@@ -250,4 +250,7 @@
     t.finished.catch(() => {}).then(() => { if (scene === t) scene = null; for (const el of $$('[style*="view-transition-name"]')) el.style.viewTransitionName = ''; }); t.ready.catch(() => {}); t.updateCallbackDone.catch(e => { console.warn(e); draw(); });
   };
   Object.assign(render, { width: pageRender.width, flap: pageRender.flap });
+  /* The page was loaded again from inside a game: back to where that was. */
+  { let to = null; try { to = sessionStorage.getItem('partsLedger.reopen'); sessionStorage.removeItem('partsLedger.reopen'); } catch { /* not remembered */ }
+    if (to) { const t0 = performance.now(), go = () => { const el = document.querySelector(`[data-act=${to === 'hunt' ? 'hunt' : 'train'}]`); if (el && on && window.Train && (to !== 'hunt' || Train.places?.contract)) el.click(); if (!window.Train?.now() && performance.now() - t0 < 15e3) setTimeout(go, 200); }; setTimeout(go, 200); } }
 })();
