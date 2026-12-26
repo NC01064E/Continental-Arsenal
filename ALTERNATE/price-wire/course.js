@@ -67,11 +67,11 @@
     return best;
   }
   /** Where a line first meets a wall, a prop, a door or the floor: { far, box, face }, or null. */
-  function meets(course, from, way, open = [], most = 400) {
+  function meets(course, from, way, open = [], most = 400, leave = null) {
     let best = null; const try2 = (far, b, face) => { if (far > 1e-4 && far < (best?.far ?? most)) best = { far, box: b, face }; };
     if (way[1] < -1e-6) try2(-from[1] / way[1], null, [0, 1, 0]); if (way[1] > 1e-6) try2((TALL - from[1]) / way[1], null, [0, -1, 0]);
     for (const b of course.boxes) {
-      const lift = b.door != null ? (open[b.door] ?? 0) * DOOR[1] : 0; let t0 = -Infinity, t1 = Infinity, axis = 0;
+      if (leave?.includes(b)) continue; const lift = b.door != null ? (open[b.door] ?? 0) * DOOR[1] : 0; let t0 = -Infinity, t1 = Infinity, axis = 0;
       for (let i = 0; i < 3 && t0 <= t1; i++) { const lo = b.at[i] + (i === 1 ? lift : 0), hi = b.to[i] + (i === 1 ? lift : 0); if (Math.abs(way[i]) < 1e-9) { if (from[i] < lo || from[i] > hi) t1 = -Infinity; continue; } let a = (lo - from[i]) / way[i], c = (hi - from[i]) / way[i]; if (a > c) [a, c] = [c, a]; if (a > t0) { t0 = a; axis = i; } t1 = Math.min(t1, c); }
       if (t0 > t1 || t1 <= 0) continue; if (b.is === 'drum') { const m = barrel(b, from, way); if (m) try2(m.far, b, m.face); } else if (t0 > 0) try2(t0, b, [0, 1, 2].map(i => i === axis ? -Math.sign(way[i]) : 0));
     }
@@ -131,20 +131,41 @@
     const how = habit(name, fps, grains), fast = fps > 1900, after = wide * (how === 'opens' ? (/slug/i.test(name) ? 1.25 : fast ? 1.9 : mix(1.45, 1.66, smooth(800, 1150, fps))) : how === 'breaks' ? 2 : 1), dense = grains / 7000 / after ** 2, push = Math.log(1 + (fps / 600) ** 2) / 1.543, energy = grains * fps * fps / 450437;
     const depth = clamp(14 * (dense / .0492) ** .62 * push * (fast && how !== 'ball' ? Math.min(1, .42 + .0015 * grains) : 1), 2, 60); return { how, depth, hole: after / 2 * (how === 'breaks' ? 1.7 : 1), burst: Math.min(6.5, .35 + .085 * Math.sqrt(energy)), peak: how === 'ball' ? depth * .35 : fast ? Math.min(6, depth * .32) : Math.min(3, depth * .2), energy };
   }
+  /* what a round goes through on its way: a light pistol round is stopped by a solid piece of furniture, a heavy or a fast one is not. Everything is counted in inches of gel, so that one number holds for all of it */
+  /** How deep it would go if nothing opened it up: wood, plaster and sheet steel fill a hollow point, and it goes on like a solid one. A light fast one breaks up on what it meets. */
+  function bores({ name = '', grains, wide, fps }) { const how = habit(name, fps, grains), dense = grains / 7000 / wide ** 2, push = Math.log(1 + (fps / 600) ** 2) / 1.543; return clamp(14 * (dense / .0492) ** .62 * push * (fps > 1900 && grains < 100 ? how === 'breaks' ? .5 : .72 : 1), 2, 90); }
+  /** What something solid takes out of a round, and Infinity when nothing gets through. b: { is, thin, at, to }. thin: how many inches of wood it is worth, where a place says so. inches: how far the line runs inside it. */
+  function takes(b, inches) {
+    if (!b?.at || b.between || b.door != null) return Infinity; if (b.thin) return b.thin * 2.2; const t = Math.max(.5, inches);
+    switch (b.is) {
+      case 'wood': case 'crate': case 'desk': return 2.2 * Math.min(t, 8 + .25 * t);                      // boards with something behind them, or a beam all the way through
+      case 'plaster': case 'wall': return t <= 9 ? 12 : t <= 15 ? 12 + (t - 9) * 5 : Infinity;             // boards on studs; thicker than that it is brick
+      case 'metal': case 'drum': return t < 5 ? 40 : t < 40 ? 34 : Math.min(34 + (t - 40) * .3, 60);       // two skins of sheet steel, and what is in a machine or a car. A post is thicker steel
+      case 'cloth': return Math.min(8 + .5 * t, 24); case 'glass': return 1; default: return Infinity;     // stone, water and the ground
+    }
+  }
+  /** How far a line runs inside a box: { inches, out, face }. out: feet from where the line starts to where it leaves, face: the side it leaves by. */
+  function across(b, from, way) { let t0 = 0, t1 = Infinity, axis = 0; for (let i = 0; i < 3; i++) { if (Math.abs(way[i]) < 1e-9) continue; let a = (b.at[i] - from[i]) / way[i], c = (b.to[i] - from[i]) / way[i]; if (a > c) [a, c] = [c, a]; if (a > t0) t0 = a; if (c < t1) { t1 = c; axis = i; } } return { inches: Math.max(0, t1 - t0) * 12, out: t1, face: [0, 1, 2].map(i => i === axis ? Math.sign(way[i]) : 0) }; }
+  /** The kinds of cover a round gets through and still hurts whoever is behind, for the page where you choose. */
+  const COVERS = [['table tops', { is: 'wood', thin: 2 }, 24], ['inner walls', { is: 'plaster' }, 6], ['sofas', { is: 'cloth', thin: 14 }, 30], ['counters', { is: 'wood' }, 20], ['cars', { is: 'metal' }, 70]];
+  const covers = bullet => { const deep = bores(bullet); return COVERS.filter(([, b, inches]) => slowed(bullet.fps, deep, takes({ ...b, at: [0, 0, 0], to: [1, 1, 1] }, inches)) > bullet.fps * .3).map(x => x[0]); };
   /** What is left of a bullet's speed after `inches` of gel it could go `depth` into. */
-  const slowed = (fps, depth, inches) => fps * Math.sqrt(Math.max(0, 1 - inches / depth));
+  const LEAST = 250; /* feet a second: slower than that it falls down */ const slowed = (fps, depth, inches) => fps * Math.sqrt(Math.max(0, 1 - inches / depth));
 
   /**
    * A shot through the rooms: everything it meets, in order, until it stops. from, way: in feet. bullet: { name, grains, wide, fps }.
-   * Gives { hits: [{ target, at, end, zone, deep, out, fps, wound }], stop: { far, box, face } or null }. at and end: where it went in and where it stopped or came out, in the target's own inches.
+   * Gives { hits: [{ target, at, end, zone, deep, out, fps, wound }], thin: what it went through, [{ far, box, face, out, back }], stop: { far, box, face } or null }. at and end: where it went in and where it stopped or came out, in the target's own inches.
    */
   function shoot(course, from, way, bullet, open = []) {
-    const wall = meets(course, from, way, open), most = wall?.far ?? 400, met = []; for (const t of course.targets) { if (gone(t)) continue; const l = local(t, from, way), hit = through(l.from, l.way, t.hold, most * 12); if (hit && hit.in < most * 12) met.push({ t, l, hit }); } met.sort((a, b) => a.hit.in - b.hit.in);
-    let fps = bullet.fps; const hits = []; for (const { t, l, hit } of met) {
+    let wall = null, start = 0, quick = bullet.fps, leave = []; const thin = [];
+    for (let i = 0; i < 5; i++) { const s = meets(course, from.map((v, k) => v + way[k] * start), way, open, 400 - start, leave); if (!s) break; s.far += start; const x = s.box ? across(s.box, from, way) : null, take = x ? takes(s.box, x.inches) : Infinity, left = slowed(quick, bores({ ...bullet, fps: quick }), take); if (!(left > LEAST) || i > 3) { wall = s; break; } thin.push({ far: s.far, take, box: s.box, face: s.face, out: x.out, back: x.face }); quick = left; leave = [...leave, s.box]; start = s.far + .02; }
+    const most = wall?.far ?? 400, met = []; for (const t of course.targets) { if (gone(t)) continue; const l = local(t, from, way), hit = through(l.from, l.way, t.hold, most * 12); if (hit && hit.in < most * 12) met.push({ t, l, hit }); } for (const c of thin) met.push({ c, hit: { in: c.far * 12 } }); met.sort((a, b) => a.hit.in - b.hit.in);
+    let fps = bullet.fps; const hits = [], went = []; for (const { t, l, hit, c } of met) {
+      if (c) { fps = slowed(fps, bores({ ...bullet, fps }), c.take); if (!(fps > LEAST)) return { hits, thin: went, stop: { far: c.far, box: c.box, face: c.face } }; went.push(c); continue; }
       const w = wound({ ...bullet, fps }), thick = hit.out - hit.in, deep = Math.min(w.depth, thick), at = l.from.map((v, i) => v + l.way[i] * hit.in), end = l.from.map((v, i) => v + l.way[i] * (hit.in + deep)), out = w.depth > thick; hits.push({ target: t.id, at, end, zone: zone(at, end), deep, out, fps, wound: w, far: hit.in / 12 });
-      if (!out) return { hits, stop: null }; fps = slowed(fps, w.depth, thick); if (fps < 150) return { hits, stop: null };
+      if (!out) return { hits, thin: went, stop: null }; fps = slowed(fps, w.depth, thick); if (fps < 150) return { hits, thin: went, stop: null };
     }
-    return { hits, stop: wall };
+    return { hits, thin: went, stop: wall };
   }
   /** A line in the rooms, seen from a target: in inches, with the target's front toward -z. */
   function local(t, from, way) {
@@ -421,6 +442,6 @@
   /** What a line meets, and how far away the thing itself is there: for holes, a laser's dot and whatever falls. */
   function touch(course, from, way, open, most) { const m = meets(course, from, way, open, most); return m && { ...m, far: m.far + sunk(m, from, way) }; }
 
-  const core = { shapes, touch, sunk, MADE, SUNK, dice, stance, STANCE, ROOMS, TALL, THICK, DOOR, EYES, BODY, SHOWS, lay, roomAt, step, meets, clear, gel, MOLD, NECK, RISE, molded, through, zone, habit, wound, slowed, shoot, local, world, gone, HINGE, ARM, strike, done, mark, par, grade, total, run, aimAt, route, search, stands, LOW, LEAN, MOVES, inView, leanRoom, leanSide, corner, maneuver };
+  const core = { shapes, touch, sunk, MADE, SUNK, dice, stance, STANCE, ROOMS, TALL, THICK, DOOR, EYES, BODY, SHOWS, lay, roomAt, step, meets, clear, gel, MOLD, NECK, RISE, molded, through, zone, habit, wound, bores, takes, across, covers, slowed, LEAST, shoot, local, world, gone, HINGE, ARM, strike, done, mark, par, grade, total, run, aimAt, route, search, stands, LOW, LEAN, MOVES, inView, leanRoom, leanSide, corner, maneuver };
   if (typeof module === 'object') module.exports = core; root.CourseCore = core;
 })(globalThis);
