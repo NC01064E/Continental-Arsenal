@@ -778,6 +778,21 @@
   // No graphics chip, or a pretend one run by the processor, which would crawl: the page keeps its drawings.
   const chip = gl?.getExtension('WEBGL_debug_renderer_info'), maker = gl ? String(gl.getParameter(chip ? chip.UNMASKED_RENDERER_WEBGL : gl.RENDERER)) : '';
   if (!gl || /swiftshader|llvmpipe|softpipe|software|basic render/i.test(maker)) { gl?.getExtension('WEBGL_lose_context')?.loseContext(); root.Show = null; return; }
+  /** Gives back the memory of lists nobody reads any more, at once. Left alone they wait until the browser cleans up, and while a place opens or changes for another, hundreds of megabytes of them pile up: an iPhone closes the page for less. Sent through a door that is already shut they are gone too, for browsers that can't do it directly. */
+  const letGo = (...lists) => { for (const a of lists) { const b = a?.buffer ?? a; if (!(b instanceof ArrayBuffer) || b.byteLength < 32768) continue; try { if (b.transfer) b.transfer(0); else { const c = new MessageChannel(); c.port1.close(); c.port1.postMessage(0, [b]); } } catch { /* then the browser does it in its own time */ } } };
+  /**
+   * Work that makes millions of short lists of numbers is done to one side, by a worker of its own. There it has a small memory to itself, which the browser keeps tidy and takes back whole at the end; the page goes on moving; and a device with several cores does two such things at once. On the page itself the lists piled up faster than a busy phone could clear them away: 400 million bytes for a second or two, just when a place was opened.
+   * files: what the scripts are, as functions. Each is called with the worker's own globalThis. job: the text of a function from what it is sent to its answer. Gives null where there is no worker to be had, or it fails: then the page does the work itself.
+   */
+  const NOBODY = `(()=>{const no=new Proxy(function(){},{get:(t,k)=>k===Symbol.toPrimitive?()=>1:k==='then'?undefined:no,apply:()=>no});return no})()` /* stands in for a graphics chip: a worker has none, and needs none */;
+  let turn = Promise.resolve(); const helped = (...job) => LEAN ? turn = turn.then(() => helpNow(...job)) /* on a phone one after the other: two at once need twice the memory */ : helpNow(...job);
+  const helpNow = (files, job, data) => new Promise(ok => {
+    let w = null, url = ''; const end = r => { clearTimeout(late); w?.terminate(); if (url) URL.revokeObjectURL(url); ok(r); }, late = setTimeout(() => end(null), 60000);
+    try {
+      url = URL.createObjectURL(new Blob([files.map(f => `(${f})(self);`).join('\n').replace(/^/, `const NOBODY=${NOBODY};`), `onmessage=({data})=>{try{const r=(${job})(data),give=new Set(),find=(v,deep)=>{if(ArrayBuffer.isView(v))give.add(v.buffer);else if(v instanceof ArrayBuffer)give.add(v);else if(v&&deep&&typeof v==='object')for(const k in v)find(v[k],deep-1)};find(r,2);postMessage({r},[...give])}catch(e){postMessage({e:String(e)})}}`], { type: 'text/javascript' }));
+      w = new Worker(url); w.onmessage = ({ data: { r, e } }) => { if (e) console.warn('To one side:', e); end(r ?? null); }; w.onerror = e => { e.preventDefault?.(); end(null); }; w.postMessage(data);
+    } catch { end(null); }
+  });
   /* A phone or a tablet: it has a fraction of a computer's memory, and closes a page that takes too much of it. There, what is far bigger than its screen can show is made smaller. */
   const LEAN = !!root.matchMedia?.('(pointer: coarse)').matches || (navigator.deviceMemory ?? 8) <= 2;
   /* Where one value holds for a whole triangle (flat), the rules take it from its last corner, and Apple's chips take it from the first. To make up for that, Safari and every browser on an iPhone wrote the whole list of corners out again for each thing drawn, 8.7 MB for each person, and kept the copies: 1.5 GB, and an iPhone then closes the page. All three corners have the same value here, so the first one will do. */
@@ -1468,5 +1483,5 @@ layout(location=0)in vec3 p;uniform mat4 uSL,uW;uniform vec3 uOff;uniform float 
   }
   let coinFace = texture(new Uint8Array([0, 0, 0, 255]), 1, 1); const setCoin = c => { gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true); const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); coinFace = t; };
 
-  root.Show = { gl, glc, maker, lean: LEAN, progress, finished, ahead, simple: SIMPLE, model, draw, askHere, toneGLSL: FILM, place, laserOf, setCoin, cache, ready, begin, program, turned, rgb, LIGHT, RAIN, NEON, FLOOR };
+  root.Show = { gl, glc, maker, lean: LEAN, letGo, helped, progress, finished, ahead, simple: SIMPLE, model, draw, askHere, toneGLSL: FILM, place, laserOf, setCoin, cache, ready, begin, program, turned, rgb, LIGHT, RAIN, NEON, FLOOR };
 })(globalThis);

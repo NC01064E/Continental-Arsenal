@@ -1,7 +1,7 @@
 // The five places a contract can take you to, as plain data: what is drawn, what stops feet and rounds, where the light comes from, and where everybody comes in.
 // Nothing here draws. stage.js draws it, lib/bake.mjs works out its light ahead of time, and contract.js plays in it.
 // Feet: x to the right, y up, z ahead. A turn is a yaw, growing to the right. The lowest floor of every place is y = 0, and everything above that is in `levels`.
-(function (root) {
+(function mapsFile(root) {
   /* a value in the middle between two roundings comes out a hair above it in one browser and a hair below in the next, and a place whose numbers differ has no stored light there: so the middle is moved a little. What stops feet and rounds is no part of that, and stays as the main version rounds it */
   let MIDDLE = 1e-6; const TAU = Math.PI * 2, Q = Math.PI / 2, r3 = v => Math.round(v * 1000 + MIDDLE) / 1000 + 0, clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), mix = (a, b, t) => a + (b - a) * t;
   /** How high a foot can climb in one step, and how tall somebody is. A solid stops feet when its top is more than STEP above the floor there and its bottom is less than TALL above it. */
@@ -1794,6 +1794,6 @@
     return { sedan, van, bike, bag, form };
   }
 
-  const core = { LIST, lay, floorAt, roomAt, stops, stands, STEP, TALL };
+  const core = { file: mapsFile, LIST, lay, floorAt, roomAt, stops, stands, STEP, TALL };
   if (typeof module === 'object') module.exports = core; root.Maps = core;
 })(globalThis);

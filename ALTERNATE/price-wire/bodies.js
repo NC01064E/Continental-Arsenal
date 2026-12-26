@@ -1,6 +1,6 @@
 // The people in the five places: how they are built, how they move, where a round meets them, and how they fall. Math only, so node can test it. people.js draws them.
 // Everything is in feet. A person's own frame has x to their right, y up and z ahead, as the places have.
-(function (root) {
+(function bodiesFile(root) {
   const TAU = Math.PI * 2, clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), mix = (a, b, t) => a + (b - a) * t, smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); }, near = (v, to, rate, dt) => to + (v - to) * Math.exp(-rate * dt), turnTo = a => a - TAU * Math.round(a / TAU), bell = (a, b, c, x) => smooth(a, b, x) * (1 - smooth(b, c, x));
   const add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k], sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], len = a => Math.sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]), scale = (a, k) => [a[0] * k, a[1] * k, a[2] * k], unit = a => { const l = len(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; }, lerp = (a, b, t) => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)];
   /* A turn is nine numbers: where its own right, up and ahead point, one after the other. */
@@ -413,6 +413,6 @@
   const square = (v, u) => unit(sub(v, scale(u, dot(v, u))));
   const tr = R => [R[0], R[3], R[6], R[1], R[4], R[7], R[2], R[5], R[8]];
 
-  const core = { FIGURES, figureOf, cutOf, CUP, sips, CAST, BONES, B, UP, N, BUILDS, BASE, GUNS, GRIP, PT, STIFF, ACTS: Object.keys(ACTS), look, faceOf, make, place, move, jolt, kick, speak, breath, fall, volumes, shot, muzzle, swung, wears, hands, hers, math: { turned, back, times, pose, carry, between, unit, sub, add, cross, dot, len, scale, lerp } };
+  const core = { file: bodiesFile, FIGURES, figureOf, cutOf, CUP, sips, CAST, BONES, B, UP, N, BUILDS, BASE, GUNS, GRIP, PT, STIFF, ACTS: Object.keys(ACTS), look, faceOf, make, place, move, jolt, kick, speak, breath, fall, volumes, shot, muzzle, swung, wears, hands, hers, math: { turned, back, times, pose, carry, between, unit, sub, add, cross, dot, len, scale, lerp } };
   if (typeof module === 'object') module.exports = core; root.Bodies = core;
 })(globalThis);
