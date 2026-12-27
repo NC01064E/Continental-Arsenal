@@ -46,21 +46,21 @@
   /** Which of the people in the file somebody is, and the colors of their own: always the same for the same number. */
   function dressed(p, list) { const many = (list.by ??= list.reduce((o, q, i) => { ((o[q.kind] ??= [[], []])[q.sex]).push(i); return o; }, {}))[p.wear] ?? list.by.club, l = many[p.woman ? 1 : 0], n = p.look, of = (a, k) => a[Math.floor(n / k) % a.length], who = l[n % l.length], top = p.wear === 'swim' ? of(SWIM, 7) : p.wear === 'robe' ? of(ROBES, 7) : of(TOPS, 7), low = p.wear === 'swim' ? of(SWIM, 7) : of(LOWS, 53), k = .82 + (n >> 5 & 31) / 31 * .4, dark = list[who].dark ?? 0; return { who, top: [top[0] * k, top[1] * k, top[2] * k, top[3]], low: [...low], hair: of(dark ? HAIRS.slice(0, 2) : HAIRS, 331), skin: .90 + (n >> 9 & 15) / 15 * .18, size: p.size / (p.woman ? .925 : .985), flip: n >> 3 & 1 }; }
 
-  const STRIDE = 24 /* numbers for each of them */, FEET = { big: [13, 30], small: [8, 22] };
+  const LODS = 4, STRIDE = 24 /* numbers for each of them */, FEET = { big: [10, 17, 34], small: [5, 9, 22] } /* how far off each fineness goes */, MOST = { big: [6, 16], small: [1, 4] } /* and how many of the two finest there are at once */;
   /** Which half of a place in two halves these eyes see: [the near one, the far one]. */
   const halves = (h, eye) => !h ? [true, true] : eye[2] < h.z ? [true, false] : eye[1] > h.y || Math.abs(eye[0]) < h.x ? [false, true] : [true, true];
   /** Who is drawn how, this time: sorts everybody in view into the nearest, the middle and the far ones, by person. planes: only those in front of all of them, each [a, b, c, d]. Gives a list of { who, lod, n, from } and fills `to`. */
   function sorted(it, eye, planes, beat, how, to) {
-    const { crowd, file, rows } = it, [A, B] = FEET[it.small ? 'small' : 'big'], bins = it.bins; for (const b of bins) b.length = 0; let near = 0; const l = [], h = it.map?.throng?.halves, seen = halves(h, eye);
+    const { crowd, file, rows } = it, [Z, A, B] = FEET[it.small ? 'small' : 'big'], [M0, M1] = MOST[it.small ? 'small' : 'big'], bins = it.bins; for (const b of bins) b.length = 0; let near = 0; const l = [], h = it.map?.throng?.halves, seen = halves(h, eye);
     for (const p of crowd.list) { if (p.gone || h && !seen[p.at[2] < h.z ? 0 : 1]) continue; const x = p.at[0], y = p.at[1] + 3, z = p.at[2]; let out = false; for (const q of planes) if (q[0] * x + q[1] * y + q[2] * z + q[3] < -3.6) { out = true; break; } if (out) continue; const far = Math.hypot(x - eye[0], (y - eye[1]) * .8, z - eye[2]); if (far > (how === 'depth' ? 70 : 190)) continue; l.push([p, far]); }
-    if (how === 'color') l.sort((a, b) => a[1] - b[1]); const most = it.small ? 3 : 12; for (const [p, far] of l) { const d = p.dress ??= dressed(p, file), lod = how === 'far' ? 2 : how === 'depth' ? far < A ? 1 : 2 : far < A && near < most ? (near++, 0) : far < B ? 1 : 2; bins[d.who * 3 + lod].push(p); }
+    if (how === 'color') l.sort((a, b) => a[1] - b[1]); for (const [p, far] of l) { const d = p.dress ??= dressed(p, file), lod = how === 'far' ? 3 : how === 'depth' ? far < A ? 2 : 3 : far < A && near < M1 ? (near++, far < Z && near <= M0 ? 0 : 1) : far < B ? 2 : 3; bins[d.who * LODS + lod].push(p); }
     const out = []; let n = 0; bins.forEach((b, i) => { if (!b.length) return; const from = n; for (const p of b) {
       const d = p.dress, o = n++ * STRIDE, { loop, at } = crowd.phase(p, beat), [r0, m] = rows.rows[loop], f = at * m, i0 = Math.floor(f) % m, i1 = loop === 'start' ? Math.min(m - 1, i0 + 1) : (i0 + 1) % m, sex = file[d.who].sex * rows.n; if (p.loop !== loop) { p.was = p.loop ?? loop; p.loop = loop; p.turned = crowd.t; } const since = clamp((crowd.t - p.turned) / .28), [q0, qm] = rows.rows[p.was], back = since < 1 ? q0 + Math.floor(((beat - p.late + p.round) / (qm / STEPS) % 1 + 1) % 1 * qm) % qm : 0;
       to[o] = p.at[0]; to[o + 1] = p.at[1] + (p.lift ?? 0); to[o + 2] = p.at[2]; to[o + 3] = d.size; to[o + 4] = Math.cos(p.face); to[o + 5] = Math.sin(p.face); to[o + 6] = d.flip ? -1 : 1; to[o + 7] = d.who; to[o + 8] = sex + r0 + i0; to[o + 9] = sex + r0 + i1; to[o + 10] = f - Math.floor(f); to[o + 11] = since < 1 ? sex + back : -1; to[o + 12] = d.top[0]; to[o + 13] = d.top[1]; to[o + 14] = d.top[2]; to[o + 15] = d.top[3]; to[o + 16] = d.low[0]; to[o + 17] = d.low[1]; to[o + 18] = d.low[2]; to[o + 19] = d.skin; to[o + 20] = d.hair[0]; to[o + 21] = d.hair[1]; to[o + 22] = d.hair[2]; to[o + 23] = since;
-    } out.push({ who: Math.floor(i / 3), lod: i % 3, n: b.length, from }); }); return { calls: out, n };
+    } out.push({ who: Math.floor(i / LODS), lod: i % LODS, n: b.length, from }); }); return { calls: out, n };
   }
 
-  const core = { inflate, unpack, record, dressed, sorted, halves, DOES, STEPS, STRIDE, BONES, FEET };
+  const core = { inflate, unpack, record, dressed, sorted, halves, DOES, STEPS, STRIDE, BONES, FEET, MOST, LODS };
   if (node) module.exports = core; const Show = root.Show; if (!Show?.gl) { root.Throng = core; return; }
 
   /* ---------- on the graphics chip ---------- */
@@ -82,21 +82,21 @@ in vec3 vP,vN,vR;in vec2 vU;flat in vec4 vTop,vLow;flat in vec3 vHair;flat in fl
 ${root.Night?.SHOW ?? 'vec3 show(vec3 p,vec3 n){return vec3(0.);}'}
 vec3 nrm(vec3 v){return v*inversesqrt(max(dot(v,v),1e-12));}
 void main(){
-  int m=int(mod(vMat,256.)+.5);vec4 t=texture(uPics,vec3(vU,vWho));if(m==4&&t.a<.42||m==6&&t.a<.19)discard;/* a brow is a few fine hairs: from a few feet off no point of it is even half covered */
+  int m=int(mod(vMat,256.)+.5);vec4 t=texture(uPics,vec3(vU,vWho));float cover=1.;if(m==4||m==6){float cut=m==4?.42:.19,w=max(fwidth(t.a),.02);cover=uPlain>.5?clamp((t.a-cut)/w+.5,0.,1.):m==4?smoothstep(.12,.80,t.a+(fract(sin(floor(vU.x*700.)*12.99)*43758.5)-.5)*.35*(1.-t.a)):.85*smoothstep(.06,.42,t.a);if(cover<=(uPlain>.5?.5:.03))discard;}/* a brow is a few fine hairs: from a few feet off no point of it is even half covered */
   vec3 a=t.rgb*t.rgb,n=nrm(vN),v=nrm(uEye-vP);if(dot(n,v)<0.&&m!=5)n=mix(n,-n,m==1||m==4?1.:0.);float r=.55,sheen=0.,skin=0.,wet=0.;
-  if(m==4){a=t.rgb*vHair*1.5;r=.34;}else if(m==6)a=t.rgb*vHair*.8;else if(m==5){r=.06;a*=.62;}
+  if(m==4){a=t.rgb*vHair*1.5;r=.34;}else if(m==6)a=t.rgb*vHair*.8+.012;else if(m==5){r=.06;a*=.62;}
   else if(t.a<.38){a=a*vTop.rgb*1.75;r=mix(.78,.26,vTop.a);sheen=.5;}else if(t.a<.63){a=a*vLow.rgb*1.75;r=.62;sheen=.35;}else if(t.a<.88){a=a*vec3(.05,.046,.044);r=.30;}
   else{a*=vLow.a;skin=1.;r=.42;}
   /* the light of the place as it is there, more of it from where most comes from; then gun lights and shots, and the show over the floor */
   vec3 w=side(vP);float k=clamp(length(w),0.,.92),d=dot(n,w);vec3 c=air(vP),dif=c*max(.20,1.-k*.55+d*.95)*(.74+.26*n.y),spe=vec3(0.),f0=vec3(m==5?.05:.04);
   float low=smoothstep(-.4,3.2,vP.y-uFeet(vP.y));dif*=mix(.55,1.,low);
   dif+=show(vP,n)*mix(1.,.8,skin);vec3 q=vec3(0.);extra(vP,n,v,r*r,f0,dif,q);
-  vec3 h=nrm(nrm(w+vec3(0.,.25,0.))+v);float g=pow(max(dot(n,h),0.),mix(90.,9.,r))*mix(1.6,.18,r),e=pow(1.-max(dot(n,v),0.),4.),silk=sheen>.4?vTop.a:0.;
+  vec3 h=nrm(nrm(w+vec3(0.,.25,0.))+v);float g=pow(max(dot(n,h),0.),mix(90.,9.,r))*mix(1.6,.18,r);if(m==4){float th=dot(nrm(vec3(n.x*.25,-1.,n.z*.25)),h);g=.42*pow(max(1.-th*th,0.),16.)*max(dot(n,h),0.);}float e=pow(1.-max(dot(n,v),0.),4.),silk=sheen>.4?vTop.a:0.;
   /* cloth has a soft edge of its own color and next to no shine, unless it is satin; skin a little of both; hair a streak */
   vec3 rim=sheen>0.?a*1.6+.02:skin>.5?vec3(.07,.05,.045):vec3(.05);float strand=m==4?smoothstep(.10,.55,fract(sin(floor(vU.x*420.)*12.99)*43758.5)*.6+t.g*.6):1.,hard=sheen>0.?.02+.20*silk*silk:skin>.5?.10:m==5?.9:.16*strand;
   spe=c*(g*hard*k+e*rim*.55)+show(vP,nrm(reflect(-v,n)*.7+n*.5))*(m==4?.022*strand:m==5?.10:skin>.5?.014:.006+.11*silk*silk);spe+=q;
   if(skin>.5)dif*=mix(vec3(1.),vec3(1.10,.96,.90),e+.35*(1.-abs(d)));
-  o=vec4(haze(a*dif+spe,vP),1.);}`;
+  o=vec4(haze(a*dif+spe,vP),uPlain>.5?1.:cover);}`;
   const DARK = HEAD + 'in vec2 vU;flat in float vMat,vWho;uniform sampler2DArray uPics;void main(){int m=int(mod(vMat,256.)+.5);if(m==4&&texture(uPics,vec3(vU,vWho)).a<.4)discard;}';
   /** The soft dark patch where somebody's feet take the light from the floor. */
   const PATCH = [HEAD + 'layout(location=5)in vec4 iAt;uniform mat4 uP;out vec2 vQ;void main(){int k=gl_VertexID;vec2 q=vec2((k==1||k==2||k==4)?1.:-1.,(k>1&&k!=3)?1.:-1.);vQ=q;gl_Position=uP*vec4(iAt.x+q.x*1.55,iAt.y+.035,iAt.z+q.y*1.55,1.);}', HEAD + 'in vec2 vQ;out vec4 o;void main(){float r=dot(vQ,vQ);if(r>1.)discard;o=vec4(0.,0.,0.,.52*pow(1.-r,1.6));}'];
@@ -117,7 +117,7 @@ void main(){int j=gl_VertexID/6,k=gl_VertexID%6;float e=(k==2||k==4||k==5)?1.:0.
     for (const q of file) {
       const { verts, index } = unpack(q); q.d = ''; const v = gl.createBuffer(), i = gl.createBuffer(); gl.bindVertexArray(null); gl.bindBuffer(gl.ARRAY_BUFFER, v); gl.bufferData(gl.ARRAY_BUFFER, verts, gl.STATIC_DRAW); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, i); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, index, gl.STATIC_DRAW); gl.bindBuffer(gl.ARRAY_BUFFER, null); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, null); own.bufs.push(v, i);
       const blob = new Blob([Uint8Array.from(atob(q.pic), c => c.charCodeAt(0))], { type: 'image/webp' }); q.pic = ''; const im = await createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none', ...Z < 768 ? { resizeWidth: Z, resizeHeight: Z, resizeQuality: 'high' } : null }); gl.activeTexture(gl.TEXTURE0 + UP); gl.bindTexture(gl.TEXTURE_2D_ARRAY, own.tex); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, list.length, Z, Z, 1, gl.RGBA, gl.UNSIGNED_BYTE, im); im.close();
-      const from = [0, q.t[0] * 6, (q.t[0] + q.t[1]) * 6]; list.push({ id: q.id, sex: q.sex, kind: q.kind, dark: /^(w1|w3|m1|m4|s1|r1)$/.test(q.id) ? 1 : 0, v, i, lods: q.t.map((n, k) => ({ n: n * 3, from: from[k] })), vao: null }); await new Promise(ok => setTimeout(ok, 0));
+      const from = q.t.map((_, k) => q.t.slice(0, k).reduce((a, b) => a + b, 0) * 6); list.push({ id: q.id, sex: q.sex, kind: q.kind, dark: /^(w1|w3|m1|m4|s1|r1)$/.test(q.id) ? 1 : 0, v, i, lods: q.t.map((n, k) => ({ n: n * 3, from: from[k] })), vao: null }); await new Promise(ok => setTimeout(ok, 0));
     }
     gl.activeTexture(gl.TEXTURE0 + UP); gl.bindTexture(gl.TEXTURE_2D_ARRAY, own.tex); gl.generateMipmap(gl.TEXTURE_2D_ARRAY); const r = await slowly(record(root.Bodies, root.Crowd)); own.rows = { rows: r.rows, n: r.n }; own.hand = r.hand;
     own.bones = gl.createTexture(); picture(UB, gl.TEXTURE_2D, own.bones, [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, BONES * 3, r.n * 2); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, BONES * 3, r.n * 2, gl.RGBA, gl.FLOAT, r.all); gl.activeTexture(gl.TEXTURE0);
@@ -130,14 +130,14 @@ void main(){int j=gl_VertexID/6,k=gl_VertexID%6;float e=(k==2||k==4||k==5)?1.:0.
     at(0, 4, gl.SHORT, true, 0); at(1, 3, gl.BYTE, true, 8); at(2, 2, gl.UNSIGNED_SHORT, true, 12); gl.enableVertexAttribArray(3); gl.vertexAttribIPointer(3, 3, gl.UNSIGNED_BYTE, 24, 16); at(4, 3, gl.UNSIGNED_BYTE, true, 20); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, q.i); for (let i = 5; i < 11; i++) { gl.enableVertexAttribArray(i); gl.vertexAttribDivisor(i, 1); } gl.bindVertexArray(null); return a;
   }
   const planesOf = m => [[0, 1], [0, -1], [1, 1], [1, -1]].map(([k, s]) => { const p = [0, 1, 2, 3].map(i => m[i * 4 + 3] + s * m[i * 4 + k]), l = Math.hypot(p[0], p[1], p[2]) || 1; return p.map(v => v / l); });
-  const open = ({ crowd, small = false, map = null }) => crowd ? { crowd, small, map, get file() { return made?.list; }, get rows() { return made?.rows; }, bins: Array.from({ length: 64 * 3 }, () => []), beat: 0, tris: 0, levels: [...new Set((map?.levels ?? []).map(l => l.y ?? 0))] } : null;
+  const open = ({ crowd, small = false, map = null }) => crowd ? { crowd, small, map, get file() { return made?.list; }, get rows() { return made?.rows; }, bins: Array.from({ length: 64 * LODS }, () => []), beat: 0, tris: 0, levels: [...new Set((map?.levels ?? []).map(l => l.y ?? 0))] } : null;
   /** Everybody in view. s.uP and s.eye say from where; s.tell and s.glsl give the light of the place; it.beat is the music's. */
   function draw(it, s, how = 'color') {
     if (!it || !made || !ask(s.glsl)) return 0; if (much.length < it.crowd.list.length * STRIDE) much = new Float32Array(it.crowd.list.length * STRIDE); if (how === 'shadow') return over(it, s); const r = sorted(it, s.eye, planesOf(s.uP), it.beat, how, much); if (!r.n) return 0;
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer); gl.bufferData(gl.ARRAY_BUFFER, much.subarray(0, r.n * STRIDE), gl.STREAM_DRAW); gl.activeTexture(gl.TEXTURE0 + UB); gl.bindTexture(gl.TEXTURE_2D, made.bones); gl.activeTexture(gl.TEXTURE0 + UP); gl.bindTexture(gl.TEXTURE_2D_ARRAY, made.tex); gl.disable(gl.CULL_FACE); let was = null, tris = 0;
-    for (const lod of [0, 1, 2]) for (const c of r.calls) { if (c.lod !== lod) continue; const g = asked.done[how === 'depth' ? 'dark' : lod ? 'plain' : 'fine']; if (g !== was) { gl.useProgram(g.p); was = g; if (how === 'depth') gl.uniformMatrix4fv(g.u.uP, false, s.uP); else { s.tell(g.u); if (g.u.uP) gl.uniformMatrix4fv(g.u.uP, false, s.uP); if (g.u.uEye) gl.uniform3fv(g.u.uEye, s.eye); if (g.u.uLevels) gl.uniform1fv(g.u.uLevels, [0, 1, 2, 3, 4].map(i => [3, 13, 15, 16.7, 28][i])); root.Night?.tell?.(g.u, it.show); } }
+    for (let lod = 0; lod < LODS; lod++) for (const c of r.calls) { if (c.lod !== lod) continue; const g = asked.done[how === 'depth' ? 'dark' : lod > 1 ? 'plain' : 'fine']; if (g !== was) { gl.useProgram(g.p); was = g; if (how === 'depth') gl.uniformMatrix4fv(g.u.uP, false, s.uP); else { s.tell(g.u); if (g.u.uP) gl.uniformMatrix4fv(g.u.uP, false, s.uP); const soft = how === 'color' && lod < 2; if (g.u.uPlain) gl.uniform1f(g.u.uPlain, soft ? 0 : 1); if (soft) gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); else gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE); if (g.u.uEye) gl.uniform3fv(g.u.uEye, s.eye); if (g.u.uLevels) gl.uniform1fv(g.u.uLevels, [0, 1, 2, 3, 4].map(i => [3, 13, 15, 16.7, 28][i])); root.Night?.tell?.(g.u, it.show); } }
       const q = made.list[c.who], l = q.lods[lod]; gl.bindVertexArray(vaoOf(q)); gl.bindBuffer(gl.ARRAY_BUFFER, buffer); for (let i = 0; i < 6; i++) gl.vertexAttribPointer(5 + i, 4, gl.FLOAT, false, STRIDE * 4, c.from * STRIDE * 4 + i * 16); gl.drawElementsInstanced(gl.TRIANGLES, l.n, gl.UNSIGNED_SHORT, l.from, c.n); tris += l.n / 3 * c.n; }
-    gl.bindVertexArray(null); gl.bindBuffer(gl.ARRAY_BUFFER, null); gl.activeTexture(gl.TEXTURE0); it.tris = tris; it.drawn = r.n; return tris;
+    gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE); gl.bindVertexArray(null); gl.bindBuffer(gl.ARRAY_BUFFER, null); gl.activeTexture(gl.TEXTURE0); it.tris = tris; it.drawn = r.n; return tris;
   }
   /* what goes on top once everybody is drawn: the patches on the floor, and glasses. The rows of the last picture in color are still there, the nearest first in each group */
   let laid = null, stuff2 = null, few2 = new Float32Array(0);
