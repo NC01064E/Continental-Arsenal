@@ -126,7 +126,26 @@
   const through = (a, times, swung = 1, mag = false) => { const up = smooth(.2, .48, a); return { dim: smooth(.08, .28, a), veil: up * (mag ? smooth(0, .33, swung) : smooth(1.05, 1.4, times)), open: mag ? smooth(.54, .86, a) * smooth(.5, 1, swung) : times > 1.05 ? smooth(.54, .86, a) : smooth(.3, .7, a) }; };
   /** For raise(), while a magnifier comes in or goes: from the sight behind which it stands to its own glass. */
   const swap = (w, v, fit, AF1) => { const s = of(w, v, false), t = of(w, v, true); return s && t ? { s, to: { s: t, wide: .80 * Math.min(1, v.mag.view * v.mag.times / 22.5) * fit, k: smooth(0, 1, v.swung), AF1 } } : {}; };
-  const core = { of, level, raise, through, swap, own, IRONS, OTHERS, ownOf, glassOf, ironsOf, dressed, railsOf, IN, ZOOM }; root.Aims = core; if (typeof module === 'object' && module.exports) module.exports = core;
+  /* ---------- foreshortening ---------- */
+  // The rooms are seen through a wide lens, 73 degrees from top to bottom. A hand is only a foot or two from your eye, so through that lens the near end of a sleeve looks almost twice as wide as the wrist, and the back of a rifle swells.
+  // So gun and arms get a longer lens and stand back just as far as keeps the front hand the size it was. What is nearer than that hand gets smaller, what is farther a little larger. The way to do it in a film is to step back and zoom in.
+  const LENS = 1.35, EDGE = 1.08, HEEL = 230, leaning = new WeakMap();
+  /** Whether a gun is held against the shoulder: its butt is beside your eye, not out in front of you like a pistol's. */
+  function against(hold) { const st = hold?.stand; if (!st?.ready) return false; if (!leaning.has(hold)) { const W = A().placed(A().carried(st, A().carryNow(st))); leaning.set(hold, W[2] * st.mid[0] + W[6] * st.mid[1] + W[14] < .25); } return leaning.get(hold); }
+  /**
+   * W: the weapon's place, hold: how it is held, a: how far the sights are up, F: the lens of the room, asp: the picture's width over its height.
+   * Gives r, how much longer the lens is, and z, how far everything stands back. At the sights both are gone: there the lens belongs to the sight.
+   * Standing back would bring the end of a stock into the picture that belongs beside your face. So the lens is only as long as keeps it just outside (EDGE), and as it was when the stock can be seen anyway, as on the run.
+   */
+  function back({ W, hold, a = 0, by = LENS, F = 1.35, asp = 1.6 }) {
+    const deep = q => q?.M ? W[2] * q.M[9] - W[6] * q.M[10] + W[10] * q.M[11] + W[14] : 0, far = Math.max(0, deep(hold?.right), deep(hold?.left)); let most = by;
+    if (far > 0 && against(hold)) for (const up of [HEEL, HEEL / 2, 0]) {
+      const [mx, my] = hold.stand.mid, p = [0, 1, 2].map(i => W[i] * mx + W[4 + i] * (my - up) + W[12 + i]), out = v => EDGE * far > v ? EDGE * (far - p[2]) / (EDGE * far - v) : by;
+      most = Math.min(most, Math.max(out(Math.abs(p[0]) * F / asp), out(Math.abs(p[1]) * F)));
+    }
+    const r = 1 + (clamp(most, 1, by) - 1) * (1 - smooth(0, .8, a)); return { r, z: far * (r - 1) };
+  }
+  const core = { back, LENS, of, level, raise, through, swap, own, IRONS, OTHERS, ownOf, glassOf, ironsOf, dressed, railsOf, IN, ZOOM }; root.Aims = core; if (typeof module === 'object' && module.exports) module.exports = core;
   if (typeof document === 'undefined' || !root.Show?.gl) return;
 
   /* ---------- 2. the look through it ---------- */
