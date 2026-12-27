@@ -9,13 +9,18 @@
   const up = document.querySelector('script[src$="price-wire/feed.js"]')?.getAttribute('src').replace('price-wire/feed.js', '') ?? ''; if (up) photoAt = (t, size) => { const u = pagePhoto(t, size); return /^https?:/.test(u) ? u : up + u; };   // ALTERNATE is one folder down, and the photos are where the prices are
 
   /* ---------- sound ---------- */
-  let kit = null, ear = null, level = 0, kitOut = null, din = null, tone = null; const bytes = new Uint8Array(64);
-  /** The sound kit, or null while there should be no sound. Nothing is played into a stopped context: it would all come out at once on the first click. */
+  let hushed = false, kit = null, ear = null, level = 0, kitOut = null, din = null, tone = null; const bytes = new Uint8Array(64);
+  /** Whether there should be sound now. In the contracts, the rooms and at the range that is their own setting, which is on until somebody turns it off: a game that says nothing seems broken. Everywhere else it is the button at the top of the page. */
+  const hears = window.hears = what => { if (!window.Train?.sound || !(Train.now() || Game.now?.())) return S.sound; const how = Train.sound.how; return what === 'music' ? !how : how !== 'off'; };
+  /** The sound kit, or null while there should be no sound. A browser lets a page make a sound once somebody has clicked it or pressed a key, at any time before; buttons on a controller don't count. Nothing is played into a context that isn't running yet: it would all come out at once on the first click. */
   const sounds = () => {
-    if (!S.sound || !window.Foley || document.hidden) return null; const pressed = navigator.userActivation?.isActive ?? true; if (!kit && !pressed) return null;
+    if (!hears() || !window.Foley || document.hidden) return null; const ua = navigator.userActivation, pressed = ua?.isActive ?? true; if (!kit && !(ua?.hasBeenActive ?? true)) return null;
     if (!kit) { audio ??= new AudioContext(); const g = audio.createGain(), top = audio.createDynamicsCompressor(); g.gain.value = .8; top.threshold.value = -10; top.ratio.value = 12; top.attack.value = .002; top.release.value = .12; g.connect(top).connect(audio.destination); kitOut = g; kit = Foley(audio, g); kit.boom({ gain: 0 }); }
-    if (audio.state !== 'running') { if (!pressed) return null; audio.resume().catch(() => {}); } return kit;
+    if (hushed) { hushed = false; kitOut.gain.setTargetAtTime(.8, audio.currentTime, .03); } if (audio.state !== 'running') { audio.resume().catch(() => {}); if (!pressed) return null; } return kit;
   };
+  /** A game was opened or left, or its sound setting changed. An iPhone with its ring switch off plays a page's sounds only when the page says that they are what it is there for. */
+  function heard() { const on = hears(), play = !!(window.Train?.now?.() || window.Game?.now?.()); try { if (navigator.audioSession) navigator.audioSession.type = on && play ? 'playback' : 'auto'; } catch { /* an older one */ } if (on) sounds(); else if (kitOut) { hushed = true; kitOut.gain.setTargetAtTime(0, audio.currentTime, .05); } music(); }
+  for (const t of ['click', 'keydown', 'touchend']) addEventListener(t, () => { if (hears() && audio?.state !== 'running') sounds(); }, true);
   const cue = (name, o) => { const k = sounds(); if (k?.[name]) try { k[name](o); } catch { /* the page is fine without it */ } };
   ping = () => cue('coin');
   /** The sounds of a place, through the same way out as every other sound. Null while there should be none. */
@@ -25,7 +30,7 @@
   let lastFlap = 0; flap = (el, text) => { const was = $$('i', el).map(i => i.textContent).join(''); pageFlap(el, text); if (was && was !== text && performance.now() - lastFlap > 400) { lastFlap = performance.now(); if (S.sound) for (let i = 0; i < 7; i++) cue('flap', { at: audio?.currentTime + i * .062, gain: .5 }); } };
   /** How hard the bass is hitting right now, 0 to 1, so the tubes can breathe with the music. */
   function beat() {
-    if (!mix || !S.sound || mix.ctx.state !== 'running') return 0; if (!ear) { ear = mix.ctx.createAnalyser(); ear.fftSize = 512; ear.smoothingTimeConstant = .55; mix.out.connect(ear); }
+    if (!mix || !hears('music') || mix.ctx.state !== 'running') return 0; if (!ear) { ear = mix.ctx.createAnalyser(); ear.fftSize = 512; ear.smoothingTimeConstant = .55; mix.out.connect(ear); }
     ear.getByteFrequencyData(bytes); const now = (bytes[1] + bytes[2] + bytes[3]) / 765; level = Math.max(now, level * .9); return Math.max(0, now - level * .72) * 3.2 * now;
   }
 
@@ -98,7 +103,7 @@
   const overlay = (say, buttons) => html`<canvas class="solid" aria-hidden="true"></canvas><canvas class="ink" aria-hidden="true"></canvas><dl class="hud" hidden>${[['far', 'Distance'], ['fps', 'Speed'], ['ftlb', 'Energy'], ['drop', 'Drop'], ['time', 'Time']].map(([k, t]) => html`<div><dt>${t}</dt><dd class="num" data-hud="${k}"></dd></div>`)}</dl>
     <div class="lab" hidden><p class="lab-name"></p><dl class="hud"></dl><p class="lab-clock" aria-hidden="true"><b class="num"></b></p></div><figure class="arc" hidden><svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><path class="way"/><path class="gone"/></svg><i></i><figcaption></figcaption></figure>
     <div class="shot-bar"><p class="shot-say" ${new Safe(say)} role="status"></p>${buttons}</div>`;
-  if (window.Train) Train.tools = { drawingOf, takeOf: (b, a) => takeOf(b, a), sceneOf, doesOf, hue, HEX, fires: b => fires(b), cue, din: dinOf, tune, warm: () => warm() };   // what the training rooms need of this file
+  if (window.Train) Train.tools = { drawingOf, takeOf: (b, a) => takeOf(b, a), sceneOf, doesOf, hue, HEX, fires: b => fires(b), cue, din: dinOf, tune, heard, warm: () => warm() };   // what the training rooms need of this file
   const takeOf = (b, a) => ({ id: b.id, g: drawingOf(b, a), acc: HEX[hue(b)], rows: a.rows, yd: dials(b).at / 3, bullet: slugOf(a), sight: sightOf(b, a) });
   /** Keeps what's over the picture in step with the film. Gives the shot's onTick. */
   function teller(box, b, yd, seen) {

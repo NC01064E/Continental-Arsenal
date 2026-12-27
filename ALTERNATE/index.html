@@ -590,7 +590,7 @@ function ping() {
     It is one long mix, cut on the bar into the pieces in price-wire/set. Each piece is timed to the exact sample after
     the one before, so the beat never slips; after the last piece it carries on from piece `back`, for ever. */
 let mix;
-const wantsMusic = () => S.sound && !document.hidden;
+const wantsMusic = () => (window.hears ? window.hears('music') : S.sound) && !document.hidden;   // cinema.js knows whether a game is on, which has a sound setting of its own
 const script = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = () => { s.remove(); ok(); }; s.onerror = no; document.head.append(s); });
 async function piece(ctx, n) {
   await script(`../price-wire/set/${n}.js`); const raw = atob(PRICE_SET[n]); delete PRICE_SET[n];
