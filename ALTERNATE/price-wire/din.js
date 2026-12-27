@@ -1,4 +1,4 @@
-/* din.js: what you hear in the five places and from the people in them. Web Audio only, made here, nothing sampled. foley.js makes what is in
+/* din.js: what you hear in the places of a contract and from the people in them. Web Audio only, made here, nothing sampled. foley.js makes what is in
    your own hands: your shots, brass, bolts, coins and heartbeat. This makes everything that has a place around you.
 
    const din = Din(ctx, out);
@@ -101,7 +101,7 @@
   const ROOMS = {
     depths: { secs: 2.1, top: 2700, end: 380, taps: [[.012, .65], [.029, .52], [.054, .45], [.091, .32]], level: .72 },
     club: { secs: .95, top: 2200, end: 420, taps: [[.013, .5], [.027, .4], [.044, .3]], level: .55 }, hotel: { secs: 2.3, top: 3600, end: 700, taps: [[.019, .6], [.034, .5], [.058, .42], [.083, .3]], level: .85 }, glass: { secs: 1.7, top: 4400, end: 1100, taps: [[.008, .7], [.015, .6], [.024, .5], [.037, .4]], level: .75 },
-    under: { secs: 3.9, top: 2300, end: 300, taps: [[.011, .7], [.026, .55], [.061, .5], [.118, .42], [.19, .3]], level: 1 }, street: { secs: 1.5, top: 1900, end: 300, taps: [[.052, .9], [.117, .7], [.203, .5], [.34, .3]], level: .8, open: true }, medina: { secs: 1.1, top: 2900, end: 480, taps: [[.021, .7], [.047, .5], [.092, .34], [.16, .2]], level: .6, open: true },
+    under: { secs: 3.9, top: 2300, end: 300, taps: [[.011, .7], [.026, .55], [.061, .5], [.118, .42], [.19, .3]], level: 1 }, street: { secs: 1.5, top: 1900, end: 300, taps: [[.052, .9], [.117, .7], [.203, .5], [.34, .3]], level: .8, open: true }, medina: { secs: 1.1, top: 2900, end: 480, taps: [[.021, .7], [.047, .5], [.092, .34], [.16, .2]], level: .6, open: true }, kasane: { secs: 1.8, top: 3900, end: 760, taps: [[.014, .6], [.029, .5], [.051, .4], [.088, .28]], level: .72 },
     /** Any small room: the walls are so near that the echo is one hard slap, and gone. */
     near: { secs: .42, top: 2900, end: 650, taps: [[.004, .7], [.0075, .6], [.012, .5], [.019, .35]], level: .9 },
   };
@@ -188,6 +188,14 @@
     /** A knife out of its sheath, somewhere near you. Drier and smaller than the sword in foley.js. */
     blade: { len: () => .40, first: 5, loud: () => .12, wet: () => .4, make(v) { const k = v.vary(1, .06), steel = v.metal([[2050 * k, .26, .055], [3120 * k, .18, .035], [1210 * k, .12, .03]]); v.air([[0, 0], [.10, .10], [.13, .01], [.15, 0]], v.filter('bandpass', [[0, 1100], [.13, 2700]], 1.4)); v.air([[0, 0], [.10, .006], [.13, 0]], steel); v.hit(steel, .125, .55, .25); } },
     /** An edge going through the air past you. */
+    /* a long blade leaves its sheath: a scrape that climbs, and then it rings a little */
+    draw: { len: () => .62, first: 5, loud: () => .14, wet: () => .4, make(v) { const k = v.vary(1, .06), steel = v.metal([[1720 * k, .30, .05], [2870 * k, .24, .035], [4310 * k, .16, .018]]); v.air([[0, 0], [.03, .10], [.24, .22], [.27, .02], [.30, 0]], v.filter('bandpass', [[0, 1500 * k], [.26, 4200 * k]], 1.8)); v.air([[0, 0], [.05, .008], [.25, .014], [.28, 0]], steel); v.hit(steel, .27, .5, .2); } },
+    /* two blades meet: hard and bright, and gone within half a second. hard: how squarely */
+    clash: { len: () => .70, first: 7, loud: () => .30, wet: () => .5, make(v) { const k = v.vary(1, .07), steel = v.metal([[1380 * k, .20, .07], [2240 * k, .26, .055], [3570 * k, .20, .032], [5130 * k, .10, .016]]); v.hit(steel, 0, 1.2, .25); v.hit(steel, .028, .5, .25); v.air([[0, 0], [.002, .34], [.03, .05], [.07, 0]], v.filter('highpass', 2600, .8)); v.tone('triangle', [[0, 210 * k], [.05, 120 * k]], [[0, 0], [.003, .30], [.06, .02], [.09, 0]]); } },
+    /* heavy cloth, moved fast: somebody drops from above, or goes away */
+    rustle: { len: () => .52, first: 4, loud: () => .16, wet: () => .3, make(v) { const k = v.vary(1, .1); v.air([[0, 0], [.04, .35], [.10, .10], [.17, .42], [.26, .12], [.36, .20], [.50, 0]], v.filter('bandpass', [[0, 620 * k], [.2, 1150 * k], [.5, 480 * k]], .7)); } },
+    /* a small charge of smoke goes off: a dull knock, and then it hisses out */
+    pop: { len: () => 1.1, first: 6, loud: () => .24, wet: () => .4, make(v) { const k = v.vary(1, .08); v.tone('sine', [[0, 170 * k], [.10, 62 * k]], [[0, 0], [.004, .7], [.10, .10], [.16, 0]]); v.air([[0, 0], [.004, .5], [.05, .12], [.3, .10], [1.05, 0]], v.filter('lowpass', [[0, 2600 * k], [.15, 900 * k], [1.05, 380]], .7)); } },
     swing: { len: () => .30, first: 6, loud: () => .25, wet: () => .1, make(v) { const k = v.vary(1, .08), by = l => [[0, 0], [.08, l * .25], [.14, l], [.20, l * .3], [.29, 0]]; v.air(by(.62), v.filter('bandpass', [[0, 500 * k], [.14, 1500 * k], [.29, 620 * k]], 1.3)); v.air(by(.42), v.filter('lowpass', [[0, 160], [.14, 420], [.29, 180]], .7)); } },
     /** Breath knocked out of someone: short and low, mostly air. high: a higher voice. */
     groan: { reach: () => 14, len: () => .46, first: 5, loud: () => .16, wet: () => .4, make(v, { high = false }) {
@@ -220,6 +228,14 @@
     clock: { reach: () => 24, len: () => .11, first: 0, loud: () => .04, wet: () => .8, make(v, { tock = false }) { const k = (tock ? .84 : 1) * v.vary(1, .01), box = v.metal([[395 * k, .045, .13], [860 * k, .028, .11], [1720 * k, .012, .07]]); v.hit(box, 0, 1, .35); v.hit(box, .012, .35, .4); } },
     /** A dove on a ledge: three soft notes, the middle one long. */
     dove: { len: () => 1.7, fade: .1, first: 1, loud: () => .05, wet: () => .9, make(v) { const k = v.vary(1, .07), to = v.filter('lowpass', 1100, .6); for (const [s, n, a, b, l] of [[0, .22, 430, 470, .05], [.34, .62, 500, 440, .075], [1.12, .34, 440, 410, .05]]) v.tone('sine', [[s, a * k], [s + n * .4, b * k * 1.04], [s + n, b * k]], [[s, 0], [s + n * .3, l], [s + n * .7, l * .8], [s + n, 0]], to); } },
+    /** A tube of bamboo in the garden that fills, tips, and comes back down on its stone: one hollow knock. */
+    bamboo: { reach: () => 30, len: () => .55, first: 1, loud: () => .06, wet: () => 1.1, make(v) { const k = v.vary(1, .03); v.air([[0, 0], [.05, .05], [.17, .02], [.20, 0]], v.filter('bandpass', [[0, 700], [.2, 1200]], .8)); const tube = v.metal([[318 * k, .075, .34], [742 * k, .040, .16], [1240 * k, .018, .06]]); v.hit(tube, .21, 1, .5); v.hit(tube, v.vary(.34, .04), .28, .6); } },
+    /** A door that slides by itself: a felt seal letting go, a small motor, a soft stop. wood: heavier and hollower. */
+    glide: { reach: () => 14, len: () => .78, first: 2, loud: () => .07, wet: () => .6, make(v, { open = true, wood = false }) { const k = v.vary(wood ? .78 : 1, .04), n = open ? .46 : .62; v.air([[0, 0], [.03, .20], [.08, .07], [n, .09], [n + .05, .02], [.76, 0]], v.filter('bandpass', [[0, 420 * k], [.1, 760 * k], [n, 520 * k]], .8)); v.tone('sine', [[0, 96 * k], [.12, 148 * k], [n, 128 * k]], [[0, 0], [.06, .028], [n, .022], [n + .04, 0]]); v.hit(v.metal([[210 * k, .035, .20], [480 * k, .02, .10]]), n, .7, 1); } },
+    /** Clear glass turning white, and back: hardly more than a breath. */
+    milk: { reach: () => 9, len: () => .5, first: 0, loud: () => .03, wet: () => .4, make(v) { const k = v.vary(1, .05); v.air([[0, 0], [.10, .10], [.30, .05], [.48, 0]], v.filter('bandpass', [[0, 900 * k], [.45, 2100 * k]], 1.6)); } },
+    /** One of the carriers of trays: two soft notes when it stops for you, one when it goes on. */
+    chirp: { reach: () => 12, len: () => .5, first: 1, loud: () => .04, wet: () => .5, make(v, { stop = true }) { const k = v.vary(1, .01); for (const [s, hz] of stop ? [[0, 659], [.13, 494]] : [[0, 587]]) v.tone('sine', hz * k, [[s, 0], [s + .02, .05], [s + .10, .022], [s + .32, 0]]); } },
     clink: { len: () => .34, first: 0, loud: () => .04, wet: () => .4, make(v) { const k = v.vary(1, .18), g = v.metal([[1890 * k, .16, .045], [2630 * k, .11, .030], [3890 * k, .05, .012]]); v.hit(g, 0, 1, .3); if (v.roll() < .5) v.hit(g, v.vary(.09, .4), .5, .3); } },
     train: { len: () => 11, fade: 2, first: 1, loud: () => .06, wet: () => .7, make(v) { const n = 11, k = v.vary(1, .06), far = v.pan([[0, -.5], [n, .5]], v.filter('highpass', 28, .7)), by = l => [[0, 0], [2, l * .25], [5, l], [7, l * .8], [n, 0]]; v.air(by(1.3), v.filter('lowpass', [[0, 80], [5, 175], [n, 75]], .7, far), .35); v.tone('triangle', [[0, 38 * k], [5, 47 * k], [n, 36 * k]], by(.030), far); const rail = v.level(1, v.filter('lowpass', 260, 1.2, far)); for (let s = 2.1; s < 9.3; s += v.vary(.78, .02)) for (const x of [0, .16]) { const l = Math.sin(Math.PI * (s - 1.6) / 8.6) * .16; v.air([[s + x, 0], [s + x + .012, l], [s + x + .09, 0]], rail, .4); } } },
     thunder: { len: () => 7.5, fade: 2, first: 1, loud: () => .08, wet: () => .6, make(v) { const n = 7.5, rolls = [[0, 0]], far = v.pan(v.vary(0, 0) + (v.roll() - .5) * .9, v.filter('highpass', 26, .7)); for (let s = .25, l = 1; s < n - 1.4; s += v.vary(.62, .45), l *= v.vary(.80, .14)) rolls.push([s, l], [s + v.vary(.24, .3), l * v.vary(.42, .3)]); v.air([...rolls, [n, 0]].map(([s, l]) => [s, l * 1.15]), v.filter('lowpass', [[0, 240], [n * .4, 130], [n, 60]], .7, far), [[0, .5], [n, .16]]); } },
@@ -239,6 +255,7 @@
     under: { beds: [{ name: 'gutter', level: .13 }, { name: 'low', level: .20 }, { name: 'air', level: .07 }], now: [{ name: 'drip', every: [.35, 2.6], far: [6, 55], gain: 1 }, { name: 'train', every: [26, 58], gain: .42, soon: 7 }] },
     street: { beds: [{ name: 'rain street', level: .27 }, { name: 'rain awning', level: .15 }, { name: 'gutter', level: .10 }, { name: 'low', level: .13 }], now: [{ name: 'siren', every: [30, 75], gain: 1, soon: 12 }, { name: 'thunder', every: [34, 90], gain: .6, soon: 20 }] },
     medina: { beds: [{ name: 'talk', level: .10, crowd: true }, { name: 'fountain', level: .30, spot: 'fountain' }, { name: 'air', level: .12 }], now: [{ name: 'dove', every: [6, 19], far: [18, 60], gain: .9, soon: 4 }, { name: 'clink', every: [9, 30], far: [14, 50], gain: .4, crowd: true }] },
+    kasane: { beds: [{ name: 'rain street', level: .15 }, { name: 'rain glass', level: .10 }, { name: 'fountain', level: .22, spot: 'stream' }, { name: 'talk', level: .06, crowd: true }, { name: 'air', level: .07 }], now: [{ name: 'bamboo', every: [17, 34], far: [24, 60], gain: .9, soon: 9 }, { name: 'drip', every: [2.5, 8], far: [8, 40], gain: .5 }, { name: 'thunder', every: [48, 100], gain: .30, soon: 26 }] },
   };
   /** The loops. Each: how to make it, and what is in its way. */
   const LOOPS = {
@@ -302,6 +319,7 @@
        */
       async place(id, { rooms = [], spots = {} } = {}) {
         din.stop(); const turn = ++asked, P = PLACES[id] ?? { beds: [], now: [] }, make = [['noise', noise], [`answer ${id}`, c => answer(c, id)], ['answer near', c => answer(c, 'near')], ['shards', c => shards(c, false)], ['shards!', c => shards(c, true)], ...id === 'club' ? [['panic', c => talkers(c, PANIC)]] : [], ...P.beds.map(b => [b.name, LOOPS[b.name].make])]; let since = performance.now();
+        if (din.lean ?? root.Show?.lean) { const has = shelf(ctx), keep = new Set(make.map(m => m[0])); for (const k of Object.keys(has)) if (!keep.has(k) && (LOOPS[k] || k === 'panic' || /^answer /.test(k))) delete has[k]; if (id !== 'depths') root.Night?.forget?.(ctx); root.Tune?.forget?.(ctx, id); }   // a phone has no room for the sounds of places you have left
         for (const [name, f] of make) { const has = shelf(ctx); if (has[name]) continue; for (const it = f(ctx);;) { const r = it.next(); if (r.done) { has[name] = r.value; break; } if (performance.now() - since < 5) continue; await new Promise(rest => setTimeout(rest)); if (turn !== asked) return false; since = performance.now(); } }
         if (home) din.stop(); asked = turn; people = 1; home = settle(id); home.rooms = rooms; home.spots = spots; for (const b of P.beds) lay(b); home.next = P.now.map(n => ({ ...n, at: ctx.currentTime + (n.soon ?? mix(...n.every, deal())), n: 0 })); level(.5); return true;
       },

@@ -172,7 +172,9 @@
     return it;
   }
 
-  const core = { hide, reach, swinging, open, play, BPM, BEAT, BAR, PARTS, BARS, BEATS, partAt, loud, MAKE, NAMES, hearing, muffled, strobe, pulse, lights, bright, HUES, HALL };
+  /** Lets go of the music that was made for this sound card. What is playing plays on. */
+  const forget = ctx => shelf.delete(ctx);
+  const core = { forget, hide, reach, swinging, open, play, BPM, BEAT, BAR, PARTS, BARS, BEATS, partAt, loud, MAKE, NAMES, hearing, muffled, strobe, pulse, lights, bright, HUES, HALL };
   if (node) module.exports = core;
 
   /* ---------- on the graphics chip ---------- */

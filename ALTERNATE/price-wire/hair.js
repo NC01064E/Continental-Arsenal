@@ -1,4 +1,4 @@
-// Grows the hair of everybody in the five places: thin ribbons with a few strands on each, rooted in the scalp, combed the way a cut is worn. people.js draws them.
+// Grows the hair of everybody in the places of a contract: thin ribbons with a few strands on each, rooted in the scalp, combed the way a cut is worn. people.js draws them.
 //
 //   Hair.grow(cut, head, how)   { P, Q, T, X, K }: corners in inches, the way each faces with how much air reaches it, triangles, the place on the strand picture, and a shade for each ribbon
 //                               head: { P, N, T, usual, woman }: corners, facing, triangles, and where each corner is on the usual man's head. how: { seed, count, wide }
