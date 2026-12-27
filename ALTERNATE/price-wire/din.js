@@ -99,8 +99,9 @@
   }
   /** How each place answers a sound. secs: how long. top, end: how high its echo reaches, at first and at last. taps: the first few walls, [seconds, level]. */
   const ROOMS = {
+    depths: { secs: 2.1, top: 2700, end: 380, taps: [[.012, .65], [.029, .52], [.054, .45], [.091, .32]], level: .72 },
     club: { secs: .95, top: 2200, end: 420, taps: [[.013, .5], [.027, .4], [.044, .3]], level: .55 }, hotel: { secs: 2.3, top: 3600, end: 700, taps: [[.019, .6], [.034, .5], [.058, .42], [.083, .3]], level: .85 }, glass: { secs: 1.7, top: 4400, end: 1100, taps: [[.008, .7], [.015, .6], [.024, .5], [.037, .4]], level: .75 },
-    under: { secs: 3.9, top: 2300, end: 300, taps: [[.011, .7], [.026, .55], [.061, .5], [.118, .42], [.19, .3]], level: 1 }, street: { secs: 1.5, top: 1900, end: 300, taps: [[.052, .9], [.117, .7], [.203, .5], [.34, .3]], level: .8, open: true },
+    under: { secs: 3.9, top: 2300, end: 300, taps: [[.011, .7], [.026, .55], [.061, .5], [.118, .42], [.19, .3]], level: 1 }, street: { secs: 1.5, top: 1900, end: 300, taps: [[.052, .9], [.117, .7], [.203, .5], [.34, .3]], level: .8, open: true }, medina: { secs: 1.1, top: 2900, end: 480, taps: [[.021, .7], [.047, .5], [.092, .34], [.16, .2]], level: .6, open: true },
     /** Any small room: the walls are so near that the echo is one hard slap, and gone. */
     near: { secs: .42, top: 2900, end: 650, taps: [[.004, .7], [.0075, .6], [.012, .5], [.019, .35]], level: .9 },
   };
@@ -124,7 +125,7 @@
   Object.assign(FLOORS, {
     marble: { knock: [[1040, .018, .46], [1830, .011, .30], [390, .022, .40]], scuff: .06, hz: 1300, deep: 1 }, tile: { knock: [[1260, .010, .50], [2150, .006, .30], [470, .014, .36]], scuff: .08, hz: 1600, deep: .85 }, brick: { knock: [[880, .009, .40], [1500, .005, .22], [330, .016, .42]], scuff: .16, hz: 1200, deep: 1 },
     asphalt: { knock: [[620, .007, .30], [1150, .004, .16], [260, .014, .40]], scuff: .24, hz: 1450, deep: 1.05 }, leaf: { knock: [[210, .010, .16]], scuff: .30, hz: 1300, deep: .7 }, glass: { knock: [[1180, .010, .34], [2300, .007, .20], [420, .014, .3]], scuff: .30, hz: 2300, deep: .8 } });
-  FLOORS.concrete = FLOORS.plaster = FLOORS.stone; FLOORS.cloth = FLOORS.rubber = FLOORS.carpet; FLOORS.paper = FLOORS.leaf;
+  FLOORS.earthen = { knock: [[330, .012, .24], [690, .005, .10], [170, .016, .30]], scuff: .22, hz: 1050, deep: .95 }; FLOORS.concrete = FLOORS.plaster = FLOORS.stone; FLOORS.cloth = FLOORS.rubber = FLOORS.carpet; FLOORS.paper = FLOORS.leaf;
   /** What is on the feet. leather: a hard sole. soft: rubber, which takes the edge off and squeaks a little when it turns. heel: small and hard, so higher. boot: thick and heavy. [how high, how hard the knock, how much scuff, how deep] */
   const SHOES = { leather: [1, 1, 1, 1], soft: [.72, .42, 1.25, .95], heel: [1.42, 1.12, .55, .45], boot: [.80, .72, 1.3, 1.3] };
   const SOUNDS = {
@@ -217,6 +218,8 @@
 
     /* what the places call for by themselves */
     clock: { reach: () => 24, len: () => .11, first: 0, loud: () => .04, wet: () => .8, make(v, { tock = false }) { const k = (tock ? .84 : 1) * v.vary(1, .01), box = v.metal([[395 * k, .045, .13], [860 * k, .028, .11], [1720 * k, .012, .07]]); v.hit(box, 0, 1, .35); v.hit(box, .012, .35, .4); } },
+    /** A dove on a ledge: three soft notes, the middle one long. */
+    dove: { len: () => 1.7, fade: .1, first: 1, loud: () => .05, wet: () => .9, make(v) { const k = v.vary(1, .07), to = v.filter('lowpass', 1100, .6); for (const [s, n, a, b, l] of [[0, .22, 430, 470, .05], [.34, .62, 500, 440, .075], [1.12, .34, 440, 410, .05]]) v.tone('sine', [[s, a * k], [s + n * .4, b * k * 1.04], [s + n, b * k]], [[s, 0], [s + n * .3, l], [s + n * .7, l * .8], [s + n, 0]], to); } },
     clink: { len: () => .34, first: 0, loud: () => .04, wet: () => .4, make(v) { const k = v.vary(1, .18), g = v.metal([[1890 * k, .16, .045], [2630 * k, .11, .030], [3890 * k, .05, .012]]); v.hit(g, 0, 1, .3); if (v.roll() < .5) v.hit(g, v.vary(.09, .4), .5, .3); } },
     train: { len: () => 11, fade: 2, first: 1, loud: () => .06, wet: () => .7, make(v) { const n = 11, k = v.vary(1, .06), far = v.pan([[0, -.5], [n, .5]], v.filter('highpass', 28, .7)), by = l => [[0, 0], [2, l * .25], [5, l], [7, l * .8], [n, 0]]; v.air(by(1.3), v.filter('lowpass', [[0, 80], [5, 175], [n, 75]], .7, far), .35); v.tone('triangle', [[0, 38 * k], [5, 47 * k], [n, 36 * k]], by(.030), far); const rail = v.level(1, v.filter('lowpass', 260, 1.2, far)); for (let s = 2.1; s < 9.3; s += v.vary(.78, .02)) for (const x of [0, .16]) { const l = Math.sin(Math.PI * (s - 1.6) / 8.6) * .16; v.air([[s + x, 0], [s + x + .012, l], [s + x + .09, 0]], rail, .4); } } },
     thunder: { len: () => 7.5, fade: 2, first: 1, loud: () => .08, wet: () => .6, make(v) { const n = 7.5, rolls = [[0, 0]], far = v.pan(v.vary(0, 0) + (v.roll() - .5) * .9, v.filter('highpass', 26, .7)); for (let s = .25, l = 1; s < n - 1.4; s += v.vary(.62, .45), l *= v.vary(.80, .14)) rolls.push([s, l], [s + v.vary(.24, .3), l * v.vary(.42, .3)]); v.air([...rolls, [n, 0]].map(([s, l]) => [s, l * 1.15]), v.filter('lowpass', [[0, 240], [n * .4, 130], [n, 60]], .7, far), [[0, .5], [n, .16]]); } },
@@ -229,11 +232,13 @@
    * now: [{ name, every: [from, to] seconds, far: [from, to] feet, gain }]. steady: exactly that often.
    */
   const PLACES = {
+    depths: { beds: [{ name: 'talk', level: .20, crowd: true }, { name: 'gutter', level: .09 }, { name: 'low', level: .08 }], now: [{ name: 'drip', every: [.8, 4.5], far: [5, 34], gain: .8 }, { name: 'clink', every: [2.5, 9], far: [9, 36], gain: .6, crowd: true }] },
     club: { beds: [{ name: 'talk', level: .36, crowd: true }, { name: 'low', level: .10 }], now: [{ name: 'clink', every: [1.2, 5], far: [8, 34], gain: .8, crowd: true }] },
     hotel: { beds: [{ name: 'rain glass', level: .16 }, { name: 'fountain', level: .34, spot: 'fountain' }, { name: 'air', level: .05 }], now: [{ name: 'clock', every: [1, 1], spot: 'clock', gain: 1.2 }, { name: 'thunder', every: [38, 80], gain: .35 }] },
     glass: { beds: [{ name: 'lamps', level: .15 }, { name: 'air', level: .13 }], now: [{ name: 'clink', every: [14, 40], far: [20, 60], gain: .25 }] },
     under: { beds: [{ name: 'gutter', level: .13 }, { name: 'low', level: .20 }, { name: 'air', level: .07 }], now: [{ name: 'drip', every: [.35, 2.6], far: [6, 55], gain: 1 }, { name: 'train', every: [26, 58], gain: .42, soon: 7 }] },
     street: { beds: [{ name: 'rain street', level: .27 }, { name: 'rain awning', level: .15 }, { name: 'gutter', level: .10 }, { name: 'low', level: .13 }], now: [{ name: 'siren', every: [30, 75], gain: 1, soon: 12 }, { name: 'thunder', every: [34, 90], gain: .6, soon: 20 }] },
+    medina: { beds: [{ name: 'talk', level: .10, crowd: true }, { name: 'fountain', level: .30, spot: 'fountain' }, { name: 'air', level: .12 }], now: [{ name: 'dove', every: [6, 19], far: [18, 60], gain: .9, soon: 4 }, { name: 'clink', every: [9, 30], far: [14, 50], gain: .4, crowd: true }] },
   };
   /** The loops. Each: how to make it, and what is in its way. */
   const LOOPS = {
@@ -322,6 +327,6 @@
     };
     return din;
   }
-  Object.assign(Din, { hear, duck, small, SHOES: Object.keys(SHOES), FLOORS: Object.keys(FLOORS), NAMES: Object.keys(SOUNDS), PLACES, MOST, SOUND, ROOMS });
+  Object.assign(Din, { hear, duck, small, SHOES: Object.keys(SHOES), FLOORS: Object.keys(FLOORS), NAMES: Object.keys(SOUNDS), /** Adds sounds made elsewhere in the same way, by name: dogs.js has some. */ more(l) { Object.assign(SOUNDS, l); Din.NAMES = Object.keys(SOUNDS); }, PLACES, MOST, SOUND, ROOMS, SOUNDS, LOOPS, kit: { blank, sidesOf, dice, sift, even } });
   if (typeof module === 'object') module.exports = Din; root.Din = Din;
 })(globalThis);

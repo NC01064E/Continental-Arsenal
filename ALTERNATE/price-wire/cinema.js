@@ -12,6 +12,15 @@
   let hushed = false, kit = null, ear = null, level = 0, kitOut = null, din = null, tone = null; const bytes = new Uint8Array(64);
   /** Whether there should be sound now. In the contracts, the rooms and at the range that is their own setting, which is on until somebody turns it off: a game that says nothing seems broken. Everywhere else it is the button at the top of the page. */
   const hears = window.hears = what => { if (!window.Train?.sound || !(Train.now() || Game.now?.())) return S.sound; const how = Train.sound.how; return what === 'music' ? !how : how !== 'off'; };
+  /**
+   * While a game is open the page keeps its size: two thumbs on the glass are a pinch to a phone, and two quick shots a double tap. Safari ignores what a page says about pinching, so there the pinch itself is stopped.
+   * A page that was already enlarged goes back to its own size first, or part of the buttons would be out of reach. The rest of the site can be enlarged as before.
+   */
+  const pinched = e => { if ((e.type !== 'touchmove' || e.touches.length > 1) && (e.type !== 'wheel' || e.ctrlKey) && e.cancelable) e.preventDefault(); }, PINCH = ['gesturestart', 'gesturechange', 'touchmove', 'wheel']; let firm = 0, ownSize = '';
+  window.steady = on => {
+    const was = firm; firm = Math.max(0, firm + (on ? 1 : -1)); if (!was === !firm) return; const m = document.querySelector('meta[name=viewport]');
+    if (firm) { for (const k of PINCH) document.addEventListener(k, pinched, { passive: false, capture: true }); if (m) { ownSize = m.content; m.content = `${ownSize},maximum-scale=1,user-scalable=no`; } } else { for (const k of PINCH) document.removeEventListener(k, pinched, { capture: true }); if (m) m.content = ownSize; }
+  };
   /** The sound kit, or null while there should be no sound. A browser lets a page make a sound once somebody has clicked it or pressed a key, at any time before; buttons on a controller don't count. Nothing is played into a context that isn't running yet: it would all come out at once on the first click. */
   const sounds = () => {
     if (!hears() || !window.Foley || document.hidden) return null; const ua = navigator.userActivation, pressed = ua?.isActive ?? true; if (!kit && !(ua?.hasBeenActive ?? true)) return null;
