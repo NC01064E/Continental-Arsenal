@@ -32,6 +32,8 @@
     broad: { mesh: 'man', J: rest(grown(MAN, 1.012, { arm: [7.5, 55.7, -.5], hipx: 3.9 })), thick: { torso: 1.09, arm: 1.13, leg: 1.07, head: 1.03 } },
     big: { mesh: 'man', J: rest(grown(MAN, 1.065, { arm: [8.05, 55.8, -.5], hipx: 4.15 })), thick: { torso: 1.24, arm: 1.26, leg: 1.18, head: 1.08 } },
     woman: { mesh: 'woman', J: rest(WOMAN), thick: { torso: 1, arm: 1, leg: 1, head: 1 } },
+    /* the player: as long everywhere as MAN in self.js, which moves him, and sturdy */
+    you: { mesh: 'man', J: rest({ hips: 39.3, spine: 42.3, chest: 48.3, neck: 59.6, head: 63.2, collar: [1.2, 58, .2], arm: [7, 56.6, -.5], upper: 12, fore: 10.5, hipx: 3.8, hipy: 37.4, knee: 20.3, ankle: 3.6 }), thick: { torso: 1.07, arm: 1.08, leg: 1.05, head: 1.02 } },
   };
   /** The figures women have. Each is the woman above with bones of another length and with other widths: k: how tall, then chest, waist, hips, arms and legs next to hers. bust: how much fuller than on her, in inches, and a little more or less from one to the next. */
   const figure = (k, chest, waist, hips, arm, leg, bust) => ({ mesh: 'woman', bust, J: rest(grown(WOMAN, k, { arm: [5.8 * chest / k, 52.4, -.5], hipx: 3.75 * hips / k })), thick: { torso: (chest + waist + hips) / 3, chest, waist, hips, arm, leg, head: k < .97 ? .98 : 1 } });
@@ -299,6 +301,43 @@
    */
   function filling(shells, k, fore, well, pouch) { const go = (a, b, t) => add(lerp(a, b, t), [0, -.16 * Math.sin(Math.PI * t), 0]), leg = (a, b) => smooth(a, b, k); if (shells) { if (k < .08) return { to: go(fore, pouch, leg(0, .08)), mag: null }; if (k > .86) return { to: go(well, fore, leg(.86, .97)), mag: null }; const u = (k - .08) / .26 % 1; return u < .55 ? { to: go(pouch, well, smooth(0, .55, u)), mag: 'hand' } : u < .68 ? { to: well, mag: 'hand' } : { to: go(well, pouch, smooth(.68, 1, u)), mag: null }; }
     if (k < .10) return { to: go(fore, well, leg(.02, .10)), mag: 'in' }; if (k < .30) return { to: lerp(well, pouch, leg(.13, .30)), mag: 'hand' }; if (k < .35) return { to: pouch, mag: null }; if (k < .56) return { to: go(pouch, well, leg(.35, .54)), mag: 'hand' }; if (k < .72) { const tap = Math.sin(Math.PI * clamp((k - .59) / .11)); return { to: add(well, [0, -.16 * tap, 0]), mag: 'in' }; } return { to: go(well, fore, leg(.74, .90)), mag: 'in' }; }
+  /** What the player wears and looks like, from outside: a sturdy man in his early fifties with iron-gray hair and a scruffy beard, in a solid black wool suit with a black shirt, a black satin tie and a steel tie bar. weave: 1 is shorn worsted and all that is sewn on it, cut names a suit of his own in you-suit.js, own: he wears the shirt given here, also black on black, where people.js gives anybody else a paler one, day is what he wears instead where the sun shines (stage.js). */
+  const YOU = { kind: 'player', build: 'you', suit: [.0135, .0138, .0148], trouser: [.0135, .0138, .0148], weave: 1, cut: 'nick', own: true, shirt: [.0120, .0122, .0130], day: { shirt: [.66, .67, .69] }, tie: [.0135, .0138, .0148], coat: null, skin: [.475, .293, .203], hair: [.026, .024, .023], style: 0, beard: 2, mane: true, cover: 'none', gloves: null, gun: 'none', lining: 0, age: .80, dance: 0, seed: 5151, face: 'you' };
+  /**
+   * The player's own figure: every bone goes where self.js has it, so nothing is guessed here. o: what step() of Self gives; told: what it was told. The head sits where the eye is the one you look from, to the hair.
+   * Hands with nothing told hang from the arm. told.gun: how the weapon lies, nine numbers as the eye sees it; without it, as the right hand would have it. The people's own weapons are not
+   * as long as yours, so the left hand goes where the one that is drawn has its place for it, further back if the arm does not reach. seen1: where the picture is taken from, and then he stands under it.
+   */
+  const q0 = o => o.P.eye.map(v => v / 12), elbowAt = (S, H, up, fore, near1) => { const d = sub(H, S), l = Math.min(len(d), (up + fore) * .998), v = unit(d), c = (up * up + l * l - fore * fore) / (2 * l), e = sub(near1, S), side = unit(sub(e, scale(v, dot(e, v)))); return add(add(S, v, c), side, Math.sqrt(Math.max(0, up * up - c * c))); };
+  function follow(a, o, told, dt = 0, seen1 = null) {
+    const K = a.K, J = K.J, R = a.R, P = a.P, T = o.trunk, q = o.P, fresh = !a.set, Y = pose(o.yaw, 0), E0 = turned(Y, q0(o)), from = [seen1 ? seen1[0] - E0[0] : o.at[0], o.at[1] + (o.lift ?? 0), seen1 ? seen1[2] - E0[2] : o.at[2]], at = v => add(from, turned(Y, v), 1 / 12), hR = times(Y, T.Rp), cR = times(Y, T.Rc), kR = times(Y, T.Rh), eye = at(q.eye);
+    a.t += dt; a.set = true; a.rag = null; a.still = false; a.held = false; a.s = { at: o.at, face: o.yaw, vel: told.v, crouch: told.crouch, aim: told.aim }; a.v = [told.v[0], told.v[1]]; a.face = o.yaw; a.y = from[1]; a.crouch = told.crouch; a.aim = told.aim;
+    R[0] = hR; P[0] = at(q.hips); R[1] = times(Y, T.Rs); P[1] = at(q.waist); R[2] = cR; P[2] = at(q.chest); P[3] = add(P[2], turned(cR, sub(J[3], J[2]))); R[4] = kR; P[4] = sub(eye, turned(kR, [0, .24 * K.size, .30 * K.size])); { const n0 = sub(J[4], J[3]), nR = times(Y, T.Rn); R[3] = times(carry(unit(turned(nR, n0)), cR.slice(0, 3), unit(sub(P[4], P[3])), cR.slice(0, 3)), nR); }
+    const V = pose(o.yaw, -told.pitch), gun = a.gun, long = gun.hold === 'long', armed = gun.hold !== 'none' && told.right?.length > 3, gR = armed ? told.gun ? times(V, told.gun) : carry(GRIP.right[0], GRIP.right[1], turned(V, told.right.slice(3, 6)), scale(turned(V, told.right.slice(6, 9)), -1)) : null, gP = armed ? sub(at(q.wristR), turned(gR, GRIP.R)) : null;
+    for (const [s1, k] of [['L', -1], ['R', 1]]) {
+      const D = K.dir[s1], n = s1, ic = B[`shoulder${s1}`], iu = ic + 1, il = ic + 2, ih = ic + 3, S = at(q['shoulder' + n]), way = k < 0 ? told.left : told.right, on = armed && way; let E = at(q['elbow' + n]), H = at(q['wrist' + n]);
+      if (on && k < 0) { const most = (K.upper + K.fore) * .985, spot = add(gun.fore, long ? GRIP.under : GRIP.L); H = add(gP, turned(gR, spot)); for (let i = 0; i < 12 && long && len(sub(H, S)) > most; i++) { spot[2] -= .04; H = add(gP, turned(gR, spot)); } E = elbowAt(S, H, K.upper, K.fore, E); }
+      P[ic] = add(P[2], turned(cR, sub(J[ic], J[2]))); R[ic] = times(carry(unit(turned(cR, sub(J[iu], J[ic]))), cR.slice(3, 6), unit(sub(S, P[ic])), cR.slice(3, 6)), cR); P[iu] = S; P[il] = E; P[ih] = H;
+      const u1 = unit(sub(E, S)), f1 = unit(sub(H, E)); let n1 = cross(u1, f1); if (len(n1) < .02) n1 = cross(u1, turned(cR, [0, 0, 1])); n1 = unit(n1); const FR = carry(D.f, D.n, f1, n1); R[iu] = carry(D.u, D.n, u1, n1);
+      const [al, pa] = k > 0 ? GRIP.right : long ? GRIP.low : GRIP.left, hR3 = on ? carry(D.f, D.palm, turned(gR, al), turned(gR, pa)) : times(FR, about(D.f, k * .25)); R[ih] = hR3; const p0 = turned(FR, D.palm), p1 = turned(hR3, D.palm), tw = Math.atan2(dot(cross(p0, p1), f1), dot(p0, p1)); R[il] = times(about(f1, clamp(tw, -2.2, 2.2) * .5), FR);
+    }
+    const feet = a.feet ??= [-1, 1].map(k => ({ k, at: [0, 0, 0], from: null, yaw: 0, yaw0: 0, up: false, step: false, u: 0, pitch: 0, high: 0 }));
+    ['L', 'R'].forEach((s1, i) => {
+      const D = K.dir[s1], it = B[`thigh${s1}`], o1 = at(q['hip' + s1]), kn = at(q['knee' + s1]), an = at(q['ankle' + s1]), ba = at(q['ball' + s1]), he = at(q['heel' + s1]), v = unit(sub(ba, he)), yaw = Math.atan2(v[0], v[2]), u1 = unit(sub(kn, o1)), c1 = unit(sub(an, kn)), x = [Math.cos(yaw), 0, -Math.sin(yaw)]; let n = cross(c1, u1); n = len(n) > .03 ? unit(n) : x; if (dot(n, x) < 0) n = scale(n, -1);
+      P[it] = o1; P[it + 1] = kn; P[it + 2] = an; R[it] = carry(D.t, [1, 0, 0], u1, n); R[it + 1] = carry(D.c, [1, 0, 0], c1, n); R[it + 2] = pose(yaw, Math.asin(clamp(-v[1], -1, 1))); const f = feet[i], low = Math.min(ba[1], he[1]); f.high = Math.max(0, low - from[1]); f.at = [an[0], low - f.high, an[2]]; f.yaw = yaw; f.pitch = Math.asin(clamp(v[1], -1, 1)); f.up = f.high > .02;
+    });
+    a.gR = gR ?? R[B.handR]; a.gP = gP ?? sub(P[B.handR], turned(a.gR, GRIP.R)); const w = a.showing ??= {}; /* an empty hand is half closed when he walks or runs, open when he stands */ const pace = Math.hypot(told.v[0], told.v[1]); w.fist = pace > (w.fist ? 1.2 : 2); w.handR = +!!(armed && told.right); w.curl = w.fist && !w.handR; w.handL = +!!(armed && told.left || w.fist && !told.left); w.holds = a.look.gun; w.filling = false; w.mag = undefined;
+    a.dart = [0, 0]; a.eyes = [0, 0]; a.wind -= dt; if (a.wind < 0) a.wind = 1.2 + 3.8 * ((Math.sin(a.t * 91.7) + 1) / 2); a.blink = a.wind < .16 ? Math.sin(Math.PI * clamp(a.wind / .16)) ** .7 : 0; feel(a, a.s, told.aim, dt, fresh); tails(a, dt, hR, P[0]); a.eye = eye; write(a); a.was = [...o.at]; return a;
+  }
+  /**
+   * The same figure as you see it yourself when you look down: without head, arms, hands and weapon, which arms.js and the weapon's own picture show. What belongs to them is folded into the shoulders and the neck, and closes the suit there.
+   * It has bones of its own, and everything else from the figure, which goes on throwing the shadow.
+   */
+  const FOLDED = ['L', 'R'].flatMap(s => ['upperarm', 'forearm', 'hand'].map(n => [B[n + s], B['upperarm' + s]])).concat([[B.head, B.neck], [B.neck, B.neck]]);
+  function within(a) {
+    const o = a.inner ??= Object.assign(Object.create(a), { own: true, look: { ...a.look, gun: 'none', cover: 'helmet' }, showing: { holds: 'none' }, wears: wears(a).filter(n => !/^(head|cards|locks|hood|veil)-/.test(n)), bones: new Float32Array(a.bones.length), spec: null });
+    const M = o.bones, J = a.K.J; M.set(a.bones); for (const [i, to] of FOLDED) { const P = a.P[to], j = J[i]; for (let r = 0; r < 3; r++) { const e = i * 12 + r * 4; for (let c = 0; c < 3; c++) M[e + c] *= .03; M[e + 3] = P[r] - M[e] * j[0] - M[e + 1] * j[1] - M[e + 2] * j[2]; } } return o;
+  }
   /* Three zeros are not a place but one that was never filled in: whoever took it for one would stare at the floor in the middle of the map. */
   const spot = v => v?.length >= 3 && v[0] + v[1] + v[2] === v[0] + v[1] + v[2] && (v[0] || v[1] || v[2]) ? v : null;
   /** The names of the shapes someone is made of, as in bodies-mesh.js: what they wear, and then their two hands, closed on something or open. */
@@ -310,16 +349,32 @@
   }
   /** A place on a man's head, in inches, moved to the same place on a woman's: helmets and glasses are made once, on a man. */
   const hers = p => [p[0] * .945, (p[1] - 62.4) * .945 + 58.7, p[2] * .945];
-  const hands = a => { const s = a.showing ?? {}, w = a.K.mesh === 'woman' ? 'woman' : 'man'; return [`${w}-${s.cup ? 'cup' : (s.handR ?? (a.gun.hold !== 'none' ? 1 : 0)) > .4 ? 'grip' : 'loose'}-R`, `${w}-${(s.handL ?? 0) > .4 ? a.gun.hold === 'long' && !s.filling ? 'hold' : 'wrap' : 'loose'}-L`]; };
+  const hands = a => { if (a.own) return []; const s = a.showing ?? {}, w = a.K.mesh === 'woman' ? 'woman' : 'man'; return [`${w}-${s.cup || s.curl ? 'cup' : (s.handR ?? (a.gun.hold !== 'none' ? 1 : 0)) > .4 ? 'grip' : 'loose'}-R`, `${w}-${(s.handL ?? 0) > .4 ? a.gun.hold === 'long' && !s.filling ? 'hold' : 'wrap' : 'loose'}-L`]; };
   const dancing = a => a.act.some(x => x.id === 'dance' && x.w > .5);
   /** Where a wrist is, in the gun's frame, and which way that hand's fingers and palm go: the right hand on the grip, the left over it on a pistol, and the left under the front of a long gun. */
   /** A tumbler in a right hand: its middle that far along the fingers, out of the palm and toward the thumb from the wrist, and how wide it is. In inches, for a man's hand. */
   const CUP = { a: 2.94, p: 1.86, t: -.62, r: 1.33, tall: 3.26, small: .86 };
   /** How far a guest has the glass at the mouth, 0 to 1. */
   const sips = a => { const d = a.act.find(x => x.id === 'drink'); return d ? smooth(0, 1, d.w) * bell(.10, .20, .34, (a.t * .13 + (a.look.seed % 100) / 100) % 1) : 0; };
-  const GRIP = { R: [.010, -.045, -.315], right: [[.33, .06, .94], [-.94, .02, .33]], L: [-.076, -.034, -.256], left: [[-.357, -.059, .95], [.843, .084, .112]], under: [-.161, -.056, -.198], low: [[.653, .04, .824], [-.001, .926, -.04]] }, CARRIED = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+  const GRIP = { R: [.010, -.045, -.315], right: [[.33, .06, .94], [-.94, .02, .33]], L: [-.076, -.034, -.256], left: [[-.357, -.059, .95], [.843, .084, .112]], under: [-.167, -.074, -.198], low: [[.752, .085, .654], [-.245, .956, .162]] }, CARRIED = [1, 0, 0, 0, 1, 0, 0, 0, 1];
   /** The skirts of a coat: they hang, follow the legs part of the way, and swing. */
+  /**
+   * Long hair hangs from the back of the head and is late for everything the head does: half a foot of it, pulled down by its weight, held up a little by the hair below it, slowed by the scalp and by the air. a.mane: how far it hangs back and to his right of where it was combed, in radians, and how much further its ends are, which are later still. People.js bends the hair by it. A turn of the head throws it out by an inch or two, a stop brings it forward, and in a second it is quiet.
+   */
+  const MANE = { at: [0, 65.6 / 12, -1.6 / 12], long: .50, down: .80, calm: 7, air: .6, fall: 32.2, step: 1 / 120, back: .95, front: .16, side: .60 };
+  function sway(a, dt) {
+    const R = a.R[B.head], c = MANE, pin = add(a.P[B.head], turned(R, sub(scale(c.at, a.K.size), a.K.J[B.head]))), rest = turned(R, [0, -1, 0]), want = unit([rest[0] * (1 - c.down), rest[1] * (1 - c.down) - c.down, rest[2] * (1 - c.down)]); let s = a.hair;
+    const far = s && Math.hypot(...sub(pin, s.pin)) > Math.max(1.5, 45 * dt), bad = s && !s.at.concat(s.go).every(Number.isFinite); if (!s || far || bad || !(dt > 0)) { if (!s || far || bad) s = a.hair = { pin, at: add(pin, scale(want, c.long)), go: a.v ? [a.v[0], 0, a.v[1]] : [0, 0, 0] }; }
+    else {
+      const n = Math.max(1, Math.min(24, Math.ceil(dt / c.step))), h = Math.min(dt, .2) / n, w = scale(sub(pin, s.pin), 1 / Math.max(dt, 1e-4)); for (let i = 1; i <= n; i++) {
+        const p = add(s.pin, scale(sub(pin, s.pin), i / n)); for (let k = 0; k < 3; k++) s.go[k] += (want[k] * c.fall - (s.go[k] - w[k]) * c.calm - s.go[k] * c.air) * h; let q = add(s.at, scale(s.go, h)), d = sub(q, p); const l = Math.hypot(...d) || 1; d = scale(d, 1 / l);
+        q = add(p, scale(d, c.long)); const out = dot(sub(s.go, w), d); s.go = sub(s.go, scale(d, out)); s.at = q; }
+      s.pin = pin;
+    }
+    const d = back(R, unit(sub(s.at, pin))), x = clamp(Math.atan2(-d[2], Math.max(-d[1], .05)), -c.front, c.back), z = clamp(Math.atan2(d[0], Math.hypot(d[1], d[2])), -c.side, c.side), was = a.mane ?? [x, z, 0, 0], e = dt > 0 ? 1 - Math.exp(-dt * 14) : 1, r = (q, i) => { const v = dt > 0 ? clamp((q - was[i]) / dt * .06, -.30, .30) : 0; return was[i + 2] + (v - was[i + 2]) * e; }; a.mane = [x, z, r(x, 0), r(z, 1)];
+  }
   function tails(a, dt, hR, hipAt) {
+    if (a.look.mane) sway(a, dt);
     const sitting = a.rag ? 0 : a.act.find(x => x.id === 'sit')?.w ?? 0, J = a.K.J, T = a.tail, v = back(hR, [a.v[0], 0, a.v[1]]); for (const [i, it, ib] of [[0, B.thighL, B.tailL], [1, B.thighR, B.tailR]]) { const t = back(hR, turned(a.R[it], [0, -1, 0])), leg = Math.atan2(t[2], -t[1]), h = Math.min(dt, .04); let want = clamp(leg * (leg > 0 ? mix(.80, .30, sitting) /* on a seat the back of a jacket hangs down behind, and the lap comes out from under the front */ : .55) - v[2] * .030, -.8, 1.3);
       // on somebody who has fallen the cloth lies down: it never stands up higher than the hips
       if (a.rag) for (let k = 0; k < 10; k++) { const e = turned(hR, turned(pose(0, -want, 0), [0, -1.7, 0]))[1]; if (e < .10) break; want += e * (turned(hR, turned(pose(0, -want - .1, 0), [0, -1.7, 0]))[1] < e ? .35 : -.35); } T[i + 2] += ((want - T[i]) * 90 - T[i + 2] * 9) * h; T[i] += T[i + 2] * h; if (!dt || T[i] !== T[i] || T[i + 2] !== T[i + 2]) { T[i] = want === want ? want : 0; T[i + 2] = 0; } /* a bad number is not kept: the skirt of a jacket would be gone for good */ a.R[ib] = times(hR, pose(0, -T[i], clamp(t[0] * .5, -.3, .3) * -1)); a.P[ib] = add(hipAt, turned(hR, sub(J[ib], J[0]))); }
@@ -463,6 +518,8 @@
   const square = (v, u) => unit(sub(v, scale(u, dot(v, u))));
   const tr = R => [R[0], R[3], R[6], R[1], R[4], R[7], R[2], R[5], R[8]];
 
-  const core = { file: bodiesFile, FIGURES, figureOf, cutOf, CUP, sips, CAST, BONES, B, UP, N, BUILDS, BASE, GUNS, GRIP, PT, STIFF, ACTS: Object.keys(ACTS), look, faceOf, make, place, move, jolt, kick, speak, breath, fall, volumes, shot, muzzle, swung, wears, hands, hers, math: { turned, back, times, pose, carry, between, unit, sub, add, cross, dot, len, scale, lerp } };
+  /** What the player wears in a place: its own daylight (map.sun, which maps.js builds for every map that says sunny: true) decides, so a new place by day needs nothing more. */
+  const dressed = day => { const { day: other, ...l } = YOU; return day ? { ...l, ...other } : l; };
+  const core = { dressed, file: bodiesFile, FIGURES, figureOf, cutOf, CUP, sips, CAST, BONES, B, UP, N, BUILDS, BASE, GUNS, GRIP, PT, STIFF, ACTS: Object.keys(ACTS), YOU, look, faceOf, make, place, move, follow, within, jolt, kick, speak, breath, fall, volumes, shot, muzzle, swung, wears, hands, hers, math: { turned, back, times, pose, carry, between, unit, sub, add, cross, dot, len, scale, lerp } };
   if (typeof module === 'object') module.exports = core; root.Bodies = core;
 })(globalThis);

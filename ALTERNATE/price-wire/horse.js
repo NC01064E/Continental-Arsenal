@@ -443,22 +443,25 @@
   /* ---------- how it looks: colors and surfaces for the picture, in light and not in paint ---------- */
   const glsl = v => v.map(n => n.toFixed(4)).join(','), HIDES = [[.44, .425, .41], [.150, .056, .022], [.205, .079, .031], [.022, .017, .016], [.33, .215, .105], [.078, .031, .016]], MANES = [[[.30, .285, .27], [.66, .635, .60]], [[.012, .010, .009], [.030, .022, .018]], [[.27, .085, .025], [.42, .17, .06]], [[.010, .009, .009], [.028, .024, .022]], [[.020, .016, .012], [.07, .05, .03]], [[.010, .008, .007], [.025, .018, .014]]];
   /** The clothes: seven colors a dyer out here could make. */
+  /** His own suit, seen from the saddle: the black of Bodies.YOU, and as deep as the sleeves beside it. */
+  const SUIT = [.0115, .0118, .0126];
   const DYES = [[.60, .50, .34], [.045, .085, .19], [.34, .085, .035], [.23, .20, .15], [.42, .26, .075], [.075, .12, .10], [.62, .58, .50]];
   const VEIN = VEINS.flatMap(l => l.slice(1).map((p, i) => [l[i], p])), EYE = HEADWAY.at(.335, .125, .27), NOSE = HEADWAY.at(.95, 0, 0), array = (n, l) => `const vec3 ${n}[${l.length}]=vec3[${l.length}](${l.map(c => `vec3(${glsl(c)})`).join(',')});`;
   const SKIN = `
-      ${array('HIDE', HIDES)}${array('DYE', DYES)}${array('VA', VEIN.map(q => q[0]))}${array('VB', VEIN.map(q => q[1]))}const vec3 EYE=vec3(${glsl(EYE)}),NOSE=vec3(${glsl(NOSE)});
+      ${array('HIDE', HIDES)}${array('DYE', DYES)}${array('VA', VEIN.map(q => q[0]))}${array('VB', VEIN.map(q => q[1]))}const vec3 EYE=vec3(${glsl(EYE)}),NOSE=vec3(${glsl(NOSE)}),SUIT=vec3(${glsl(SUIT)});
       /* threads over and under each other: how high the cloth is, and its color a little with it */
       float weave(vec3 o,float f){vec2 q=vec2(o.x+o.z*.8,o.y+o.z*.3)*f;return .5+.25*sin(q.x)*sign(sin(q.y*.5))+.25*abs(sin(q.y));}
       /* which cloth lies at a place of the body at rest: the same as cloths in buildRider, but to the point. wide: how broad the shoulders are */
       uint clothAt(vec3 p,float wide){float a=abs(p.x);if(p.y>1.60&&a<.5)return p.y>2.12&&p.y<2.262&&p.z>.22&&a<.235?8u:10u;if(p.z>.80&&p.y>.4&&p.y<.95&&a>.3)return 8u;if(p.y<-1.12)return 12u;if(p.y<-.10||p.z>.42&&p.y<.35)return 14u;if(a<.56&&p.y>.505&&p.y<.795&&p.z<.5)return 11u;if(a<.60*wide&&p.y>.60&&p.y<1.62&&(p.z<0.||a>.13))return 13u;return 9u;}
       /* the color of one of them. w: its threads, f: its folds */
       vec3 dyed(uint is,vec3 o,vec4 how,vec4 more,float w,float f){int robe=int(how.y)/8,wrap=int(how.y)-robe*8;
+        /* you: what you see of yourself down there is one black suit, trousers and the skirt of the jacket over them, whatever the others wear in that place */ if(more.y>1.5&&is!=8u&&is!=10u&&is!=12u)return SUIT*(.72+.42*w)*(.82+.3*f);
         if(is==8u)return mix(vec3(.44,.255,.155),vec3(.165,.080,.045),fract(how.z*5.3))*(.92+.16*f);
         if(is==10u)return DYE[wrap]*(.72+.42*w)*(.80+.34*f);
         if(is==11u)return mix(DYE[(robe+3)%7]*(.7+.45*w),DYE[(wrap+2)%7],smoothstep(.60,.64,fract(o.y*13.))*smoothstep(1.,.96,fract(o.y*13.)));
         if(is==12u)return mix(vec3(.050,.026,.014),vec3(.115,.060,.030),f);
         if(is==13u){vec3 c=DYE[(robe+5)%7]*.62*(.72+.4*w);float hem=smoothstep(.045,.02,abs(abs(o.x)-.15))*step(0.,o.z);return mix(c,vec3(.52,.40,.20),hem*.8*(more.x+.45));}
-        if(is==14u)return (more.y>1.5?vec3(.030,.031,.035):DYE[(robe+1)%7]*.75)*(.72+.42*w)*(.82+.3*f);
+        if(is==14u)return DYE[(robe+1)%7]*.75*(.72+.42*w)*(.82+.3*f);
         return DYE[robe]*(.72+.42*w)*(.82+.3*f);}
       void skinIs(vec3 o,vec2 u,uint is,vec4 how,vec4 more,inout vec3 n,out vec3 c,out float rough,out float spec,out float soft){
         vec3 ox=dFdx(o),oy=dFdy(o);rough=.6;spec=.25;soft=0.;float far=length(vP-uEye),close=1.-smoothstep(12.,40.,far),nearby=1.-smoothstep(4.,11.,far);
