@@ -467,6 +467,15 @@
     k.prism(rect(box[0] + 6, -26, box[2] - 6, 26, 8), box[1] - .8, box[1] + 3, { to: TOP, c: .6, f: 'dark' }); k.lathe([x, box[1] + 5.4, -23], Z, [[0, 4, 'part vial'], [2, 7.4, 'part vial'], [16.5, 7.4, 'dark'], [18, 7.4, 'part vial'], [28, 7.4, 'dark'], [29.5, 7.4, 'part vial'], [44, 7.4, 'part vial'], [46, 4, 'part vial']], { around: 24 }); k.lathe([x, box[1] - 1.2, -3.8], Z, [[0, .6, 'part mark'], [2, 2.2, 'part mark'], [5.6, 2.2, 'part mark'], [7.6, .6, 'part mark']], { around: 12 });
   });
 
+  /** Strokes of a few letters and numbers in a field 4 wide and 6 high, as an engraver's machine cuts them. */
+  const CUT = { 1: ['.8 4.8 2.2 6 2.2 0'], 2: ['0 5 1 6 3 6 4 5 4 4 0 0 4 0'], 3: ['0 5.2 1 6 3 6 4 5 4 4 3 3.2 1.6 3.2', '3 3.2 4 2.3 4 1 3 0 1 0 0 .8'], 4: ['3 0 3 6 0 1.8 4 1.8'], 5: ['3.8 6 .4 6 .2 3.4 2.6 3.6 4 2.6 4 1 3 0 1 0 0 .8'], 6: ['3.4 6 1 4 0 2.2 0 1 1 0 3 0 4 1 4 2.4 3 3.4 1 3.4 .2 2.6'], U: ['0 6 0 1 1 0 3 0 4 1 4 6'], P: ['0 0 0 6 3 6 4 5 4 4 3 3 0 3'], R: ['0 0 0 6 3 6 4 5 4 4 3 3 0 3', '2 3 4 0'], '+': ['0 3 4 3', '2 1 2 5'], '-': ['0 3 4 3'] };
+  /** A line through points [u, v, u, v ...], as wide as twice `half`, raised by a hair. put: from across, up and out to a place, across being to the right for whoever stands before it. */
+  function stroke(k, q, half, put) { k.within(p => put(...p), () => { for (let i = 0; i + 3 < q.length; i += 2) { const [a, b, c, d] = q.slice(i, i + 4), l = hypot(c - a, d - b) || 1, x = (c - a) / l * half, y = (d - b) / l * half; k.prism([[a - x + y, b - y - x], [c + x + y, d + y - x], [c + x - y, d + y + x], [a - x - y, b - y + x]], -.6, .28, { c: 0, f: 'part mark' }); } }); }
+  /** A word, its middle at 0, 0. */
+  function engrave(k, text, size, put) { const wide = text.length * 5.4 - 1.4; [...text].forEach((c, n) => { for (const l of CUT[c] ?? []) stroke(k, l.split(' ').map((q, i) => (+q + (i % 2 ? -3 : n * 5.4 - wide / 2)) * size), .42 * size, put); }); }
+  /** A curved arrow round 0, 0 from one angle to another (0: up, growing to the right). */
+  function arrow(k, r, from, to, put, half = 1) { const at = (r, a) => [r * sin(a), r * cos(a)], n = 9; stroke(k, span(n + 1, i => at(r, from + (to - from) * i / n)).flat(), half, put); const s = sign(to - from), tip = at(r, to + s * 5 / r); for (const d of [-4, 4]) stroke(k, [...at(r + d, to - s * 4 / r), ...tip], half, put); }
+
   /** Low-power scope, drawn turned: eyepiece, power ring with its lever, one straight tube, three dials and a sunken front lens. */
   part('Scope', (d, k) => {
     const [dial, tube] = pick(d, 'path', 'b').map(s => profile(s.p)), y = tube.y, P = tube.rows, x0 = P[0][0], x1 = P.at(-1)[0], side = pick(d, 'circle', 'm')[0], f = 'alloy', at = n => P[n][0], grip = n => a => (((a / TAU * n) % 1 + 1) % 1 < .55 ? 1 : .965);
@@ -477,6 +486,13 @@
     const tr = dial.rows[0][1], top = y - P[7][1] - 11 - 62, tx = (pick(d, 'path', 'b')[0].p[0][0] + pick(d, 'path', 'b')[0].p[1][0]) / 2; k.lathe([tx, y - 62, 0], UP, [[0, 44, f], [10, 44, f], [10, 50, f], [15, 50, f], [15, 47, 'dark'], [18, 47, f], [19, tr - 1.5, f, grip(44)], [21, tr, f, grip(44)], [y - 62 - top - 12, tr, f, grip(44)], [y - 62 - top - 9, tr - 3, f], [y - 62 - top - 1.5, tr - 5, f], [y - 62 - top, tr - 8, f], [y - 62 - top, 12, 'dark'], [y - 62 - top - 1.5, 11, 'dark']], { around: 66, crease: 24 });
     k.lathe([sx, sy, H - 12], Z, [[0, 44, f], [12, 44, f], [12, side.r - 6, f], [18, side.r - 6, 'dark'], [20, side.r - 6, f], [21, side.r - 4, f, grip(44)], [48, side.r - 4, f, grip(44)], [51, side.r - 8, f], [55, side.r - 12, f], [55, 13, 'dark'], [53.6, 12, 'dark']], { around: 66, crease: 24 });
     k.lathe([sx, sy, -H + 12], [0, 0, -1], [[0, 44, f], [12, 44, f], [12, side.r - 8, f, grip(40)], [40, side.r - 8, f, grip(40)], [43, side.r - 13, f]], { around: 60, crease: 24 });
+    // engraved: what the power ring stands at, a line to read it by, which way the dials turn, and their graduations
+    const ring = (x, R, a, slope = 0) => (u, v, w) => [x + v, y - (R + slope * v + w) * cos(a + u / R), (R + slope * v + w) * sin(a + u / R)], rise1 = (P[2][1] - P[1][1]) / 37, xr = at(2) - 20; [1, 2, 3, 4, 5, 6].forEach((n, i) => { engrave(k, String(n), 2.7, ring(xr, P[1][1] + rise1 * 20, -1.05 + i * .42, rise1)); if (i < 5) stroke(k, [0, -4, 0, 4], 1.1, ring(xr, P[1][1] + rise1 * 20, -.84 + i * .42, rise1)); });
+    stroke(k, [0, -6.5, 0, 6.5], 1.6, ring(at(2) - 49, P[1][1], 0));
+    const lid = (u, v, w) => [tx + v, top - w, u]; engrave(k, 'UP', 2.3, (u, v, w) => lid(u, v + 26, w)); arrow(k, 36, 1.5, 4.4, lid, 1.1);
+    const skirt = (r, put) => { for (let i = 0; i < 40; i++) stroke(k, [0, i % 5 ? -1.6 : -2.8, 0, 2.8], .55, (u, v, w) => { const a = i / 40 * TAU - u / r, q = r + v * -.27 + w; return put(q * cos(a), v, q * sin(a)); }); }; skirt(tr - 4, (a, v, b) => [tx + a, top + 5.2 - v, b]);
+    const face = (u, v, w) => [sx + u, sy - v, H + 43 + w]; engrave(k, 'R', 2, (u, v, w) => face(u, v + 27, w)); arrow(k, 29, .75, 3.6, face, 1);
+    [1, 2, 3, 4, 5, 6].forEach((n, i) => { const a = -1.5 + i * .6, c = cos(a), s = sin(a); engrave(k, String(n), 1.35, (u, v, w) => { const U = u * c + (v + 34) * s, V = -u * s + (v + 34) * c; return [sx - U, sy - V, -H - 31 - w]; }); });
   });
 
   part('Red dot mount', (d, k) => {
@@ -496,7 +512,7 @@
     k.box(x0 + L * .24, y - 26, -half + 18, x0 + L * .36, y - 18, half - 18, { c: 1.5, f: 'dark' });
     const cx = x0 + L * .27, cy = y - h * .47; k.lathe([cx, cy, half - 5], Z, [[0, h * .16, f], [6, h * .16, f], [6, h * .145, 'dark'], [5, h * .143, 'dark'], [5, h * .135, f], [7, h * .13, f], [7, 5, f], [5.6, 4.6, VOID]], { around: 32 });                                              // battery cap
     k.screw([mix(x0, x1, .42), y - 14, half - 1], Z, 8.4, 4, { f: 'steel' }); k.screw([mix(x0, x1, .42), top + (acro ? 5 : 1.5) + .6, 0], UP, 8.4, 2, { f: 'steel', socket: .4 }); k.screw([mix(x0, x1, .48), y - h * .5, half - (acro ? 5 : 1.6)], Z, 7.4, 2, { f: 'steel', socket: .4 });
-    for (const t of [.6, .78]) k.prism(circle(mix(x0, x1, t), y - h * .4, 9, 24), -half + 3, -half - 3.4, { c: 2, f: 'rubber' });   // the two buttons on the far side
+    for (const t of [.6, .78]) k.prism(circle(mix(x0, x1, t), y - h * .4, 9, 24), -half + 3, -half - 3.4, { c: 2, f: 'rubber' }), engrave(k, t < .7 ? '+' : '-', 1.7, (u, v, w) => [mix(x0, x1, t) - u, y - h * .4 - v, -half - 3.4 - w]);   // the two buttons on the far side
   }
   /** An open one: a low body with the lens in a hood at the front. */
   function openDot(k, x0, x1, y, h, half, kind, { f = 'alloy' } = {}) {
