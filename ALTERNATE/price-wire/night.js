@@ -109,9 +109,16 @@
   function lights(show, beat, { calm = false, floor = 13, small = false } = {}) {
     const bar = beat / 4, { part, i, at, left } = partAt(Math.floor(bar)), slow = calm ? beat * .22 : beat, h = calm ? .3 : part.heat, set = HUES[part.hues], before = HUES[PARTS[(i + PARTS.length - 1) % PARTS.length].hues], into = smooth(0, calm ? 1 : .06, at + fract(bar) / part.bars), heads = [], lines = [], all = show.heads, n = all.length;
     const color = k => { const turn = calm ? slow / 32 : Math.floor(slow / 4) + smooth(0, .30, fract(slow / 4) * 4), a = Math.floor(turn), f = turn - a, one = m => set[(((k + m) % 3) + 3) % 3], was = m => before[(((k + m) % 3) + 3) % 3]; return [0, 1, 2].map(q => mix(mix(was(a - 1)[q], was(a)[q], f), mix(one(a - 1)[q], one(a)[q], f), into)); };
-    const way = Math.floor(bar / 8) % 4, chase = calm ? 1 : null; for (let k = 0; k < n; k++) {
+    const way = Math.floor(bar / 8) % 4, chase = calm ? 1 : null;
+    /** Where lamp k points on the floor in one of the four patterns. */
+    const spot = (way, k) => {
       const q = all[k], u = n > 1 ? k / (n - 1) * 2 - 1 : 0, w = slow * TAU / (h > .8 ? 8 : 16), odd = k % 2 ? 1 : -1; let tx, tz;
       if (way === 0) { tx = u * 15 + Math.sin(w + k * .8) * 11; tz = 92 + Math.cos(w * .75 + k) * 12; } else if (way === 1) { tx = q.at[0] * .35 + Math.sin(w * .5) * 20 * odd; tz = 92 + Math.sin(w + k * 1.3) * 13; } else if (way === 2) { const a = w * .5 + k / n * TAU; tx = Math.sin(a) * (9 + 7 * Math.sin(w * .25)); tz = 92 + Math.cos(a) * (9 + 7 * Math.sin(w * .25)); } else { tx = -u * 19; tz = 92 + (((Math.floor(slow / 2) + k) % 3) - 1) * 10 * smooth(0, .35, fract(slow / 2)) + ((Math.floor(slow / 2 - 1) + k) % 3 - 1) * 10 * (1 - smooth(0, .35, fract(slow / 2))); }
+      return [tx, tz];
+    };
+    /* every eight bars comes the next pattern. With calm the lamps take four bars to get there, or they would all jump at once and light up a good part of the picture */
+    const there = calm ? smooth(0, .5, fract(bar / 8)) : 1; for (let k = 0; k < n; k++) {
+      const q = all[k]; let [tx, tz] = spot(way, k); if (there < 1) { const [x, z] = spot((way + 3) % 4, k); tx = mix(x, tx, there); tz = mix(z, tz, there); }
       const on = chase ?? (h < .3 ? (k % 3 === Math.floor(bar / 2) % 3 ? 1 : .25) : h > .8 ? .55 + .45 * Math.exp(-fract(slow + (k % 2) * .5) * 3) : (k + Math.floor(slow)) % 4 < 3 ? 1 : .30), dir = unit([clamp(tx, -26, 26) - q.at[0], floor - q.at[1], clamp(tz, 78, 113) - q.at[2]]), much = mix(.55, 1, h) * on; heads.push({ at: q.at, dir, wide: calm ? .15 : [.105, .15, .085, .13][(way + k) % 4], long: Math.min(46, (floor - q.at[1]) / dir[1]), c: color(k).map(v => v * much) });
     }
     /* thin blades of light, in fans. Only when it is wild, and never at the height of a head */
