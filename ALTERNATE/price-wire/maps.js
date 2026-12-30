@@ -144,7 +144,7 @@
       ceiling(x0, x1, z0, z1, y, m, o = {}) { return K.box([x0, y, z0], [x1, y + .5, z1], m, { is: 'plaster', ...o }); },
       /** Steps from height y0 (at the low end of the axis) to y1 (at the high end), with a floor under each. */
       stairs(x0, x1, z0, z1, y0, y1, along, m, o = {}) {
-        M.levels.push({ x0, x1, z0, z1, y0, y1, along }); const n = Math.max(2, Math.round(Math.abs(y1 - y0) / .56)), a0 = along === 'x' ? x0 : z0, a1 = along === 'x' ? x1 : z1, up = y1 > y0, base = o.base ?? 0, slab = (i, k, make) => { const u = mix(a0, a1, i / k), v = mix(a0, a1, (i + 1) / k); make(along === 'x' ? [u, z0] : [x0, u], along === 'x' ? [v, z1] : [x1, v], i); };
+        M.levels.push({ x0, x1, z0, z1, y0, y1, along }); const n = stepsOf(y0, y1), a0 = along === 'x' ? x0 : z0, a1 = along === 'x' ? x1 : z1, up = y1 > y0, base = o.base ?? 0, slab = (i, k, make) => { const u = mix(a0, a1, i / k), v = mix(a0, a1, (i + 1) / k); make(along === 'x' ? [u, z0] : [x0, u], along === 'x' ? [v, z1] : [x1, v], i); };
         for (let i = 0; i < n; i++) slab(i, n, (p, q) => { const y = up ? mix(y0, y1, (i + 1) / n) : mix(y0, y1, i / n); K.box([p[0], base, p[1]], [q[0], y, q[1]], m, { tint: o.tint }); if (o.edge) { const e = along === 'x' ? (up ? p[0] : q[0]) : (up ? p[1] : q[1]), s = up ? 1 : -1; K.box(along === 'x' ? [e, y, p[1]] : [p[0], y, e], along === 'x' ? [e + .12 * s, y + .015, q[1]] : [q[0], y + .015, e + .12 * s], o.edge, { glow: o.lit, g: o.g }); } });
         const k = Math.max(1, Math.round(Math.abs(y1 - y0) / 1)); for (let i = 0; i < k; i++) slab(i, k, (p, q) => { const y = Math.min(mix(y0, y1, i / k), mix(y0, y1, (i + 1) / k)); if (y - base > .1) M.solids.push({ at: [p[0], base, p[1]].map(r3), to: [q[0], y, q[1]].map(r3), is: o.is ?? 'stone' }); }); return K;
       },
@@ -2176,6 +2176,21 @@
     return map;
   }
   function lay(id) { const about = LIST.find(m => m.id === id); if (!about) throw new Error(`No place called ${id}`); const map = { id, name: about.name, place: about.place, say: about.say, ...MAKE[id]() }; delete map.tops; map.views = map.views.map(([x, z, yaw, pitch]) => ({ at: [x, r3(floorAt(map, x, z) + 5.4), z], yaw: r3(yaw), pitch: r3(pitch) })); map.seats = seats(map); return close(pendants(map)); }
+  /** How many steps a stair has: K.stairs draws them and treadAt finds them. */
+  const stepsOf = (y0, y1) => Math.max(2, Math.round(Math.abs(y1 - y0) / .56));
+  /**
+   * The step that is drawn at a place, for whoever puts a foot there: [how high it is, which way it goes on (0: open floor, 1: along x, 2: along z), where it begins, where it ends]. For the rules of the game a stair is a slope (floorAt), and its steps
+   * lie half a step above that. A strip of floor less than a foot and a half deep is a step as well: those down to the baths are drawn one by one.
+   */
+  function treadAt(map, x, z) {
+    let y = 0, a = 0, lo = 0, hi = 0; for (const l of map.levels) if (x >= l.x0 && x <= l.x1 && z >= l.z0 && z <= l.z1) {
+      if (l.y0 === l.y1) { const X = l.x1 - l.x0, Z = l.z1 - l.z0, s = Math.min(X, Z) < 1.5 ? X < Z ? 1 : 2 : 0; if (l.y0 > y || l.y0 === y && !s) { y = l.y0; a = s; if (s) { lo = s === 1 ? l.x0 : l.z0; hi = s === 1 ? l.x1 : l.z1; } } continue; }
+      const s = l.along === 'x' ? 1 : 2, from = s === 1 ? l.x0 : l.z0, n = stepsOf(l.y0, l.y1), g = ((s === 1 ? l.x1 : l.z1) - from) / n, i = Math.min(n - 1, Math.floor(((s === 1 ? x : z) - from) / g)), top = mix(l.y0, l.y1, (l.y1 > l.y0 ? i + 1 : i) / n); if (top > y) { y = top; a = s; lo = from + g * i; hi = lo + g; }
+    } if (!a) return [y, 0, 0, 0];
+    /* a landing may lie over a part of the step: only what is left of it can be stood on */
+    const q = a === 1 ? x : z, w = a === 1 ? z : x; for (const l of map.levels) if (l.y0 === l.y1 && l.y0 > y && w >= (a === 1 ? l.z0 : l.x0) && w <= (a === 1 ? l.z1 : l.x1)) { const c0 = a === 1 ? l.x0 : l.z0, c1 = a === 1 ? l.x1 : l.z1; if (c0 > q) hi = Math.min(hi, c0); else if (c1 < q) lo = Math.max(lo, c1); }
+    return [y, a, lo, hi];
+  }
   /** How high the floor is at a place. Where a stair meets a landing, the higher one. */
   function floorAt(map, x, z) { let y = 0; for (const l of map.levels) if (x >= l.x0 && x <= l.x1 && z >= l.z0 && z <= l.z1) { const t = l.y0 === l.y1 ? 0 : clamp(l.along === 'x' ? (x - l.x0) / (l.x1 - l.x0) : (z - l.z0) / (l.z1 - l.z0)); y = Math.max(y, mix(l.y0, l.y1, t)); } return y; }
   /**
@@ -2620,6 +2635,6 @@
     return { sedan, van, bike, bag, form };
   }
 
-  const core = { file: mapsFile, LIST, lay, floorAt, roomAt, stops, stands, STEP, TALL };
+  const core = { file: mapsFile, LIST, lay, floorAt, treadAt, roomAt, stops, stands, STEP, TALL };
   if (typeof module === 'object') module.exports = core; root.Maps = core;
 })(globalThis);
