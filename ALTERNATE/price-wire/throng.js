@@ -79,7 +79,7 @@ vec3 q=vec3(dot(x,p),dot(y,p),dot(z,p))*iAt.w,n=vec3(dot(x.xyz,N),dot(y.xyz,N),d
 float c=iTurn.x,s=iTurn.y;vP=iAt.xyz+vec3(q.x*c+q.z*s,q.y,q.z*c-q.x*s);vN=vec3(n.x*c+n.z*s,n.y,n.z*c-n.x*s);vR=aP.xyz*${(32767 / 400).toFixed(6)};vU=aU;vTop=iTop;vLow=iLow;vHair=iHair.rgb;vMat=aP.w*32767.;vWho=iTurn.w;gl_Position=uP*vec4(vP,1.);}`;
   const FS = glsl => HEAD + glsl + `
 in vec3 vP,vN,vR;in vec2 vU;flat in vec4 vTop,vLow;flat in vec3 vHair;flat in float vMat,vWho;uniform sampler2DArray uPics;uniform float uPlain;out vec4 o;
-${root.Night?.SHOW ?? 'vec3 show(vec3 p,vec3 n){return vec3(0.);}'}
+${root.Night?.SHOWROUND ?? 'vec3 show(vec3 p,vec3 n){return vec3(0.);}'}
 vec3 nrm(vec3 v){return v*inversesqrt(max(dot(v,v),1e-12));}
 void main(){
   int m=int(mod(vMat,256.)+.5);vec4 t=texture(uPics,vec3(vU,vWho));float cover=1.;if(m==4||m==6){float cut=m==4?.42:.19,w=max(fwidth(t.a),.02);cover=uPlain>.5?clamp((t.a-cut)/w+.5,0.,1.):m==4?smoothstep(.12,.80,t.a+(fract(sin(floor(vU.x*700.)*12.99)*43758.5)-.5)*.35*(1.-t.a)):.85*smoothstep(.06,.42,t.a);if(cover<=(uPlain>.5?.5:.03))discard;}/* a brow is a few fine hairs: from a few feet off no point of it is even half covered */

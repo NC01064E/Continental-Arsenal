@@ -186,14 +186,14 @@
 
   /* ---------- on the graphics chip ---------- */
   /** For any shader: vec3 show(p, n), what the lamps of the show and the water of the baths throw on a card at p that faces n, in the light of the place. */
-  const MOST = 8, SHOW = `uniform vec4 uHeadA[${MOST}],uHeadD[${MOST}];uniform vec3 uHeadC[${MOST}];uniform vec4 uBall,uFlash;uniform vec4 uPoolA[3],uPoolB[3];uniform vec2 uRipple;
+  const MOST = 8, SHOWN = `uniform vec4 uHeadA[${MOST}],uHeadD[${MOST}];uniform vec3 uHeadC[${MOST}];uniform vec4 uBall,uFlash;uniform vec4 uPoolA[3],uPoolB[3];uniform vec2 uRipple;
 float caustic(vec2 p,float t){vec2 a=p*.62+vec2(sin(p.y*.55+t)*.8+sin(p.y*.23-t*.7),cos(p.x*.50-t*.9)*.8+cos(p.x*.27+t*.6)),b=mat2(.8,.6,-.6,.8)*p*.81+vec2(cos(p.y*.48-t*1.1),sin(p.x*.44+t*.8))*.9;float u=abs(sin(a.x)+cos(a.y))*.5,v=abs(sin(b.x*1.1)+cos(b.y*1.1))*.5;return pow(1.-u,10.)*.9+pow(1.-v,10.)*.7+pow(1.-u*v,14.)*.12;}
 vec3 show(vec3 p,vec3 n){vec3 c=vec3(0.);
 if(uFlash.w>0.&&p.y>12.6&&abs(p.x)<31.&&p.z>74.5&&p.z<125.5){float e=smoothstep(31.,30.,abs(p.x));for(int i=0;i<${MOST};i++){vec3 d=p-uHeadA[i].xyz;float l=length(d);d/=max(l,1e-3);float s=smoothstep(uHeadA[i].w,mix(uHeadA[i].w,1.,.55),dot(d,uHeadD[i].xyz));if(s>0.)c+=uHeadC[i]*s*max(-dot(n,d),0.)*(.85+.15*n.y);}
 vec3 b=p-uBall.xyz;float l=length(b);vec3 w=b/max(l,1e-3);float a=atan(w.x,w.z)+uBall.w,h=asin(clamp(w.y,-1.,1.));vec2 g=vec2(a*5.5,h*6.5),k=floor(g);vec2 f=fract(g)-.5;float r=fract(sin(dot(k,vec2(127.1,311.7)))*43758.55);float dotw=smoothstep(.20,.07,length(f*vec2(cos(h),1.)*(1.+r)));c+=uFlash.rgb*0.+vec3(.95,.9,.82)*dotw*step(.38,r)*max(-dot(n,w),0.)*.34*smoothstep(46.,12.,l);
 c+=uFlash.rgb*(.45+.55*max(n.y,0.));c*=e;}
-if(uRipple.y>0.&&p.y<14.6){for(int i=0;i<3;i++){vec4 A=uPoolA[i],B=uPoolB[i];if(B.w<=0.)continue;vec2 o=max(vec2(A.x-p.x,A.z-p.z),vec2(p.x-A.y,p.z-A.w));float far=length(max(o,0.)),up=p.y-B.x;if(far>15.||up<-.3)continue;vec2 q=abs(n.y)>.5?p.xz:abs(n.x)>.5?vec2(p.z,p.y+p.x*.2):vec2(p.x,p.y+p.z*.2);float k=caustic(q,uRipple.x)*exp(-far*.16)*smoothstep(-.2,.6,up)*mix(1.,.55,smoothstep(2.,11.,up))*max(.25,.62-n.y*.6);c+=vec3(B.y,B.z,uRipple.y)*k;}}
-return c;}`;
+if(uRipple.y>0.&&p.y<14.6){for(int i=0;i<3;i++){vec4 A=uPoolA[i],B=uPoolB[i];if(B.w<=0.)continue;vec2 o=max(vec2(A.x-p.x,A.z-p.z),vec2(p.x-A.y,p.z-A.w));float far=length(max(o,0.)),up=p.y-B.x;if(far>15.||up<-.3)continue;FLATfloat k=caustic(q,uRipple.x)*exp(-far*.16)*smoothstep(-.2,.6,up)*mix(1.,.55,smoothstep(2.,11.,up))*max(.25,.62-n.y*.6);c+=vec3(B.y,B.z,uRipple.y)*k;}}
+return c;}`, SHOW = SHOWN.replace('FLAT', 'vec2 q=abs(n.y)>.5?p.xz:abs(n.x)>.5?vec2(p.z,p.y+p.x*.2):vec2(p.x,p.y+p.z*.2);'), /* the same on somebody: the pattern of the place on the water the light came from, at a slant away from the middle of the pool */ SHOWROUND = SHOWN.replace('FLAT', 'vec2 m=p.xz-vec2(A.x+A.y,A.z+A.w)*.5,q=p.xz-(p.y-B.x)*.8*m*inversesqrt(dot(m,m)+9.);');
   /** Tells a program what show() needs. q: from frame(). */
   function tell(u, q) { const { gl } = root.Show; if (!q?.put) { if (u.uFlash) gl.uniform4f(u.uFlash, 0, 0, 0, 0); if (u.uRipple) gl.uniform2f(u.uRipple, 0, 0); return; } const f = q.put; if (u.uHeadA) gl.uniform4fv(u.uHeadA, f.A); if (u.uHeadD) gl.uniform4fv(u.uHeadD, f.D); if (u.uHeadC) gl.uniform3fv(u.uHeadC, f.C); if (u.uBall) gl.uniform4fv(u.uBall, f.ball); if (u.uFlash) gl.uniform4fv(u.uFlash, f.flash); if (u.uPoolA) gl.uniform4fv(u.uPoolA, f.PA); if (u.uPoolB) gl.uniform4fv(u.uPoolB, f.PB); if (u.uRipple) gl.uniform2fv(u.uRipple, f.ripple); }
   const HOT = 13, LAP = 3.2;
@@ -213,7 +213,7 @@ return c;}`;
     if (!q?.near || !q.put || Math.abs(p[0]) > 31 || p[2] < 74.5 || p[2] > 125.5 || p[1] < 12.5) return o; const one = (c, d, k) => { for (let i = 0; i < 3; i++) { o[i] += c[i] * k * .30; for (let a = 0; a < 3; a++) o[3 + a * 3 + i] -= c[i] * d[a] * k * .55; } };
     q.lit.forEach((h, i) => { const d = [0, 1, 2].map(a => p[a] - h.at[a]), l = Math.hypot(...d) || 1, w = d.map(v => v / l), c0 = q.put.A[i * 4 + 3], k = smooth(c0, mix(c0, 1, .55), w[0] * h.dir[0] + w[1] * h.dir[1] + w[2] * h.dir[2]); if (k > 0) one([q.put.C[i * 3], q.put.C[i * 3 + 1], q.put.C[i * 3 + 2]], w, k); }); if (q.flash > .01) one([q.put.flash[0], q.put.flash[1], q.put.flash[2]], [0, -1, 0], .8); return o;
   }
-  if (!root.Show?.gl) { root.Night = { ...core, SHOW, frame, fit, lit }; return; }
+  if (!root.Show?.gl) { root.Night = { ...core, SHOW, SHOWROUND, frame, fit, lit }; return; }
   const { gl } = root.Show, HEAD = `#version 300 es
 precision highp float;precision highp int;precision highp sampler2D;precision highp sampler3D;precision mediump sampler2DArray;
 `, FULL = HEAD + 'out vec2 vQ;void main(){vec2 p=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.);vQ=p;gl_Position=vec4(p,0.,1.);}';
@@ -270,5 +270,5 @@ if(!halo){p=c+(s*m.x+u*m.y)*.42;vC=vec3(l*(.5+3.*face),0.,0.);}else{vec3 z=to/fa
     }
     gl.bindVertexArray(null); gl.activeTexture(gl.TEXTURE0);
   }
-  root.Night = { ...core, SHOW, tell, frame, fit, lit, draw, ask, play };
+  root.Night = { ...core, SHOW, SHOWROUND, tell, frame, fit, lit, draw, ask, play };
 })(globalThis);

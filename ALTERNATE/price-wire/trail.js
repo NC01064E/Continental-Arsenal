@@ -348,7 +348,7 @@
     /* ---------- opening it, by itself or through the gate of a place that leads to it ---------- */
     function open(id, base, from, seed) {
       ready = true; kind = KINDS.get(id); M = kind.mount; job = Ride.open(base, { place: kind.place, mount: M, seed, from }); R = job.ride; leaving = over = loud = 0; fell = -9; hind = null; on = null; idle = 0; rocked = 0; asked = 0; led = [0, 0]; lastYaw = R.h.yaw; for (const l of [flashes, tracers, blows]) l.length = 0; bones.own = new Float32Array(M.BONES * 12); bones.you = new Float32Array(M.people.BONES * 12);
-      ctx.take({ job, map: job.map }); g.course = { start: job.map.start, rooms: job.map.rooms, boxes: [], targets: [] }; g.house = (kind.house ?? house)(job, { small }); const D = din(), Din = root.Din; if (Din?.SOUNDS) { M.voices?.(Din); kind.place.voices?.(Din); } ctx.quiet(); D?.place?.(id, { rooms: job.map.rooms, spots: {} }); if (from > 1) seat(); else beside();
+      ctx.take({ job, map: job.map }); ctx.room?.(); g.course = { start: job.map.start, rooms: job.map.rooms, boxes: [], targets: [] }; g.house = (kind.house ?? house)(job, { small }); const D = din(), Din = root.Din; if (Din?.SOUNDS) { M.voices?.(Din); kind.place.voices?.(Din); } ctx.quiet(); D?.place?.(id, { rooms: job.map.rooms, spots: {} }); if (from > 1) seat(); else beside();
     }
     /** You look into a turn the moment you ask for it, before he has begun to turn: how far your view goes round by itself in this moment. Never while you aim or fire, and never while you look somewhere else: then it is yours alone. */
     function glance(dt) {
