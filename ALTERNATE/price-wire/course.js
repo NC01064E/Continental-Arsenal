@@ -229,6 +229,8 @@
     const here = good([x, z]); if (here) return { to: null, left: 0, target: up.length ? here.id : null }; const found = search(course, [x, z], i, good, open); if (!found) return { to: null, left: Infinity, target: null };
     const next = found.path.find(p => Math.hypot(p[0] - x, p[1] - z) > 1.2) ?? found.path.at(-1); return { to: next, left: found.path.length * CELL, target: up.length ? found.hit.id : null };
   }
+  /** From where you are toward where the way leads: [x, z, close]. Full speed until .3 ft before it, then slower and slower, but all the way: a target may be in sight from that very place only. close: time to look for the next way. */
+  function toward([x, z], to) { const dx = to[0] - x, dz = to[1] - z, far = Math.hypot(dx, dz), close = far <= .3, k = close ? 1 / .6 : 1 / far; return [dx * k, dz * k, close]; }
   const CELL = .75;
   /** Whether you could stand somewhere: clear of every wall and prop, and of every target that is still up. */
   const stands = (course, [a, c], open = [], slack = .02) => !course.boxes.some(b => solid(b, open) && b.at[1] < EYES && Math.hypot(a - clamp(a, b.at[0], b.to[0]), c - clamp(c, b.at[2], b.to[2])) < BODY - slack) && !course.targets.some(t => !gone(t) && Math.hypot(a - t.x - t.slide, c - t.z) < BODY + .5);
@@ -442,6 +444,6 @@
   /** What a line meets, and how far away the thing itself is there: for holes, a laser's dot and whatever falls. */
   function touch(course, from, way, open, most) { const m = meets(course, from, way, open, most); return m && { ...m, far: m.far + sunk(m, from, way) }; }
 
-  const core = { shapes, touch, sunk, MADE, SUNK, dice, stance, STANCE, ROOMS, TALL, THICK, DOOR, EYES, BODY, SHOWS, lay, roomAt, step, meets, clear, gel, MOLD, NECK, RISE, molded, through, zone, habit, wound, bores, takes, across, covers, slowed, LEAST, shoot, local, world, gone, HINGE, ARM, strike, done, mark, par, grade, total, run, aimAt, route, search, stands, LOW, LEAN, MOVES, inView, leanRoom, leanSide, corner, maneuver };
+  const core = { shapes, touch, sunk, MADE, SUNK, dice, stance, STANCE, ROOMS, TALL, THICK, DOOR, EYES, BODY, SHOWS, lay, roomAt, step, meets, clear, gel, MOLD, NECK, RISE, molded, through, zone, habit, wound, bores, takes, across, covers, slowed, LEAST, shoot, local, world, gone, HINGE, ARM, strike, done, mark, par, grade, total, run, aimAt, route, toward, search, stands, LOW, LEAN, MOVES, inView, leanRoom, leanSide, corner, maneuver };
   if (typeof module === 'object') module.exports = core; root.CourseCore = core;
 })(globalThis);

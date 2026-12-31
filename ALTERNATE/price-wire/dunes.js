@@ -157,7 +157,22 @@
   /* ---------- the trucks: light and open, two seats, a bed with rails ---------- */
   /* Five bones: the body, and four wheels. */
   const HUBS = [[-2.7, 1.3, 4.6], [2.7, 1.3, 4.6], [-2.7, 1.3, -4.6], [2.7, 1.3, -4.6]];
+  /** The truck from Blender (trucks.js), or null: then the plain one below stays. */
+  let truck1 = null, fine1 = null; const HERE = typeof document === 'undefined' ? '' : document.currentScript?.src ?? '';
+  const trucks = small => fine1 ??= !root.document?.head || !HERE || typeof DecompressionStream === 'undefined' ? Promise.resolve(null) : new Promise(ok => { const s = root.document.createElement('script'), end = v => { s.remove(); ok(v); }; s.src = new URL('trucks.js', HERE).href + (HERE.match(/\?.*$/)?.[0] ?? ''); s.onload = () => { const F = root.TRUCKFILE; delete root.TRUCKFILE; opened(F).then(z => { truck1 = truckOf(F, z, small); net = null; end(truck1); }).catch(() => end(null)); }; s.onerror = () => end(null); root.document.head.append(s); }).then(v => { if (!v) fine1 = null; return v; });
+  const opened = async F => new Uint8Array(await new Response(new Blob([Uint8Array.from(atob(F.z), c => c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+  /** Unpacks it: { near, mid, far }, each ready to draw, with its wheel set in its four places and on the tailgate. A phone gets no near one. Plain math, so that a test can do it too. */
+  function truckOf(F, z, small) {
+    let at = 0; const row = (n, wide) => { const o = new Int32Array(n); let v = 0; for (let i = 0; i < n; i++) o[i] = v = wide ? v + z[at + i] + (z[at + n + i] << 8) & 65535 : v + z[at + i] & 255; at += wide ? n * 2 : n; return o; }, out = {};
+    for (const k of ['near', 'mid', 'far']) {
+      const [body, wheel] = F[k].map(([n, t]) => ({ n, p: [row(n, 1), row(n, 1), row(n, 1)], w: [row(n), row(n), row(n)], is: row(n), o: row(n), t: row(t, 1) })); if (small && k === 'near') continue;
+      const all = body.n + wheel.n * 5, m = { p: new Float32Array(all * 3), n: new Int8Array(all * 3), b: new Uint8Array(all * 4), w: new Uint8Array(all * 4), is: new Uint8Array(all), uv: new Uint8Array(all * 2), i: new (all > 65535 ? Uint32Array : Uint16Array)(body.t.length + wheel.t.length * 5) }; let c = 0, e = 0;
+      const lay = (q, bone, place) => { for (let i = 0; i < q.n; i++) { const [p, w] = place(q.p.map(v => (v[i] << 16 >> 16) / 4000), q.w.map(v => v[i] << 24 >> 24)), j = c + i; m.p.set(p, j * 3); m.n.set(w, j * 3); m.b[j * 4] = bone; m.w[j * 4] = 255; m.is[j] = q.is[i]; m.uv[j * 2] = q.o[i]; m.uv[j * 2 + 1] = 128; } for (let i = 0; i < q.t.length; i++) m.i[e + i] = c + q.t[i]; c += q.n; e += q.t.length; };
+      lay(body, 0, (p, w) => [p, w]); HUBS.forEach((h, k1) => { const s = Math.sign(h[0]); lay(wheel, k1 + 1, (p, w) => [[p[0] * s + h[0], p[1] + h[1], p[2] + h[2]], [w[0] * s, w[1], w[2]]]); }); lay(wheel, 0, (p, w) => [[p[2] * .94, p[1] * .94 + 3.7, -p[0] * .80 - 7.02], [w[2], w[1], -w[0]]]); out[k] = m;
+    } return out;
+  }
   function rigs() {
+    if (truck1) return Object.entries(truck1).map(([k, m]) => [`truck ${k}`, () => m]);
     const H = root.Horse.shape, PAINT = 20, RUBBER = 21, STEEL = 22, LAMP = 23; return [['truck', () => { const g = H.gathers(), put = (p, n, b, is, open = .9) => g.add(p, un(n), [[b, 1]], is, open, .5);
       /** A block with soft edges; narrow: how much smaller its top is. */
       const block = ([x0, x1], [y0, y1], [z0, z1], is, { narrow = [0, 0], b = 0, soft: e = .12 } = {}) => { const m = [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2], r = [(x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2], k = Math.min(e, ...r.map(v => v * .8)), at = (sx, sy, sz, f) => { const t = sy > 0 ? 1 : 0, q = [sx * (r[0] - narrow[0] * t - (f !== 0) * k), sy * (r[1] - (f !== 1) * k), sz * (r[2] - narrow[1] * t - (f !== 2) * k)]; return ad(m, q); }, id = {}; for (const sx of [1, -1]) for (const sy of [1, -1]) for (const sz of [1, -1]) for (const f of [0, 1, 2]) id[`${sx}${sy}${sz}${f}`] = put(at(sx, sy, sz, f), f === 0 ? [sx, 0, 0] : f === 1 ? [0, sy, 0] : [0, 0, sz], b, is); const I = (x, y, z, f) => id[`${x}${y}${z}${f}`], both = (a, c, e1, h) => { g.quad(a, c, e1, h); }; for (const s of [1, -1]) { both(I(s, -1, -1, 0), I(s, -1, 1, 0), I(s, 1, 1, 0), I(s, 1, -1, 0)); both(I(-1, s, -1, 1), I(1, s, -1, 1), I(1, s, 1, 1), I(-1, s, 1, 1)); both(I(-1, -1, s, 2), I(1, -1, s, 2), I(1, 1, s, 2), I(-1, 1, s, 2)); for (const t of [1, -1]) { both(I(s, t, -1, 0), I(s, t, 1, 0), I(s, t, 1, 1), I(s, t, -1, 1)); both(I(s, -1, t, 0), I(s, 1, t, 0), I(s, 1, t, 2), I(s, -1, t, 2)); both(I(-1, s, t, 1), I(1, s, t, 1), I(1, s, t, 2), I(-1, s, t, 2)); for (const q of [1, -1]) g.tri(I(s, t, q, 0), I(s, t, q, 1), I(s, t, q, 2)); } } };
@@ -170,7 +185,7 @@
    * t.hurt = { marks: [x, y, z (in the shape at rest), kind + how wide], n, dead: bits of the headlights (1 its left, 2 its right), tires: { bar, hole, low } in the order of HUBS }
    * Marks: 1 a hole in sheet metal, 3 a hole in rubber. What a sheet costs a round: the energy to punch mild steel, 1.4e9 x (width x thickness)^1.5 in joules and meters, here in foot-pounds for a 9 mm bullet. */
   const MARKS = 8, SHEET = 28 /* a millimeter of body metal */, PLATE = 145 /* three, in the frame, the seats and the bed */, RUBBER = 16, BLOCK = [[-1.35, 2.3, 3.1], [1.35, 3.75, 6.1]] /* the engine, under the hood */; let net = null;
-  const netOf = () => { if (net) return net; const m = rigs()[0][1](), tris = [[], [], [], [], []]; for (let i = 0; i < m.i.length; i += 3) tris[m.b[m.i[i] * 4]].push(m.i[i], m.i[i + 1], m.i[i + 2]); return net = { p: m.p, is: m.is, tris }; };
+  const netOf = () => { if (net) return net; const m = truck1?.mid ?? rigs()[0][1](), tris = [[], [], [], [], []]; for (let i = 0; i < m.i.length; i += 3) tris[m.b[m.i[i] * 4]].push(m.i[i], m.i[i + 1], m.i[i + 2]); return net = { p: m.p, is: m.is, tris }; };
   /** What a line meets of a truck, nearest first: [{ far, p (in the shape at rest), n (in the place, toward whoever fired), is, bone }]; is 0: the engine. */
   function meetsTruck(t, from, way, most = 700) {
     const dx = t.x - from[0], dy = t.y + 3 - from[1], dz = t.z - from[2], f = dx * way[0] + dy * way[1] + dz * way[2]; if (f < -9 || f > most + 9 || dx * dx + dy * dy + dz * dz - f * f > 81) return [];
@@ -183,22 +198,36 @@
         const sx = o[0] - p[x], sy = o[1] - p[x + 1], sz = o[2] - p[x + 2], u = (sx * px + sy * py + sz * pz) / det; if (u < 0 || u > 1) continue; const qx = sy * uz - sz * uy, qy = sz * ux - sx * uz, qz = sx * uy - sy * ux, v = (w[0] * qx + w[1] * qy + w[2] * qz) / det; if (v < 0 || u + v > 1) continue; const far = (vx * qx + vy * qy + vz * qz) / det; if (far < 0 || far > most) continue;
         let n = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx]; const h = Math.hypot(...n) || 1, s = n[0] * w[0] + n[1] * w[1] + n[2] * w[2] > 0 ? -1 / h : 1 / h; n = n.map(e => e * s); const m = [0, 1, 2].map(r => B[a + r * 4] * n[0] + B[a + r * 4 + 1] * n[1] + B[a + r * 4 + 2] * n[2]); out.push({ far, p: o.map((e, c) => e + w[c] * far), n: [m[0] * Co + m[2] * S, m[1], m[2] * Co - m[0] * S], is: is[l[i]], bone: k });
       }
-    } return out.sort((a, b) => a.far - b.far);
+    } out.sort((a, b) => a.far - b.far); if (!truck1) return out; const seen = []; /* both sides of one sheet, or of a thin tube, are one thing to go through */ return out.filter(h => { if (!h.is) return true; const twin = seen.find(q => q.is === h.is && q.bone === h.bone && h.far - q.far < .16); if (!twin) seen.push(h); return !twin; });
   }
   /** One thing a round has met: what it leaves there, and with how much of its energy (foot-pounds) it goes on. 0: it stays. */
   function harmTruck(t, h, ftlb, first = true) {
     const H = t.hurt ??= { marks: [], n: 0, dead: 0, tires: [] }, size = Math.cbrt(Math.max(ftlb, 20) / 360), mark = (kind, wide) => { H.marks[H.n++ % MARKS] = [...h.p, kind + Math.min(.95, wide)]; }; if (!h.is) return { what: 'engine', left: 0 };
     if (h.is === 21) { const q = h.bone ? H.tires[h.bone - 1] ??= { bar: 3.2, hole: 0, low: 0 } : null, whole = !!q && !q.hole; if (q) q.hole = Math.hypot(q.hole, .004 * size); if (first) mark(3, .022 * size); return { what: 'tire', whole, left: Math.max(0, ftlb - RUBBER) }; }
     if (h.is === 23) { const bit = h.p[0] > 0 ? 2 : 1, whole = !(H.dead & bit); H.dead |= bit; return { what: whole ? 'lamp' : 'metal', left: Math.max(0, ftlb - SHEET) }; }
-    if (first) mark(1, .040 * size); return { what: 'metal', left: Math.max(0, ftlb - (h.is === 22 ? PLATE : SHEET)) };
+    const soft = h.is === 24, wood = h.is === 25; if (first) mark(soft || wood ? 3 : 1, (soft || wood ? .024 : .040) * size); return { what: soft ? 'cloth' : wood ? 'wood' : 'metal', left: Math.max(0, ftlb - (h.is === 22 ? PLATE : soft ? 8 : wood ? 60 : SHEET)) }; /* canvas and an inch of pine: estimates */
   }
   /** Air goes out of its tires, by the same sums as for the parked cars (fx.js). Gives how much of the truck's speed is left: a flat one drags in the sand (an estimate: a seventh each). */
   function sinksTruck(t, dt) { const air = root.FxCore; let fast = 1; for (const q of t.hurt?.tires ?? []) if (q) { if (air?.leaks && q.bar > 1.005) { q.bar = air.leaks(q.bar, q.hole, dt); q.low = air.settles(q.bar, .62); } fast -= Math.min(1, q.low / .4) / 7; } return fast; }
   /** Where its five bones are: the body leans on its springs, the wheels turn and steer. In the space of the truck, whose place and turn come with it. */
+  const clamp1 = (v, a, b) => Math.min(b, Math.max(a, v));
+  /** How far a wheel can come up before it meets the wing, or the bed; and where each hub would be, over 1.3 ft, if the springs were at rest. */
+  const STOP = [.32, .32, .18, .18], springs = t => { const { about, times, spun } = root.Horse.math, A = times(about.x(t.pitch), about.z(t.roll)); return HUBS.map(h => spun(A, [h[0], 0, h[2]])[1]); };
+  /** The truck on its four wheels: g is the height of the ground under each. How it wants to lie; and, once it lies, how far it has to be lifted because a wheel is at its stop. */
+  const layTruck = g => ({ y: (g[0] + g[1] + g[2] + g[3]) / 4, pitch: Math.atan2(g[2] + g[3] - g[0] - g[1], 18.4), roll: Math.atan2(g[1] + g[3] - g[0] - g[2], 10.8) }), liftTruck = (t, g) => { const lie = springs(t); return Math.max(0, ...g.map((v, k) => v - t.y - lie[k] - STOP[k])); };
+  /** How fast a driver who knows sand goes over what lies in the next 70 ft: over a crest so that the truck grows light but does not fly, through a dip so that it does not strike its stops, and slow enough now to be that slow there. at: the height of the ground. */
+  function easeTruck(t, at) { const S = Math.sin(t.yaw), Co = Math.cos(t.yaw), D = 7, y = []; for (let i = -1; i < 11; i++) y.push(at(t.x + S * D * i, t.z + Co * D * i)); let v = 99; for (let i = 1; i < 11; i++) { const bend = (2 * y[i] - y[i - 1] - y[i + 1]) / (D * D), there = Math.max(11, Math.sqrt((bend > 0 ? 22 : 45) / Math.max(1e-4, Math.abs(bend)))); v = Math.min(v, Math.sqrt(there * there + 15 * D * Math.max(0, i - 2))); } return v; }
+  /** One step of the body on its springs: two swings a second, half damped, and never down faster than things fall, so over a crest it leaves the sand. Past a stop the sand and the tire give, three inches at most, and a block of rubber takes the blow: it carries the body up as fast as the ground rises and throws it no higher. */
+  function bearTruck(t, g, dt) {
+    const l = layTruck(g), rise = t.lain == null ? 0 : clamp1((l.y - t.lain) / dt, -45, 45), n = Math.max(1, Math.ceil(dt * 120)), s = dt / n, W = 12.5; t.lain ??= l.y; t.vy ??= rise; const from = t.lain; t.lain = l.y;
+    for (let i = 1; i <= n; i++) { const y = from + (l.y - from) * i / n, e = liftTruck(t, g), up = Math.max(0, rise) + 8 * e; t.vy += clamp1(W * W * (y - t.y) + W * (rise - t.vy), -32.2, 160) * s; if (e > 0 && t.vy < up) t.vy = Math.min(up, t.vy + 260 * s); t.y += t.vy * s; }
+    const e = liftTruck(t, g) - .25; if (e > 0) t.y += e; t.feet = g.map(v => v - t.y); return l;
+  }
   function poseTruck(t, out, at = 0) {
+    const lie = t.feet ? springs(t) : null;
     const { about, times, spun } = root.Horse.math, set = (k, A, from, to) => { const m = spun(A, from); for (let r = 0; r < 3; r++) { out[at + k * 12 + r * 4] = A[r]; out[at + k * 12 + r * 4 + 1] = A[3 + r]; out[at + k * 12 + r * 4 + 2] = A[6 + r]; out[at + k * 12 + r * 4 + 3] = to[r] - m[r]; } }, body = times(about.x(t.pitch), about.z(t.roll)), shake = Math.sin(t.t * 31) * .012 * Math.min(1, t.v / 20), low = k => t.hurt?.tires[k]?.low ?? 0, all = low(0) + low(1) + low(2) + low(3); if (all) { /* it comes down over a flat tire */ const tip = (low(0) + low(1) - low(2) - low(3)) / 2 / 9.2, side = (low(0) + low(2) - low(1) - low(3)) / 2 / 5.4; set(0, times(about.x(tip), times(about.z(side), body)), [0, 1.3, 0], [0, 1.3 + shake - all / 4, 0]); } else set(0, body, [0, 1.3, 0], [0, 1.3 + shake, 0]);
     const H = t.hurt; for (let i = 0; i < MARKS + 1 && out.length >= at + 116; i++) { /* behind the bones, for the shader: its marks, then its dead lamps */ const m = i < MARKS ? H?.marks[i] : null; for (let c = 0; c < 4; c++) out[at + 80 + i * 4 + c] = m ? m[c] : 0; } if (H?.dead && out.length >= at + 116) out[at + 80 + MARKS * 4] = H.dead;
-    HUBS.forEach((h, k) => { const c = spun(about.x(t.pitch), [h[0], 0, h[2]]), y = c[1] + 1.3 - h[0] * Math.sin(-t.roll) * .55 - low(k); set(k + 1, times(about.y(k < 2 ? t.steer * .9 : 0), about.x(t.wheel)), h, [h[0], y, h[2]]); }); return out;
+    HUBS.forEach((h, k) => { const c = spun(about.x(t.pitch), [h[0], 0, h[2]]), y = (t.feet ? 1.3 + clamp1(t.feet[k], lie[k] - .45, lie[k] + STOP[k]) : c[1] + 1.3 - h[0] * Math.sin(-t.roll) * .55) - low(k); set(k + 1, times(about.y(k < 2 ? t.steer * .9 : 0), about.x(t.wheel)), h, [h[0], y, h[2]]); }); return out;
   }
 
   /* ---------- the surfaces ---------- */
@@ -242,14 +271,17 @@
       /* what rounds have left on a truck: its marks stand in its row, behind the bones */
       float shard(vec2 q){vec2 i=floor(q),f=fract(q);float b=9.,id=0.;for(int y=-1;y<2;y++)for(int x=-1;x<2;x++){vec2 g=vec2(float(x),float(y)),r=g+vec2(h1(i+g),h1(i+g+17.3))-f;float d=dot(r,r);if(d<b){b=d;id=h1(i+g+5.1);}}return id;}
       void shotIs(uint is,vec3 o,inout vec3 n,inout vec3 c,inout float rough,inout float spec){int row=int(vHow.x);float px=max(length(uEye-vP)*.0009,.0004);
-        if(is==23u){int dead=int(texelFetch(uBones,ivec2(28,row),0).x+.5);if((dead&(o.x>0.?2:1))!=0){float rim=.25-max(abs(abs(o.x)-2.),abs(o.y-3.2)),s=step(smoothstep(-.02,.13,rim)*.98+.01,shard(o.xy*11.));c=mix(vec3(.015)+.05*(1.-smoothstep(2.95,3.45,o.y)),vec3(.34,.36,.36),s*.75);rough=mix(.7,.15,s);spec=.1+.6*s;}return;}
+        if(is==23u){int dead=int(texelFetch(uBones,ivec2(28,row),0).x+.5);if((dead&(o.x>0.?2:1))!=0){float rim=.262-length(vec2(abs(o.x)-2.,o.y-3.2)),s=step(smoothstep(-.02,.13,rim)*.98+.01,shard(o.xy*11.));c=mix(vec3(.015)+.05*(1.-smoothstep(2.95,3.45,o.y)),vec3(.34,.36,.36),s*.75);rough=mix(.7,.15,s);spec=.1+.6*s;}return;}
         for(int i=0;i<8;i++){vec4 M=texelFetch(uBones,ivec2(20+i,row),0);if(M.w<=0.)break;float R=fract(M.w);vec3 d3=o-M.xyz;float d=length(d3);if(d>R*5.+px)continue;float r=d/R,w=px/R*.5,cov=min(1.,R*.7/px),hole=smoothstep(.34+w,.34-w,r+.06*sin(atan(d3.y,d3.z+d3.x)*3.+float(i)*4.))*mix(1.,.35,1.-cov);
           if(M.w<2.){float ring=smoothstep(.74+w,.60-w,r)*cov;c=mix(c,vec3(.42,.42,.43),ring*.8);rough=mix(rough,.35,ring);spec=mix(spec,.6,ring);n=normalize(n-d3/max(d,1e-4)*.9*r*exp(-r*r*.62)*cov);}c=mix(c,vec3(.006),hole);spec*=1.-hole;}}
       bool truckIs(uint is,vec3 o,inout vec3 n,out vec3 c,out float rough,out float spec){
-        if(is==20u){ /* paint, dulled by sand, with dust in the corners and chips at the edges */ float d=n3(o*1.9),e=n3(o*vec3(9.,9.,9.));c=mix(vec3(.205,.205,.150),vec3(.270,.255,.185),d);c=mix(c,vec3(.40,.285,.175),smoothstep(3.6,2.1,o.y+d)*.75+smoothstep(.6,.95,n.y)*.35);c=mix(c,vec3(.10,.062,.042),smoothstep(.70,.78,e)*.7);rough=.50;spec=.34;return true;}
-        if(is==21u){c=mix(vec3(.022,.021,.020),vec3(.23,.16,.10),.30+.25*n3(o*4.));rough=.95;spec=.04;return true;}
+        if(is==24u){ /* canvas, bleached on top, with its weave close by */ float d=n3(o*3.1),near=smoothstep(26.,9.,length(uEye-vP));c=mix(vec3(.150,.118,.070),vec3(.225,.185,.120),d);c=mix(c,vec3(.40,.29,.18),smoothstep(.55,.95,n.y)*.35);n=normalize(n+vec3(sin(o.x*210.),0.,sin((o.y+o.z)*210.))*.10*near);rough=.95;spec=.03;return true;}
+        if(is==25u){ /* old planks and rope */ float g=n3(vec3(o.x*9.,o.y*9.,o.z*.8)),d=n3(o*2.3);c=mix(vec3(.150,.092,.050),vec3(.30,.205,.125),g*.6+d*.4);c=mix(c,vec3(.42,.30,.19),smoothstep(.6,.95,n.y)*smoothstep(.35,.75,d)*.55);rough=.92;spec=.04;return true;}
+        if(is==26u){c=vec3(.22,.012,.008);rough=.25;spec=.7;return true;}
+        if(is==20u){ /* paint, dulled by sand, with dust in the corners and chips at the edges */ float d=n3(o*1.9),e=n3(o*31.)*.62+n3(o*13.)*.38;c=mix(vec3(.205,.205,.150),vec3(.270,.255,.185),d);c=mix(c,vec3(.40,.285,.175),smoothstep(3.6,2.1,o.y+d)*.75+smoothstep(.6,.95,n.y)*.35);c=mix(c,vec3(.10,.062,.042),smoothstep(.735,.775,e+.07*(1.-smoothstep(.15,.5,abs(o.y-2.6)))*step(1.9,abs(o.x)))*.75);rough=.50;spec=.34;return true;}
+        if(is==21u){c=mix(vec3(.022,.021,.020),vec3(.23,.16,.10),.24+.26*n3(o*4.)+.10*n3(o*23.));rough=.93;spec=.05;return true;}
         if(is==22u){float d=n3(o*3.);c=mix(vec3(.050,.050,.050),vec3(.24,.17,.11),d*.55);rough=.42;spec=.45;return true;}
-        if(is==23u){c=vec3(.62,.58,.46);rough=.06;spec=1.8;return true;}
+        if(is==23u){ /* fluted glass before a bowl of tin */ float r=length(vec2(abs(o.x)-2.,o.y-3.2))*4.;c=mix(vec3(.30,.30,.28),vec3(.62,.60,.52),smoothstep(.15,.75,r)*(.6+.4*smoothstep(-.6,.6,(o.y-3.2)*4.)));c*=.86+.14*sin(o.x*95.);n=normalize(n+vec3(cos(o.x*95.)*.10,0.,0.));rough=.06;spec=1.6;return true;}
         c=vec3(.3);rough=.6;spec=.2;return false;}
       bool extraIs(uint is,vec3 o,inout vec3 n,out vec3 c,out float rough,out float spec){if(!truckIs(is,o,n,c,rough,spec))return false;shotIs(is,o,n,c,rough,spec);return true;}`;
   /** The color of the dust each kind of ground gives. */
@@ -265,7 +297,7 @@
     Din.SOUNDS.motor = { reach: () => 60, len: () => .55, first: 0, loud: () => .10, wet: () => .1, make(v, { hard = .5 }) { const f = 46 + 46 * hard, l = [[0, 0], [.10, .22], [.42, .20], [.55, 0]], m = v.filter('lowpass', 480 + 500 * hard, .7); v.tone('sawtooth', f * v.vary(1, .02), l, m); v.tone('square', f * .5, l.map(([t, y]) => [t, y * .5]), m); v.air(l.map(([t, y]) => [t, y * .5]), v.filter('bandpass', 700, .5)); } };
   }
 
-  const place = { id: 'dunes', name: 'The Long Sand', place: 'Outside the far gate', say: 'Open desert, a gray stallion, and one free hand. They ride too. It ends at the well, seven thousand feet from here.', LONG, mid, wide, lane, STRETCHES, height, look, kind, things, walls, GATE, FORT, GROVE, DITCHES, WAVES, posts, light, WIND, river, bed, shapes, rigs, fixed, poseTruck, meetsTruck, harmTruck, sinksTruck, shade: { ground: GROUND, thing: THING, extra: EXTRA }, voices, dust, start: { x: 0, z: 2, yaw: 0 }, end: { x: GROVE.x + 1, z: GROVE.z - 14 } };
-  const core = { place, soft, dune, sands };
+  const place = { id: 'dunes', name: 'The Long Sand', place: 'Outside the far gate', say: 'Open desert, a gray stallion, and one free hand. They ride too. It ends at the well, seven thousand feet from here.', LONG, mid, wide, lane, STRETCHES, height, look, kind, things, walls, GATE, FORT, GROVE, DITCHES, WAVES, posts, light, WIND, river, bed, shapes, rigs, trucks, layTruck, liftTruck, bearTruck, easeTruck, fixed, poseTruck, meetsTruck, harmTruck, sinksTruck, shade: { ground: GROUND, thing: THING, extra: EXTRA }, voices, dust, start: { x: 0, z: 2, yaw: 0 }, end: { x: GROVE.x + 1, z: GROVE.z - 14 } };
+  const core = { truckOf, place, use(F, z, small) { truck1 = F ? truckOf(F, z, small) : null; net = null; return truck1; }, soft, dune, sands };
   if (typeof module === 'object') module.exports = core; root.Dunes = core;
 })(globalThis);
