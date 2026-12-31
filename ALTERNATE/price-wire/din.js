@@ -196,6 +196,8 @@
     rustle: { len: () => .52, first: 4, loud: () => .16, wet: () => .3, make(v) { const k = v.vary(1, .1); v.air([[0, 0], [.04, .35], [.10, .10], [.17, .42], [.26, .12], [.36, .20], [.50, 0]], v.filter('bandpass', [[0, 620 * k], [.2, 1150 * k], [.5, 480 * k]], .7)); } },
     /* a small charge of smoke goes off: a dull knock, and then it hisses out */
     pop: { len: () => 1.1, first: 6, loud: () => .24, wet: () => .4, make(v) { const k = v.vary(1, .08); v.tone('sine', [[0, 170 * k], [.10, 62 * k]], [[0, 0], [.004, .7], [.10, .10], [.16, 0]]); v.air([[0, 0], [.004, .5], [.05, .12], [.3, .10], [1.05, 0]], v.filter('lowpass', [[0, 2600 * k], [.15, 900 * k], [1.05, 380]], .7)); } },
+    /* air out of a tire: a hard hiss that sinks and thins out. It is flat long after you stop hearing it */
+    leak: { reach: () => 16, len: () => 8.5, first: 3, loud: () => .13, wet: () => .3, make(v) { const k = v.vary(1, .1); v.air([[0, 0], [.012, .9], [.10, .55], [2.5, .36], [6, .12], [8.4, 0]], v.filter('bandpass', [[0, 4300 * k], [3, 3300 * k], [8.4, 1900 * k]], .8)); v.air([[0, 0], [.004, .5], [.06, 0]], v.filter('lowpass', 420 * k, .8)); } },
     swing: { len: () => .30, first: 6, loud: () => .25, wet: () => .1, make(v) { const k = v.vary(1, .08), by = l => [[0, 0], [.08, l * .25], [.14, l], [.20, l * .3], [.29, 0]]; v.air(by(.62), v.filter('bandpass', [[0, 500 * k], [.14, 1500 * k], [.29, 620 * k]], 1.3)); v.air(by(.42), v.filter('lowpass', [[0, 160], [.14, 420], [.29, 180]], .7)); } },
     /** Breath knocked out of someone: short and low, mostly air. high: a higher voice. */
     groan: { reach: () => 14, len: () => .46, first: 5, loud: () => .16, wet: () => .4, make(v, { high = false }) {

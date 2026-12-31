@@ -166,9 +166,39 @@
       block([-2.35, 2.35], [2.25, 2.95], [-6.5, -1.0], STEEL, { soft: .05 }); block([-2.4, 2.4], [2.9, 3.95], [-6.7, -6.45], PAINT, { soft: .06 }); pipe([[-2.35, 3.2, -1.0], [-2.25, 6.3, -1.15], [2.25, 6.3, -1.15], [2.35, 3.2, -1.0]], .11, STEEL); pipe([[-2.25, 4.1, 2.75], [-2.1, 5.5, 2.25], [2.1, 5.5, 2.25], [2.25, 4.1, 2.75]], .06, STEEL); pipe([[-1.25, 3.9, 2.55], [-1.2, 4.15, 1.75]], .05, STEEL); pipe([[-1.65, 4.2, 1.7], [-1.2, 4.5, 1.62], [-.75, 4.2, 1.7], [-1.2, 3.85, 1.78], [-1.65, 4.2, 1.7]], .05, STEEL);
       HUBS.forEach((h, k) => { const s = Math.sign(h[0]), n = 20, rows = [[-.52, .62, 0, 21], [-.52, 1.05, -1, 21], [-.44, 1.28, -.6, 21], [-.2, 1.33, 0, 21], [.2, 1.33, 0, 21], [.44, 1.28, .6, 21], [.52, 1.05, 1, 21], [.52, .70, 1, 21], [.40, .66, 1, 22], [.30, .30, 1, 22], [.42, .16, 1, 22], [.42, .01, 1, 22]], first = []; rows.forEach(([x, r, e, is], j) => { first.push(g.m.p.length / 3); for (let i = 0; i <= n; i++) { const a = i / n * TWO, R = r + (is === 21 && r > 1.3 && i % 2 ? -.05 : 0); put([h[0] + x * s, h[1] + Math.cos(a) * R, h[2] + Math.sin(a) * R], [e * s, Math.cos(a) * (1 - Math.abs(e) * .8), Math.sin(a) * (1 - Math.abs(e) * .8)], k + 1, is, .8); } if (j) for (let i = 0; i < n; i++) g.quad(first[j - 1] + i, first[j - 1] + i + 1, first[j] + i + 1, first[j] + i); }); });
       { const c = [0, 3.7, -6.95], n = 18, f = []; [[-.25, .5], [-.3, 1.05], [0, 1.25], [.3, 1.05], [.25, .5]].forEach(([z, r], j) => { f.push(g.m.p.length / 3); for (let i = 0; i <= n; i++) { const a = i / n * TWO; put([c[0] + Math.cos(a) * r, c[1] + Math.sin(a) * r, c[2] + z], [Math.cos(a), Math.sin(a), z * 3], 0, RUBBER, .8); } if (j) for (let i = 0; i < n; i++) g.quad(f[j - 1] + i, f[j - 1] + i + 1, f[j] + i + 1, f[j] + i); }); } return H.done(g.m); }]]; }
+  /* ---------- what a round does to a truck ----------
+   * t.hurt = { marks: [x, y, z (in the shape at rest), kind + how wide], n, dead: bits of the headlights (1 its left, 2 its right), tires: { bar, hole, low } in the order of HUBS }
+   * Marks: 1 a hole in sheet metal, 3 a hole in rubber. What a sheet costs a round: the energy to punch mild steel, 1.4e9 x (width x thickness)^1.5 in joules and meters, here in foot-pounds for a 9 mm bullet. */
+  const MARKS = 8, SHEET = 28 /* a millimeter of body metal */, PLATE = 145 /* three, in the frame, the seats and the bed */, RUBBER = 16, BLOCK = [[-1.35, 2.3, 3.1], [1.35, 3.75, 6.1]] /* the engine, under the hood */; let net = null;
+  const netOf = () => { if (net) return net; const m = rigs()[0][1](), tris = [[], [], [], [], []]; for (let i = 0; i < m.i.length; i += 3) tris[m.b[m.i[i] * 4]].push(m.i[i], m.i[i + 1], m.i[i + 2]); return net = { p: m.p, is: m.is, tris }; };
+  /** What a line meets of a truck, nearest first: [{ far, p (in the shape at rest), n (in the place, toward whoever fired), is, bone }]; is 0: the engine. */
+  function meetsTruck(t, from, way, most = 700) {
+    const dx = t.x - from[0], dy = t.y + 3 - from[1], dz = t.z - from[2], f = dx * way[0] + dy * way[1] + dz * way[2]; if (f < -9 || f > most + 9 || dx * dx + dy * dy + dz * dz - f * f > 81) return [];
+    const { p, is, tris } = netOf(), S = Math.sin(t.yaw), Co = Math.cos(t.yaw), B = poseTruck(t, new Float32Array(60)), into = v => [v[0] * Co - v[2] * S, v[1], v[0] * S + v[2] * Co], o0 = into([from[0] - t.x, from[1] - t.y, from[2] - t.z]), w0 = into(way), out = [];
+    for (let k = 0; k < 5; k++) {
+      const a = k * 12, un1 = v => [0, 1, 2].map(c => B[a + c] * v[0] + B[a + 4 + c] * v[1] + B[a + 8 + c] * v[2]), o = un1(o0.map((v, r) => v - B[a + r * 4 + 3])), w = un1(w0);
+      if (!k) { let lo = 0, hi = 1e9; for (let c = 0; c < 3; c++) { const u = (BLOCK[0][c] - o[c]) / w[c], v = (BLOCK[1][c] - o[c]) / w[c]; lo = Math.max(lo, Math.min(u, v)); hi = Math.min(hi, Math.max(u, v)); } if (lo < hi && lo < most) out.push({ far: lo, p: o.map((v, c) => v + w[c] * lo), n: way.map(v => -v), is: 0, bone: 0 }); }
+      const l = tris[k]; for (let i = 0; i < l.length; i += 3) {
+        const x = l[i] * 3, y = l[i + 1] * 3, z = l[i + 2] * 3, ux = p[y] - p[x], uy = p[y + 1] - p[x + 1], uz = p[y + 2] - p[x + 2], vx = p[z] - p[x], vy = p[z + 1] - p[x + 1], vz = p[z + 2] - p[x + 2], px = w[1] * vz - w[2] * vy, py = w[2] * vx - w[0] * vz, pz = w[0] * vy - w[1] * vx, det = ux * px + uy * py + uz * pz; if (Math.abs(det) < 1e-9) continue;
+        const sx = o[0] - p[x], sy = o[1] - p[x + 1], sz = o[2] - p[x + 2], u = (sx * px + sy * py + sz * pz) / det; if (u < 0 || u > 1) continue; const qx = sy * uz - sz * uy, qy = sz * ux - sx * uz, qz = sx * uy - sy * ux, v = (w[0] * qx + w[1] * qy + w[2] * qz) / det; if (v < 0 || u + v > 1) continue; const far = (vx * qx + vy * qy + vz * qz) / det; if (far < 0 || far > most) continue;
+        let n = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx]; const h = Math.hypot(...n) || 1, s = n[0] * w[0] + n[1] * w[1] + n[2] * w[2] > 0 ? -1 / h : 1 / h; n = n.map(e => e * s); const m = [0, 1, 2].map(r => B[a + r * 4] * n[0] + B[a + r * 4 + 1] * n[1] + B[a + r * 4 + 2] * n[2]); out.push({ far, p: o.map((e, c) => e + w[c] * far), n: [m[0] * Co + m[2] * S, m[1], m[2] * Co - m[0] * S], is: is[l[i]], bone: k });
+      }
+    } return out.sort((a, b) => a.far - b.far);
+  }
+  /** One thing a round has met: what it leaves there, and with how much of its energy (foot-pounds) it goes on. 0: it stays. */
+  function harmTruck(t, h, ftlb, first = true) {
+    const H = t.hurt ??= { marks: [], n: 0, dead: 0, tires: [] }, size = Math.cbrt(Math.max(ftlb, 20) / 360), mark = (kind, wide) => { H.marks[H.n++ % MARKS] = [...h.p, kind + Math.min(.95, wide)]; }; if (!h.is) return { what: 'engine', left: 0 };
+    if (h.is === 21) { const q = h.bone ? H.tires[h.bone - 1] ??= { bar: 3.2, hole: 0, low: 0 } : null, whole = !!q && !q.hole; if (q) q.hole = Math.hypot(q.hole, .004 * size); if (first) mark(3, .022 * size); return { what: 'tire', whole, left: Math.max(0, ftlb - RUBBER) }; }
+    if (h.is === 23) { const bit = h.p[0] > 0 ? 2 : 1, whole = !(H.dead & bit); H.dead |= bit; return { what: whole ? 'lamp' : 'metal', left: Math.max(0, ftlb - SHEET) }; }
+    if (first) mark(1, .040 * size); return { what: 'metal', left: Math.max(0, ftlb - (h.is === 22 ? PLATE : SHEET)) };
+  }
+  /** Air goes out of its tires, by the same sums as for the parked cars (fx.js). Gives how much of the truck's speed is left: a flat one drags in the sand (an estimate: a seventh each). */
+  function sinksTruck(t, dt) { const air = root.FxCore; let fast = 1; for (const q of t.hurt?.tires ?? []) if (q) { if (air?.leaks && q.bar > 1.005) { q.bar = air.leaks(q.bar, q.hole, dt); q.low = air.settles(q.bar, .62); } fast -= Math.min(1, q.low / .4) / 7; } return fast; }
   /** Where its five bones are: the body leans on its springs, the wheels turn and steer. In the space of the truck, whose place and turn come with it. */
   function poseTruck(t, out, at = 0) {
-    const { about, times, spun } = root.Horse.math, set = (k, A, from, to) => { const m = spun(A, from); for (let r = 0; r < 3; r++) { out[at + k * 12 + r * 4] = A[r]; out[at + k * 12 + r * 4 + 1] = A[3 + r]; out[at + k * 12 + r * 4 + 2] = A[6 + r]; out[at + k * 12 + r * 4 + 3] = to[r] - m[r]; } }, body = times(about.x(t.pitch), about.z(t.roll)), shake = Math.sin(t.t * 31) * .012 * Math.min(1, t.v / 20); set(0, body, [0, 1.3, 0], [0, 1.3 + shake, 0]); HUBS.forEach((h, k) => { const c = spun(about.x(t.pitch), [h[0], 0, h[2]]), y = c[1] + 1.3 - h[0] * Math.sin(-t.roll) * .55; set(k + 1, times(about.y(k < 2 ? t.steer * .9 : 0), about.x(t.wheel)), h, [h[0], y, h[2]]); }); return out;
+    const { about, times, spun } = root.Horse.math, set = (k, A, from, to) => { const m = spun(A, from); for (let r = 0; r < 3; r++) { out[at + k * 12 + r * 4] = A[r]; out[at + k * 12 + r * 4 + 1] = A[3 + r]; out[at + k * 12 + r * 4 + 2] = A[6 + r]; out[at + k * 12 + r * 4 + 3] = to[r] - m[r]; } }, body = times(about.x(t.pitch), about.z(t.roll)), shake = Math.sin(t.t * 31) * .012 * Math.min(1, t.v / 20), low = k => t.hurt?.tires[k]?.low ?? 0, all = low(0) + low(1) + low(2) + low(3); if (all) { /* it comes down over a flat tire */ const tip = (low(0) + low(1) - low(2) - low(3)) / 2 / 9.2, side = (low(0) + low(2) - low(1) - low(3)) / 2 / 5.4; set(0, times(about.x(tip), times(about.z(side), body)), [0, 1.3, 0], [0, 1.3 + shake - all / 4, 0]); } else set(0, body, [0, 1.3, 0], [0, 1.3 + shake, 0]);
+    const H = t.hurt; for (let i = 0; i < MARKS + 1 && out.length >= at + 116; i++) { /* behind the bones, for the shader: its marks, then its dead lamps */ const m = i < MARKS ? H?.marks[i] : null; for (let c = 0; c < 4; c++) out[at + 80 + i * 4 + c] = m ? m[c] : 0; } if (H?.dead && out.length >= at + 116) out[at + 80 + MARKS * 4] = H.dead;
+    HUBS.forEach((h, k) => { const c = spun(about.x(t.pitch), [h[0], 0, h[2]]), y = c[1] + 1.3 - h[0] * Math.sin(-t.roll) * .55 - low(k); set(k + 1, times(about.y(k < 2 ? t.steer * .9 : 0), about.x(t.wheel)), h, [h[0], y, h[2]]); }); return out;
   }
 
   /* ---------- the surfaces ---------- */
@@ -208,12 +238,20 @@
       }`;
   /** What only this place has on somebody or something with bones: the trucks. */
   const EXTRA = `
-      bool extraIs(uint is,vec3 o,inout vec3 n,out vec3 c,out float rough,out float spec){
+      uniform highp sampler2D uBones;
+      /* what rounds have left on a truck: its marks stand in its row, behind the bones */
+      float shard(vec2 q){vec2 i=floor(q),f=fract(q);float b=9.,id=0.;for(int y=-1;y<2;y++)for(int x=-1;x<2;x++){vec2 g=vec2(float(x),float(y)),r=g+vec2(h1(i+g),h1(i+g+17.3))-f;float d=dot(r,r);if(d<b){b=d;id=h1(i+g+5.1);}}return id;}
+      void shotIs(uint is,vec3 o,inout vec3 n,inout vec3 c,inout float rough,inout float spec){int row=int(vHow.x);float px=max(length(uEye-vP)*.0009,.0004);
+        if(is==23u){int dead=int(texelFetch(uBones,ivec2(28,row),0).x+.5);if((dead&(o.x>0.?2:1))!=0){float rim=.25-max(abs(abs(o.x)-2.),abs(o.y-3.2)),s=step(smoothstep(-.02,.13,rim)*.98+.01,shard(o.xy*11.));c=mix(vec3(.015)+.05*(1.-smoothstep(2.95,3.45,o.y)),vec3(.34,.36,.36),s*.75);rough=mix(.7,.15,s);spec=.1+.6*s;}return;}
+        for(int i=0;i<8;i++){vec4 M=texelFetch(uBones,ivec2(20+i,row),0);if(M.w<=0.)break;float R=fract(M.w);vec3 d3=o-M.xyz;float d=length(d3);if(d>R*5.+px)continue;float r=d/R,w=px/R*.5,cov=min(1.,R*.7/px),hole=smoothstep(.34+w,.34-w,r+.06*sin(atan(d3.y,d3.z+d3.x)*3.+float(i)*4.))*mix(1.,.35,1.-cov);
+          if(M.w<2.){float ring=smoothstep(.74+w,.60-w,r)*cov;c=mix(c,vec3(.42,.42,.43),ring*.8);rough=mix(rough,.35,ring);spec=mix(spec,.6,ring);n=normalize(n-d3/max(d,1e-4)*.9*r*exp(-r*r*.62)*cov);}c=mix(c,vec3(.006),hole);spec*=1.-hole;}}
+      bool truckIs(uint is,vec3 o,inout vec3 n,out vec3 c,out float rough,out float spec){
         if(is==20u){ /* paint, dulled by sand, with dust in the corners and chips at the edges */ float d=n3(o*1.9),e=n3(o*vec3(9.,9.,9.));c=mix(vec3(.205,.205,.150),vec3(.270,.255,.185),d);c=mix(c,vec3(.40,.285,.175),smoothstep(3.6,2.1,o.y+d)*.75+smoothstep(.6,.95,n.y)*.35);c=mix(c,vec3(.10,.062,.042),smoothstep(.70,.78,e)*.7);rough=.50;spec=.34;return true;}
         if(is==21u){c=mix(vec3(.022,.021,.020),vec3(.23,.16,.10),.30+.25*n3(o*4.));rough=.95;spec=.04;return true;}
         if(is==22u){float d=n3(o*3.);c=mix(vec3(.050,.050,.050),vec3(.24,.17,.11),d*.55);rough=.42;spec=.45;return true;}
         if(is==23u){c=vec3(.62,.58,.46);rough=.06;spec=1.8;return true;}
-        c=vec3(.3);rough=.6;spec=.2;return false;}`;
+        c=vec3(.3);rough=.6;spec=.2;return false;}
+      bool extraIs(uint is,vec3 o,inout vec3 n,out vec3 c,out float rough,out float spec){if(!truckIs(is,o,n,c,rough,spec))return false;shotIs(is,o,n,c,rough,spec);return true;}`;
   /** The color of the dust each kind of ground gives. */
   const dust = on => on === 'sand' ? [.60, .40, .23] : on === 'rock' ? [.48, .36, .27] : [.50, .385, .28];
 
@@ -227,7 +265,7 @@
     Din.SOUNDS.motor = { reach: () => 60, len: () => .55, first: 0, loud: () => .10, wet: () => .1, make(v, { hard = .5 }) { const f = 46 + 46 * hard, l = [[0, 0], [.10, .22], [.42, .20], [.55, 0]], m = v.filter('lowpass', 480 + 500 * hard, .7); v.tone('sawtooth', f * v.vary(1, .02), l, m); v.tone('square', f * .5, l.map(([t, y]) => [t, y * .5]), m); v.air(l.map(([t, y]) => [t, y * .5]), v.filter('bandpass', 700, .5)); } };
   }
 
-  const place = { id: 'dunes', name: 'The Long Sand', place: 'Outside the far gate', say: 'Open desert, a gray stallion, and one free hand. They ride too. It ends at the well, seven thousand feet from here.', LONG, mid, wide, lane, STRETCHES, height, look, kind, things, walls, GATE, FORT, GROVE, DITCHES, WAVES, posts, light, WIND, river, bed, shapes, rigs, fixed, poseTruck, shade: { ground: GROUND, thing: THING, extra: EXTRA }, voices, dust, start: { x: 0, z: 2, yaw: 0 }, end: { x: GROVE.x + 1, z: GROVE.z - 14 } };
+  const place = { id: 'dunes', name: 'The Long Sand', place: 'Outside the far gate', say: 'Open desert, a gray stallion, and one free hand. They ride too. It ends at the well, seven thousand feet from here.', LONG, mid, wide, lane, STRETCHES, height, look, kind, things, walls, GATE, FORT, GROVE, DITCHES, WAVES, posts, light, WIND, river, bed, shapes, rigs, fixed, poseTruck, meetsTruck, harmTruck, sinksTruck, shade: { ground: GROUND, thing: THING, extra: EXTRA }, voices, dust, start: { x: 0, z: 2, yaw: 0 }, end: { x: GROVE.x + 1, z: GROVE.z - 14 } };
   const core = { place, soft, dune, sands };
   if (typeof module === 'object') module.exports = core; root.Dunes = core;
 })(globalThis);
