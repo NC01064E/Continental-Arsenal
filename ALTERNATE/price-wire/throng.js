@@ -5,7 +5,7 @@
 (root => {
   'use strict';
   const node = typeof module === 'object' && module.exports, clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), mix = (a, b, t) => a + (b - a) * t;
-  const BONES = 21, STEPS = 8, HERE = root.document?.currentScript?.src ?? '';
+  const BARE = 21, FOLDS = 12, BONES = BARE + 2 * FOLDS, STEPS = 8, HERE = root.document?.currentScript?.src ?? '';
 
   /* ---------- unpacking ---------- */
   /** What zlib packed (raw deflate), unpacked again. size: how long it will be. */
@@ -22,18 +22,35 @@
     return out;
   }
   /** One person's corners (24 bytes each) and triangles, from the file. */
-  function unpack(q) { const many = q.t.reduce((a, b) => a + b, 0) * 3, raw = Uint8Array.from(atob(q.d), c => c.charCodeAt(0)), flat = inflate(raw, q.n * 24 + many * 2), verts = new Uint8Array(q.n * 24), index = new Uint16Array(many); for (let k = 0; k < 24; k++) { let v = 0; for (let i = 0; i < q.n; i++) verts[i * 24 + k] = v = v + flat[k * q.n + i] & 255; } let v = 0; for (let i = 0, o = q.n * 24; i < many; i++) index[i] = v = v + (flat[o + i] | flat[o + many + i] << 8) & 65535; return { verts, index }; }
+  function unpack(q) { const many = q.t.reduce((a, b) => a + b, 0) * 3, raw = Uint8Array.from(atob(q.d), c => c.charCodeAt(0)), flat = inflate(raw, q.n * 24 + many * 2), verts = new Uint8Array(q.n * 24), index = new Uint16Array(many); for (let k = 0; k < 24; k++) { let v = 0; for (let i = 0; i < q.n; i++) verts[i * 24 + k] = v = v + flat[k * q.n + i] & 255; } let v = 0; for (let i = 0, o = q.n * 24; i < many; i++) index[i] = v = v + (flat[o + i] | flat[o + many + i] << 8) & 65535; if (q.kind === 'robe') hung(verts, q.n); return { verts, index }; }
+  /** The long skirt of a robe below the knee: it was tied to the shins, and goes over to the bones of hems() here, from the one in front to the one behind. */
+  function hung(verts, n) { const d = new DataView(verts.buffer); for (let i = 0; i < n; i++) { const o = i * 24; if ((d.getInt16(o + 6, true) & 255) !== 1) continue; const x = d.getInt16(o, true), z = d.getInt16(o + 4, true) + 200, k = Math.round((1 + z / Math.max(1, Math.hypot(x, z))) / 2 * (FOLDS - 1)); for (let j = 16; j < 19; j++) { const leg = verts[o + j] === 14 ? 0 : verts[o + j] === 17 ? 1 : -1; if (leg >= 0) verts[o + j] = BARE + leg * FOLDS + k; } } }
 
   /* ---------- the dances ---------- */
   /** What bodies.js does for each of crowd.js's loops. dance: which of its five; act: anything else it can do. */
   const DOES = { bounce: { act: 'dance', dance: 0 }, sway: { act: 'dance', dance: 3 }, step: { act: 'dance', dance: 2 }, arms: { act: 'dance', dance: 1 }, twist: { act: 'dance', dance: 4 }, nod: { act: 'dance', dance: 4 }, talk: { act: 'talk' }, drink: { act: 'drink' }, stand: {}, wade: { act: 'talk' }, sit: { act: 'sit', seat: { up: 1.62 } }, rail: { act: 'talk', crouch: .06 }, start: { once: true, crouch: .55 }, cower: { act: 'cower' } };
-  /** Every loop once, for a man and a woman, bone by bone: rows of 21 bones of three times four numbers. rows: { name: [first, how many] }. The last beat of each goes over into its first, so that nobody ever jerks. */
+  /** What the cloth of a long robe does below each knee, as FOLDS bones a leg from the back (0) to the front. Cloth hangs straight down from the knee; only where the shin leans against it does it go along: behind when a knee is bent, in front when a foot is put forward. Before and behind can only part as far as the hem is wide, and none of it goes through the floor. all, o: one row of bones; the last ones are filled in. */
+  const PART = .55, LONG = 1.05, DEEP = .42, bend = v => { const k = clamp((Math.abs(v) - .28) / .20); return k * k * (3 - 2 * k); }; /* it was sewn for somebody who stands, whose one shin leans back by .27: up to there nothing changes */
+  function hems(all, o, J) {
+    for (const leg of [0, 1]) {
+      const b = o + (leg ? 17 : 14) * 12, j = J[leg ? 17 : 14], R = [0, 1, 2].map(r => [all[b + r * 4], all[b + r * 4 + 1], all[b + r * 4 + 2]]), knee = R.map((v, r) => v[0] * j[0] + v[1] * j[1] + v[2] * j[2] + all[b + r * 4 + 3]);
+      const d = [-R[0][1], -R[1][1], -R[2][1]], out = Math.sign(j[0]) || 1, bz = bend(d[2]), bx = bend(d[0]), low = -Math.max(.02, knee[1] - .06) / LONG;
+      for (let k = 0; k < FOLDS; k++) {
+        const front = k / (FOLDS - 1), away = d[2] < 0 ? front : 1 - front, wz = d[2] * (1 - bz * away * Math.min(1, PART / Math.max(1e-6, Math.abs(d[2])))), wx = d[0] * out < 0 ? d[0] * (1 - bx * Math.min(1, PART / Math.max(1e-6, Math.abs(d[0])))) : d[0];
+        /* as far toward hanging as the floor lets it */ let t = 1, e = d; const at = t => { const x = d[0] + (wx - d[0]) * t, z = d[2] + (wz - d[2]) * t, s = Math.min(1, x * x + z * z); return [x, (d[1] > 0 && t < 1 ? 1 : -1) * Math.sqrt(1 - s), z]; };
+        if (at(1)[1] < low) { let a = 0, c = 1; for (let i = 0; i < 12; i++) { t = (a + c) / 2; if (at(t)[1] < low) c = t; else a = t; } t = a; } if (t > 0) e = at(t);
+        /* the shortest turn from the shin's way to the cloth's */ const v = [d[1] * e[2] - d[2] * e[1], d[2] * e[0] - d[0] * e[2], d[0] * e[1] - d[1] * e[0]], c = d[0] * e[0] + d[1] * e[1] + d[2] * e[2], h = 1 / Math.max(.05, 1 + c), Q = [[1 - h * (v[1] * v[1] + v[2] * v[2]), h * v[0] * v[1] - v[2], h * v[0] * v[2] + v[1]], [h * v[0] * v[1] + v[2], 1 - h * (v[0] * v[0] + v[2] * v[2]), h * v[1] * v[2] - v[0]], [h * v[0] * v[2] - v[1], h * v[1] * v[2] + v[0], 1 - h * (v[0] * v[0] + v[1] * v[1])]];
+        const to = o + (BARE + leg * FOLDS + k) * 12, M = [0, 1, 2].map(r => [0, 1, 2].map(q => Q[r][0] * R[0][q] + Q[r][1] * R[1][q] + Q[r][2] * R[2][q])), deep = (front * 2 - 1) * DEEP, under = knee[1] + M[1][2] * deep + Math.min(0, -M[1][1] * LONG), lift = Math.max(0, .04 - under) /* whoever kneels has it between the knee and the floor */; for (let r = 0; r < 3; r++) { const m = M[r]; all[to + r * 4] = m[0]; all[to + r * 4 + 1] = m[1]; all[to + r * 4 + 2] = m[2]; all[to + r * 4 + 3] = knee[r] + (r === 1 ? lift : 0) - m[0] * j[0] - m[1] * j[1] - m[2] * j[2]; }
+      }
+    }
+  }
+  /** Every loop once, for a man and a woman, bone by bone: rows of 21 bones and the hems, of three times four numbers. rows: { name: [first, how many] }. The last beat of each goes over into its first, so that nobody ever jerks. */
   function* record(Bodies, { LOOPS, BPM }) {
     const names = Object.keys(LOOPS), rows = {}; const hand = new Float32Array(6); let n = 0; for (const k of names) { rows[k] = [n, LOOPS[k] * STEPS]; n += LOOPS[k] * STEPS; } const all = new Float32Array(n * 2 * BONES * 12), dt = 60 / BPM / STEPS, W = BONES * 12;
     for (const sex of [0, 1]) for (const k of names) {
       const { act = null, dance = 0, seat, once, crouch = 0 } = DOES[k], [at, m] = rows[k], look = { ...Bodies.look('guest', () => .5), build: sex ? 'woman' : 'lean', gown: false, gun: 'none', dance, seed: 0, age: .5, cover: 'none', suit: [.1, .1, .1] }, a = Bodies.make(look), o = (sex * n + at) * W, run = once ? 0 : 24, over = once ? 0 : STEPS, tail = new Float32Array(over * W); { const K = a.K, J = K.J[12], D = K.dir.R; for (let i = 0; i < 3; i++) hand[sex * 3 + i] = J[i] + (D.f[i] * .30 + D.palm[i] * .15) * K.size; } /* where a glass sits in the right hand */
       const go = i => { const beat = i / STEPS, t = once ? clamp(1 - Math.max(0, (i / m - .55) / .45)) * clamp(i / 3) : 1; for (let q = 0; q < 2; q++) Bodies.move(a, { at: [0, 0, 0], face: 0, vel: [0, 0], crouch: once ? crouch * t : crouch, aim: 0, lean: 0, act, seat, since: 9 + i * dt, beat: beat + q * .5 / STEPS, look: null }, dt / 2, () => 0); };
-      for (let i = -run; i < m + over; i++) { go(i); if (i >= 0 && i < m) all.set(a.bones, o + i * W); else if (i >= m) tail.set(a.bones, (i - m) * W); }
+      for (let i = -run; i < m + over; i++) { go(i); if (i >= 0 && i < m) { all.set(a.bones, o + i * W); hems(all, o + i * W, a.K.J); } else if (i >= m) { tail.set(a.bones, (i - m) * W); hems(tail, (i - m) * W, a.K.J); } }
       /* what came after the end is laid over the beginning: there they are the same moment of the music */ for (let i = 0; i < over; i++) { const w = 1 - (i + .5) / over, s = w * w * (3 - 2 * w); for (let q = 0; q < W; q++) all[o + i * W + q] = mix(all[o + i * W + q], tail[i * W + q], s); } yield;
     }
     return { all, rows, n, hand };
@@ -60,7 +77,7 @@
     } out.push({ who: Math.floor(i / LODS), lod: i % LODS, n: b.length, from }); }); return { calls: out, n };
   }
 
-  const core = { inflate, unpack, record, dressed, sorted, halves, DOES, STEPS, STRIDE, BONES, FEET, MOST, LODS };
+  const core = { BARE, FOLDS, inflate, unpack, record, dressed, sorted, halves, DOES, STEPS, STRIDE, BONES, FEET, MOST, LODS };
   if (node) module.exports = core; const Show = root.Show; if (!Show?.gl) { root.Throng = core; return; }
 
   /* ---------- on the graphics chip ---------- */
@@ -83,8 +100,10 @@ ${root.Night?.SHOWROUND ?? 'vec3 show(vec3 p,vec3 n){return vec3(0.);}'}
 vec3 nrm(vec3 v){return v*inversesqrt(max(dot(v,v),1e-12));}
 void main(){
   int m=int(mod(vMat,256.)+.5);vec4 t=texture(uPics,vec3(vU,vWho));float cover=1.;if(m==4||m==6){float cut=m==4?.42:.19,w=max(fwidth(t.a),.02);cover=uPlain>.5?clamp((t.a-cut)/w+.5,0.,1.):m==4?smoothstep(.12,.80,t.a+(fract(sin(floor(vU.x*700.)*12.99)*43758.5)-.5)*.35*(1.-t.a)):.85*smoothstep(.06,.42,t.a);if(cover<=(uPlain>.5?.5:.03))discard;}/* a brow is a few fine hairs: from a few feet off no point of it is even half covered */
-  vec3 a=t.rgb*t.rgb,n=nrm(vN),v=nrm(uEye-vP);if(dot(n,v)<0.&&m!=5)n=mix(n,-n,m==1||m==4?1.:0.);float r=.55,sheen=0.,skin=0.,wet=0.;
+  float slope=max(fwidth(t.a),.02);vec3 tuft=vR*vec3(7.3,8.1,7.3),far2=fwidth(tuft);vec3 a=t.rgb*t.rgb,n=nrm(vN),v=nrm(uEye-vP);if(dot(n,v)<0.&&m!=5)n=mix(n,-n,m==1||m==4?1.:0.);float r=.55,sheen=0.,skin=0.,wet=0.;
   if(m==4){a=t.rgb*vHair*1.5;r=.34;}else if(m==6)a=t.rgb*vHair*.8+.012;else if(m==5){r=.06;a*=.62;}
+  else if(m==0&&(t.a<.63||t.a>.88||vR.y>9.)){/* skin, and swimwear or a dress painted on it: the fourth channel is a slope from cloth to skin, and the edge is where it is steepest. Read as a code there, it ran through the second cloth and the shoe, which made a line in two colors along every edge */float on=clamp((.625-t.a)/slope+.5,0.,1.);a=mix(a*vLow.a,a*vTop.rgb*1.75,on);r=mix(.42,mix(.78,.26,vTop.a),on);sheen=.5*on;skin=1.-on;}
+  else if(t.a<.38&&vTop.a<.004){/* terry: loops in little tufts, as soft to the light as cloth gets */float s=sin(tuft.x*2.1+sin(tuft.y*1.7)*1.6)*sin(tuft.y*2.3+sin(tuft.z*1.9+tuft.x)*1.5)*sin(tuft.z*2.2+sin(tuft.x*1.3+tuft.y)*1.7),k=smoothstep(.80,.30,max(far2.x,max(far2.y,far2.z)));/* gone before a tuft is as small as a point of the picture, also on a lap one looks along */a=a*vTop.rgb*1.75*(1.+.34*k*s);r=.95;sheen=.9;}
   else if(t.a<.38){a=a*vTop.rgb*1.75;r=mix(.78,.26,vTop.a);sheen=.5;}else if(t.a<.63){a=a*vLow.rgb*1.75;r=.62;sheen=.35;}else if(t.a<.88){a=a*vec3(.05,.046,.044);r=.30;}
   else{a*=vLow.a;skin=1.;r=.42;}
   /* the light of the place as it is there, more of it from where most comes from; then gun lights and shots, and the show over the floor */

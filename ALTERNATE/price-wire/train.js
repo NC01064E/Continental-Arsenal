@@ -106,7 +106,7 @@
   function blinded(s, k, calm) { if (!calm) { s.eyes = Math.max(1, s.eyes * k); return; } s.blind = Math.min((s.blind ?? 0) - Math.log(k), Math.log(Math.max(1, s.eyes))); s.blinds = s.blind / DIMS; }
   /** One moment of it. */
   function blinding(s, dt) { if (!(s.blind > 0)) return; const by = Math.min(s.blind, s.blinds * dt); s.blind -= by; s.eyes = Math.max(1, s.eyes * Math.exp(-by)); }
-  const core = { DIMS, blinded, blinding, HELP, REACH, taken, pulled, MODES, gapOf, SHARP, sharper, WALK, CAREFUL, BUCK, HIP, SLOWEST, feedOf, inGun, wander, swingOf, cutOf, said, outline, watch, inWords, sectorOf, paired, pairWith, carried, chosen, placed, padNames, eased, fine, STICK, stirred, nextBox };
+  const core = { RUN, runs, winded, DIMS, blinded, blinding, HELP, REACH, taken, pulled, MODES, gapOf, SHARP, sharper, WALK, CAREFUL, BUCK, HIP, SLOWEST, feedOf, inGun, wander, swingOf, cutOf, said, outline, watch, inWords, sectorOf, paired, pairWith, carried, chosen, placed, padNames, eased, fine, STICK, stirred, nextBox };
   if (typeof module === 'object') module.exports = core; root.TrainCore = core; root.Train = { open() {}, now: () => null, tools: null, places: {} };
   const { House, Film, Show, Game, CourseCore: C, GameCore: G, Traits: Q } = root; if (!House || !Film?.sighted || !Game?.dress || !Q) return;
 
