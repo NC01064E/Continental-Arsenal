@@ -98,6 +98,37 @@
     const blocks = (b, f, tall) => b.to[1] > f + STEP && b.at[1] < f + tall;
     /** One pane or solid pushing something round with this much room about it out of itself. */
     function push(b, p, r) { const px = clamp(p[0], b.at[0], b.to[0]), pz = clamp(p[1], b.at[2], b.to[2]), ex = p[0] - px, ez = p[1] - pz, far = Math.hypot(ex, ez); if (far >= r) return false; if (far > 1e-6) { p[0] = px + ex / far * r; p[1] = pz + ez / far * r; } else { const l = p[0] - b.at[0], q = b.to[0] - p[0], n0 = p[1] - b.at[2], m = b.to[2] - p[1], w = Math.min(l, q, n0, m); if (w === l) p[0] = b.at[0] - r; else if (w === q) p[0] = b.to[0] + r; else if (w === n0) p[1] = b.at[2] - r; else p[1] = b.to[2] + r; } return true; }
+    /** How deep something round with this much room about it is in the worst of what blocks it there, in feet: 0 is free. count: how many things it touches there instead. */
+    function caught(p, r, tall, count) { const y = floorAt(p[0], p[1]); let most = 0; const all = count ? new Set() : null; const look = b => { if (!blocks(b, y, tall)) return; const far = Math.hypot(p[0] - clamp(p[0], b.at[0], b.to[0]), p[1] - clamp(p[1], b.at[2], b.to[2])); if (r - far > most) most = r - far; if (all && far < r) all.add(b); }; for (let a = Math.max(0, Math.floor((p[0] - r - X) / G)), A = Math.min(nx - 1, Math.floor((p[0] + r - X) / G)); a <= A; a++) for (let c = Math.max(0, Math.floor((p[1] - r - Z) / G)), K = Math.min(nz - 1, Math.floor((p[1] + r - Z) / G)); c <= K; c++) for (const j of squares[c * nx + a]) look(S[j]); for (const q of panes) if (!q.broken) look(q); return all ? all.size : most; }
+    /**
+     * The first step out of a place where you are not free, toward the nearest one where you are: [x, z] a quarter of a foot on, or null within ten feet. Your middle never goes through anything on the way: no wall, however thin, no gate and no pane.
+     * It goes up two feet at most, as onto a stair from beside it, and down no farther than off a ledge. Only a middle that is inside something to begin with leaves it straight.
+     */
+    function wayOut(p, r, tall) {
+      const Q = .25, M = 40, W = 2 * M + 1, from = new Map(), q = [[0, 0]], at = (a, c) => [p[0] + a * Q, p[1] + c * Q], inside = (a, c) => caught(at(a, c), .1, tall) > 0; from.set(M * W + M, null); const deep = new Map([[M * W + M, inside(0, 0)]]);
+      for (let n = 0; n < q.length; n++) { const [a, c] = q[n], k = (c + M) * W + a + M, here = at(a, c), f = floorAt(here[0], here[1]);
+        if (n && !deep.get(k) && caught(here, r, tall) < .01) { let me = k, up; while ((up = from.get(me)) !== M * W + M) me = up; return at(me % W - M, Math.floor(me / W) - M); }
+        for (const [da, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) { const b = a + da, d = c + dc, m = (d + M) * W + b + M; if (Math.abs(b) > M || Math.abs(d) > M || from.has(m)) continue; const to = at(b, d), rise = floorAt(to[0], to[1]) - f; if (rise > 2 || rise < -DROP) continue; const i = inside(b, d); if (i && !deep.get(k)) continue; if (!deep.get(k) && caught([(here[0] + to[0]) / 2, (here[1] + to[1]) / 2], .1, tall) > 0) continue; from.set(m, k); deep.set(m, i); q.push([b, d]); } }
+      return null;
+    }
+    /* SLIM: how much narrower you make yourself on each side in a gap: turned sideways, you fit through one of a foot and a half */
+    const SLIM = .2;
+    /**
+     * Walks you, as walk() does, but never into a gap you do not fit in: there you slide along it instead. Two things closer together than you are wide would push you back and forth, and every step would be taken back.
+     * Where you would be held and a narrower you would get on, you turn your shoulders, and take your room again as soon as there is some. In a gap too narrow even for that, because somebody pushed you or something moved, you are led out by wayOut(), at 7 ft a second, whether you push a key or not. dt: how long this step takes, in seconds.
+     */
+    function stroll(x, z, dx, dz, r, tall, ok, dt = 1 / 60) {
+      const n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / .3)), a = dx / n, c = dz / n, want = Math.hypot(a, c), gone = (p, q) => q ? Math.hypot(q[0] - p[0], q[1] - p[1]) : 0; let p = [x, z];
+      const go = (p, wide, a, c) => { const most = Math.max(SLIM, caught(p, r, tall)) + .005; for (const [u, v] of [[a, c], [a, 0], [0, c]]) { const w = walk(p[0], p[1], u, v, wide, tall, ok); if (caught(w, r, tall) <= most) return w; } return null; };
+      const ahead = (p, wide) => { let q = p; for (let i = 0; i < 10; i++) q = go(q, wide, a / want * .12, c / want * .12) ?? q; return gone(p, q); };
+      for (let i = 0; i < n; i++) {
+        const t = caught(p, r, tall); if (t > SLIM + .02) { const q = wayOut(p, r, tall); if (!q) return p; const k = Math.min(1, Math.min(.24, 7 * dt) / gone(p, q)); return [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k]; }
+        let w = go(p, r - (t > .01 ? t : 0), a, c); if (t > .01) { const g = go(p, Math.min(r, r - t + 2 * dt), a, c); if (g && caught(g, r, tall) < t - .001 && gone(p, g) >= gone(p, w) * .5) w = g; }
+        if (want > 1e-4 && gone(p, w) < want * .3 && caught(p, r + .15, tall, true) > 1 && ahead(p, r - SLIM) > ahead(p, r - (t > .01 ? t : 0)) + .8) w = go(p, r - SLIM, a, c) ?? w;
+        if (!w) break; p = w;
+      }
+      return p;
+    }
     /** Walks from [x, z] by [dx, dz], sliding along what is in the way, up steps but not up ledges. ok: whether a lower place may be stepped down to. */
     function walk(x, z, dx, dz, r, tall, ok) {
       const n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / .3)), p = [x, z]; for (let i = 0; i < n; i++) {
@@ -109,7 +140,7 @@
     }
     /** Opens a gate: from then on nothing meets it. */
     const unlock = i => { const s = gates[i], k = S.indexOf(s); s.at[1] = s.to[1] = -99; B[k * 6 + 1] = B[k * 6 + 4] = -99; };
-    return { S, panes, sees, meets, ray, out, paneAt, walk, blocks, floorAt, gates, unlock, live };
+    return { S, panes, sees, meets, ray, out, paneAt, walk, stroll, blocks, floorAt, gates, unlock, live };
   }
 
   /* ---------- the floor as a grid of one-foot squares, for finding ways. Worked out once for each place, and kept for the next contract there ---------- */
@@ -405,7 +436,7 @@
     /* ---------- walking, and what is around you ---------- */
     const reachable = (x, z) => { const i = N.at(x, z); return i >= 0 && !!(N.main[i] || !N.free[i]); };
     /** Walks you by a step, [dx, dz] feet: along walls, up stairs, round people. Gives where you end up. */
-    job.step = ([x, z], [dx, dz], who = me) => { const p = g.walk(x, z, dx, dz, BODY, who.low ? 3.5 : 5.7, reachable); for (const m of [...job.men, ...job.guests]) { if (m.down || m.gone || Math.abs(m.at[1] - floorAt(p[0], p[1])) > 3) continue; const ex = p[0] - m.at[0], ez = p[1] - m.at[2], far = Math.hypot(ex, ez), least = BODY + (m.hurt === undefined ? .75 : .35); if (far < least && far > 1e-6) { const q = g.walk(p[0], p[1], ex / far * (least - far), ez / far * (least - far), BODY, 5.7, reachable); p[0] = q[0]; p[1] = q[1]; } } return p; };
+    job.step = ([x, z], [dx, dz], who = me, dt) => { const p = g.stroll(x, z, dx, dz, BODY, who.low ? 3.5 : 5.7, reachable, dt); for (const m of [...job.men, ...job.guests]) { if (m.down || m.gone || Math.abs(m.at[1] - floorAt(p[0], p[1])) > 3) continue; const ex = p[0] - m.at[0], ez = p[1] - m.at[2], far = Math.hypot(ex, ez), least = BODY + (m.hurt === undefined ? .75 : .35); if (far < least && far > 1e-6) { const q = g.stroll(p[0], p[1], ex / far * (least - far), ez / far * (least - far), BODY, 5.7, reachable); p[0] = q[0]; p[1] = q[1]; } } return p; };
     job.floorAt = floorAt; job.climb = climb; job.roomAt = roomIndex; job.sees = g.sees; job.meets = g.meets; job.panes = g.panes; /** Gives a house that moves its say (wits.js): what its doors and its white glass hide, and what of it is in the way. */ job.heeds = w => { g.live.veil = w ? w.hides : null; g.live.moving = w ? w.boxes : null; }; job.covers = covers; job.bright = bright; job.grid = N; job.placeOf = placeOf;
     /** How much stands between a sound and you: 0 nothing, 1 a wall or two. */
     job.through = (a, b = me.eye) => g.sees(a, b) ? 0 : g.sees([a[0], a[1] + 4, a[2]], [b[0], b[1] + 3, b[2]]) ? .45 : roomIndex(a[0], a[2]) === roomIndex(b[0], b[2]) ? .6 : .9;
