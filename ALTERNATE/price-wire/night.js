@@ -100,8 +100,8 @@
   /* ---------- the lamps ---------- */
   /** Three colors for each mood: deep ones. As linear light. */
   const HUES = [[[.05, .55, .75], [.02, .20, .95], [.75, .85, 1.0]], [[1.0, .30, .06], [.85, .06, .10], [.10, .45, .60]], [[.10, .30, .85], [.45, .14, .85], [.04, .50, .55]], [[.95, .05, .16], [.55, .08, .95], [.95, .80, .62]], [[.92, .62, .30], [.06, .48, .48], [1.0, .42, .14]]];
-  /** The one bright moment on a beat, 0 to 1, and gone long before the next. At 128 beats a minute it can come 2.2 times a second, never three. With calm it does not come at all. */
-  const strobe = (beat, calm = false) => { if (calm) return 0; const { part, left } = partAt(Math.floor(beat / 4)); if (part.heat < .9 && !(left <= 2 && part.heat > .5)) return 0; const four = Math.floor(beat) % 16, on = part.heat >= .9 ? four > 11 || four % 8 === 6 : true; return on ? Math.exp(-fract(beat) * 9) : 0; };
+  /** The one bright moment on a beat, 0 to 1, and gone long before the next. It comes on every second beat at most, so twice in any second: three is the most that is safe for people whom flashing light makes ill, and a late picture must not bring it to four. With calm it does not come at all. */
+  const strobe = (beat, calm = false) => { if (calm) return 0; const { part, left } = partAt(Math.floor(beat / 4)); if (part.heat < .9 && !(left <= 2 && part.heat > .5)) return 0; const four = Math.floor(beat) % 16, on = four % 2 === 0 && (part.heat >= .9 ? four > 11 || four % 8 === 6 : true); return on ? Math.exp(-fract(beat) * 9) : 0; };
   /** The lamps that go with the beat: up at once, down slowly. calm: they only breathe, over sixteen beats. */
   const pulse = (beat, calm = false) => calm ? .5 + .16 * Math.sin(beat / 16 * TAU) : (.18 + .82 * Math.exp(-fract(beat) * 2.4)) * mix(.55, 1, partAt(Math.floor(beat / 4)).part.heat);
   const unit = v => { const l = Math.hypot(...v) || 1; return v.map(x => x / l); };

@@ -55,9 +55,18 @@
   };
 
   /* ---------- the ground: what stops sight, rounds and feet ---------- */
+  /**
+   * What a pane is made of: 'mirror', 'laminated', 'tempered' or 'plain'. Glass that turns to milk has a film inside. For the rest it goes by the rule builders follow for glass somebody could walk into (International Building Code, 2406.4.3):
+   * larger than 9 square feet, its lower edge less than 18 inches above the floor, its upper edge more than 36, and somewhere to walk within 36 inches. Such a pane has to be safety glass.
+   */
+  function glassOf(p, floorAt) {
+    if (p.is === 'mirror') return 'mirror'; if (p.milk) return 'laminated';
+    const lo = p.at.map((v, k) => Math.min(v, p.to[k])), hi = p.to.map((v, k) => Math.max(v, p.at[k])), x = (lo[0] + hi[0]) / 2, z = (lo[2] + hi[2]) / 2, w = Math.max(hi[0] - lo[0], hi[2] - lo[2]), h = hi[1] - lo[1], floors = [1.5, -1.5].map(s => floorAt(x + p.way[0] * s, z + p.way[2] * s)).filter(y => y <= lo[1] + .5); if (!floors.length) return 'plain';
+    const low = lo[1] - Math.max(...floors); return w * h > 9 && low < 1.5 && low + h > 3 ? 'tempered' : 'plain';
+  }
   /** Everything solid in a place, sorted into squares so that a line only meets what is near it. */
   function groundOf(map, floorAt) {
-    const G = 4, { x0, x1, z0, z1 } = map.size, X = x0 - 8, Z = z0 - 8, nx = Math.ceil((x1 - x0 + 16) / G), nz = Math.ceil((z1 - z0 + 16) / G), panes = (map.panes ?? []).map((p, i) => ({ i, id: p.id ?? i, is: p.is, at: p.at.map((v, k) => Math.min(v, p.to[k])), to: p.to.map((v, k) => Math.max(v, p.at[k])), way: p.way, hits: 0, broken: false, pane: p }));
+    const G = 4, { x0, x1, z0, z1 } = map.size, X = x0 - 8, Z = z0 - 8, nx = Math.ceil((x1 - x0 + 16) / G), nz = Math.ceil((z1 - z0 + 16) / G), panes = (map.panes ?? []).map((p, i) => ({ i, id: p.id ?? i, is: p.is, at: p.at.map((v, k) => Math.min(v, p.to[k])), to: p.to.map((v, k) => Math.max(v, p.at[k])), way: p.way, hits: 0, broken: false, kind: glassOf(p, floorAt), pane: p }));
     const overlaps = (a, b) => [0, 1, 2].every(k => a.at[k] < b.to[k] + .05 && a.to[k] > b.at[k] - .05), S = map.solids.filter(s => s.is !== 'glass' || !panes.some(p => p.is === 'glass' && overlaps(s, p))).map(s => ({ ...s, at: s.at.map((v, k) => Math.min(v, s.to[k])), to: s.to.map((v, k) => Math.max(v, s.at[k])) })); /* ways that are shut at first */ const gates = (map.gates ?? []).map((q, i) => ({ is: q.is, at: [...q.at], to: [...q.to], gate: i, feet: q.feet })); S.push(...gates);
     const squares = Array.from({ length: nx * nz }, () => []), n = S.length, B = new Float64Array(n * 6), clearGlass = new Uint8Array(n), last = new Int32Array(n); let turn = 0; S.forEach((s, i) => { B.set([...s.at, ...s.to], i * 6); clearGlass[i] = +(s.is === 'glass' || !!s.feet && s.gate != null); for (let a = Math.max(0, Math.floor((s.at[0] - X) / G)); a <= Math.min(nx - 1, Math.floor((s.to[0] - X) / G)); a++) for (let c = Math.max(0, Math.floor((s.at[2] - Z) / G)); c <= Math.min(nz - 1, Math.floor((s.to[2] - Z) / G)); c++) squares[c * nx + a].push(i); });
     const levels = map.levels ?? [], out = { far: 0, i: -1, axis: 1, sign: 1, box: null }, live = { veil: null, moving: null, smoke: null }; /* what a house that moves adds, from wits.js: moving() gives boxes that are in the way just now, veil(a, b) whether a shut door or white glass hides one place from another */
@@ -306,8 +315,8 @@
       if (!G.hush) heardAt = job.t;
     }
     /** A round through glass, or into a mirror: it cracks, and after enough of that it falls. */
-    function crackPane(q, at, way, much) { if (q.broken) return; q.hits += much; const gone = q.hits >= 1; if (gone) smashPane(q, at, way); else say('pane', { id: q.id, at, way, broken: false }); }
-    function smashPane(q, at, way) { if (q.broken) return; q.broken = true; say('pane', { id: q.id, at: at ?? q.at.map((v, i) => (v + q.to[i]) / 2), way: way ?? q.way ?? [0, 0, 1], broken: true }); }
+    function crackPane(q, at, way, much) { if (q.broken) return; q.hits += much; const gone = q.hits >= 1 || q.kind === 'tempered' /* it is all under tension: the first hole ends it */; if (gone) smashPane(q, at, way); else say('pane', { id: q.id, at, way, broken: false, kind: q.kind }); }
+    function smashPane(q, at, way) { if (q.broken) return; q.broken = true; say('pane', { id: q.id, at: at ?? q.at.map((v, i) => (v + q.to[i]) / 2), way: way ?? q.way ?? [0, 0, 1], broken: true, kind: q.kind }); }
 
     /* ---------- you ---------- */
     /** What a hit does to you. The lining takes most of a pistol round while it lasts. No single hit ends you from a whole quarter up, and a second one right after counts for less. */
@@ -621,6 +630,6 @@
     return { step, me, log };
   }
 
-  const core = { open, PATCH, HEALS, LEVELS, GUNS, WHO, LAST, SHOP, SAYS, player, PLAYERS, groundOf, gridOf, coversOf, rods, touch, STEP };
+  const core = { open, PATCH, HEALS, LEVELS, GUNS, WHO, LAST, SHOP, SAYS, player, PLAYERS, glassOf, groundOf, gridOf, coversOf, rods, touch, STEP };
   if (node) module.exports = core; root.Contract = core;
 })(globalThis);
