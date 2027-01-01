@@ -929,9 +929,16 @@ float shadow(int t,vec3 p){vec4 q=uCastM[t]*vec4(p,1.);if(q.w<=.02)return 1.;vec
 /* the same for a place in the air, with one look instead of ${TAPS} */
 float through(int t,vec3 p){vec4 q=uCastM[t]*vec4(p,1.);if(q.w<=.02)return 1.;vec3 s=q.xyz/q.w;vec4 r=uCastR[t];if(any(lessThan(s.xy,r.xy))||any(greaterThan(s.xy,r.zw)))return 1.;return texture(uCast,s);}`;
   /* By day. uShade: how far the sun sees, all of the place in one picture. uShadeM: where in it a point lies. uShadeR: how far apart its looks are, in the picture, and how far a point is moved off its own surface first, in feet, so that nothing throws a shadow on itself. Where the picture ends, the sun shines */
-  const SHADE = `
+  const SHADE = shadeOf(false), SHADE4 = shadeOf(true);
+  function shadeOf(few) { return `
 uniform highp sampler2DShadow uShade;uniform mat4 uShadeM;uniform vec3 uShadeR;
-float sunny(vec3 p){vec3 q=(uShadeM*vec4(p,1.)).xyz;if(any(lessThan(q,vec3(.001)))||any(greaterThan(q,vec3(.999))))return 1.;vec2 e=uShadeR.xy;return texture(uShade,q)*.24+(texture(uShade,q+vec3(e.x,e.y*.4,0.))+texture(uShade,q+vec3(-e.x,-e.y*.4,0.))+texture(uShade,q+vec3(-e.x*.4,e.y,0.))+texture(uShade,q+vec3(e.x*.4,-e.y,0.)))*.19;}`;
+float sunny(vec3 p){vec3 q=(uShadeM*vec4(p,1.)).xyz;if(any(lessThan(q,vec3(.001)))||any(greaterThan(q,vec3(.999))))return 1.;
+  vec2 z=vec2(textureSize(uShade,0)),u=q.xy*z,b=floor(u+.5),s=u+.5-b;b-=.5;      /* along the grid of the picture: no teeth, whatever way the edge runs */
+  ${few ? `vec2 w0=3.-2.*s,w1=1.+2.*s,a=(b+(2.-s)/w0-1.)/z,c=(b+s/w1+1.)/z;
+  return (w0.x*w0.y*texture(uShade,vec3(a,q.z))+w1.x*w0.y*texture(uShade,vec3(c.x,a.y,q.z))+w0.x*w1.y*texture(uShade,vec3(a.x,c.y,q.z))+w1.x*w1.y*texture(uShade,vec3(c,q.z)))/16.;` : `vec2 w0=4.-3.*s,w2=1.+3.*s,a=(b+(3.-2.*s)/w0-2.)/z,m=(b+(3.+s)/7.)/z,c=(b+s/w2+2.)/z;
+  return (w0.y*(w0.x*texture(uShade,vec3(a,q.z))+7.*texture(uShade,vec3(m.x,a.y,q.z))+w2.x*texture(uShade,vec3(c.x,a.y,q.z)))
+    +7.*(w0.x*texture(uShade,vec3(a.x,m.y,q.z))+7.*texture(uShade,vec3(m,q.z))+w2.x*texture(uShade,vec3(c.x,m.y,q.z)))
+    +w2.y*(w0.x*texture(uShade,vec3(a.x,c.y,q.z))+7.*texture(uShade,vec3(m.x,c.y,q.z))+w2.x*texture(uShade,vec3(c,q.z))))/144.;`}}`; }
   /* Every loop here runs up to a number written in the program, and leaves early with break, never with continue. One that runs up to a number that can change is made twice as slow by what browsers add to keep it from running forever. */
   /* Other lights that come and go: shots, and the lights on guns. dark: with their shadows, and the light that comes back off what they hit. */
   const extraOf = dark => `
@@ -960,7 +967,7 @@ void main(){int i=int(aI.x);vN=aN;vP=swing(aP,i,vN);vU=aU;vL=aL;vF=aF.xy;uvec2 e
   /* What a surface shows you. LITE is what mirrors, wet floors and the pictures of rooms make do with. */
   /* lit: with the light of guns and shots. Most frames have none, and just having them in the program costs a tenth of a frame, so there are two of it */
   const placeFS = (lite, lit, rain, sun) => `${TOP}${lite ? '#define LITE\n' : lit ? '#define LIT\n' : ''}${rain ? '#define RAIN\n' : ''}${sun ? '#define SUN\n' : ''}in vec3 vP,vN;in vec2 vU,vL,vF;flat in uint vI;out vec4 o;
-uniform sampler2DArray uLight,uStuff,uBump;uniform sampler2D uFine,uPlan,uParts;uniform vec3 uScale,uLevel;uniform vec4 uPlanA;${AIRY}${sun ? SHADE : ''}${lite ? EXTRA : CAST + extraOf(true)}
+uniform sampler2DArray uLight,uStuff,uBump;uniform sampler2D uFine,uPlan,uParts;uniform vec3 uScale,uLevel;uniform vec4 uPlanA;${AIRY}${sun ? lite ? SHADE4 : SHADE : ''}${lite ? EXTRA : CAST + extraOf(true)}
 uniform vec4 uRedA[6],uRedB[6],uRedC[8],uRedY[2];uniform float uReds;
 /* how red the water is at a place: patches that stay near where the blood fell, and clouds of what fell last, all torn into threads by the slow drift of the water. up: how far above the basin still counts, for what a fountain throws up */
 #ifdef SUN

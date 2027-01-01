@@ -55,6 +55,8 @@
   const height = (x, z) => look(x, z)[0];
   /** What the ground is, for hooves: sand, gravel or rock. */
   const kind = (x, z) => { const q = look(x, z); return q[3] > .35 ? 'rock' : q[2] > .42 ? 'sand' : 'gravel'; };
+  /** How loose the sand is, 0 to 1: the wind packs it on the side it comes from and lets it lie on the other, below the crest. Gravel, rock, salt and the river bed are firm. An estimate. */
+  const loose = (x, z) => { const q = look(x, z); if (q[3] > .35 || q[2] < .2) return 0; const down = height(x - ALONG[0] * 5, z - ALONG[1] * 5) - height(x + ALONG[0] * 5, z + ALONG[1] * 5); return q[2] * mix(.35, 1, smooth(.2, 2.2, down)); };
   /** Which way somebody rides best at a place on the way: past the fort, not through its walls. */
   const lane = z => mid(z) + (z > 4180 && z < 4480 ? -38 * smooth(4180, 4240, z) * (1 - smooth(4420, 4480, z)) : 0) + (river(z) - mid(z)) * bed(z);
 
@@ -297,7 +299,7 @@
     Din.SOUNDS.motor = { reach: () => 60, len: () => .55, first: 0, loud: () => .10, wet: () => .1, make(v, { hard = .5 }) { const f = 46 + 46 * hard, l = [[0, 0], [.10, .22], [.42, .20], [.55, 0]], m = v.filter('lowpass', 480 + 500 * hard, .7); v.tone('sawtooth', f * v.vary(1, .02), l, m); v.tone('square', f * .5, l.map(([t, y]) => [t, y * .5]), m); v.air(l.map(([t, y]) => [t, y * .5]), v.filter('bandpass', 700, .5)); } };
   }
 
-  const place = { id: 'dunes', name: 'The Long Sand', place: 'Outside the far gate', say: 'Open desert, a gray stallion, and one free hand. They ride too. It ends at the well, seven thousand feet from here.', LONG, mid, wide, lane, STRETCHES, height, look, kind, things, walls, GATE, FORT, GROVE, DITCHES, WAVES, posts, light, WIND, river, bed, shapes, rigs, trucks, layTruck, liftTruck, bearTruck, easeTruck, fixed, poseTruck, meetsTruck, harmTruck, sinksTruck, shade: { ground: GROUND, thing: THING, extra: EXTRA }, voices, dust, start: { x: 0, z: 2, yaw: 0 }, end: { x: GROVE.x + 1, z: GROVE.z - 14 } };
+  const place = { id: 'dunes', name: 'The Long Sand', place: 'Outside the far gate', say: 'Open desert, a gray stallion, and one free hand. They ride too. It ends at the well, seven thousand feet from here.', LONG, mid, wide, lane, STRETCHES, height, look, kind, loose, things, walls, GATE, FORT, GROVE, DITCHES, WAVES, posts, light, WIND, river, bed, shapes, rigs, trucks, layTruck, liftTruck, bearTruck, easeTruck, fixed, poseTruck, meetsTruck, harmTruck, sinksTruck, shade: { ground: GROUND, thing: THING, extra: EXTRA }, voices, dust, start: { x: 0, z: 2, yaw: 0 }, end: { x: GROVE.x + 1, z: GROVE.z - 14 } };
   const core = { truckOf, place, use(F, z, small) { truck1 = F ? truckOf(F, z, small) : null; net = null; return truck1; }, soft, dune, sands };
   if (typeof module === 'object') module.exports = core; root.Dunes = core;
 })(globalThis);
