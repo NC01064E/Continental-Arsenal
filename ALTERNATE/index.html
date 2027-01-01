@@ -1023,7 +1023,9 @@ function clock() {
   const m = Math.ceil((nextSweep() - Date.now()) / 6e4), t = m < 60 ? `in ${m} min` : `in ${Math.floor(m / 60)} hr ${m % 60} min`, stale = !F.sweptAt || Date.now() - Date.parse(F.sweptAt) > F.settings.staleHours * 36e5;
   $('#next').textContent = stale ? 'Prices are old' : `Next check ${t}`; $$('[data-next]').forEach(e => e.textContent = t); $('.wire').classList.toggle('stale', stale);
   $('#banner').innerHTML = stale ? html`<div class="banner" role="status">${icon('warn')}<p><b>Excommunicado.</b> ${F.sweptAt ? `Prices were last checked ${ago(F.sweptAt)}` : 'Prices have never been checked'}. ${WEB ? 'Check with the store before you rely on one.' : html`Double-click <code>Refresh prices.command</code> to bring them back.`}</p></div>`.s : '';
+  document.documentElement.style.setProperty('--notice', `${$('#banner').offsetHeight}px`); /* the picture of a weapon gives that much on a phone (cinema.css), so the buttons under it stay in sight */
 }
+addEventListener('resize', clock);
 function adopt(next) {
   if (!next || next.generatedAt === F?.generatedAt) return false;
   const old = F; F = next;
@@ -1554,7 +1556,7 @@ function armPage(b, tab) {
   };
   const peers = b.compare.map(buildOf).filter(Boolean).map(x => { const ax = aim(x); return { b: x, a: ax, g: drawable(x) ? assembleArm(x, ax.picks) : null, best: bestOfModel(x, 1)[0] }; });
   const size = peers.filter(x => x.g), space = size.length ? [0, 1].map(i => Math.max(...size.map(x => x.g.frame[i + 2] - x.g.frame[i])) + 24) : null;
-  return html`<section class="wrap" data-c="${cat}"><nav class="back" aria-label="${catName(cat)}"><a href="${path('', cat)}">← All ${catName(cat).toLowerCase()}</a><div>${near2.map((x, i) => x ? html`<a href="#/build/${slug(x)}">${i ? '' : '← '}${x.codename}${i ? ' →' : ''}</a>` : '')}</div></nav>
+  return html`<section class="wrap" data-c="${cat}"><nav class="back" aria-label="${catName(cat)}"><a href="${path('', cat)}" aria-label="All ${catName(cat).toLowerCase()}">← All<span class="wide"> ${catName(cat).toLowerCase()}</span></a><div>${near2.map((x, i) => x ? html`<a href="#/build/${slug(x)}">${i ? '' : '← '}<span>${x.codename}</span>${i ? ' →' : ''}</a>` : '')}</div></nav>
   <div class="head"><div><h2 class="title">${b.codename}</h2><p>${b.title}. ${PLAIN.has(cat) && cat !== 'swords' ? main.options.length > 1 ? `Shown: ${verName(b, main.sku)}.` : '' : gist(main.part) ? `${/"/.test(verName(b, main.sku)) ? '' : `${verName(b, main.sku)}: `}${gist(main.part)}.` : ''}</p></div></div>${tab ? '' : stage(b, a)}${setupBar(b, a, range)}${knife ? '' : tabs(b, range ? 'range' : '')}
   ${range ? rangePage(b, a) : html`<div class="cfg"><div>
     <section class="grp"><h3>Best three prices</h3><p>For the version you pick here, from every store I can read.</p>${slotRow(b, main, trouble.get(main.role))}<div style="margin-top:12px">${deals(b, main.sku)}</div></section>
@@ -1622,6 +1624,7 @@ function proofPage(b, a) {
 <script src="price-wire/traits.js"></script>
 <script src="price-wire/house.js"></script>
 <script src="price-wire/maps.js"></script>
+<script src="price-wire/falls.js"></script>
 <script src="price-wire/legs.js"></script>
 <script src="price-wire/bodies.js"></script>
 <script src="price-wire/hair.js"></script>
