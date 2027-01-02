@@ -94,14 +94,20 @@
   /* ---------- the picture ---------- */
   let grains = null, wanted = false; const small = typeof navigator !== 'undefined' && navigator.maxTouchPoints > 1 && Math.min(screen.width, screen.height) < 900;
   root.Grains = photo => { wanted = photo; };
+  /** All close-ups from one picture, four numbers a point. A helper gets it as text: nothing from out here. */
+  async function unpack(photo, K, small) { const map = await createImageBitmap(await (await fetch(photo)).blob()), n = small ? map.width >> 3 : map.width >> 2, x = new OffscreenCanvas(n * 4, n * K).getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.drawImage(map, 0, 0, n * 4, n * K); map.close?.(); const d = x.getImageData(0, 0, n * 4, n * K).data, o = new Uint8Array(n * n * K * 4); for (let k = 0; k < K; k++) for (let y = 0; y < n; y++) for (let i = 0; i < n; i++) for (let c = 0; c < 4; c++) o[((k * n + y) * n + i) * 4 + c] = d[((k * n + y) * n * 4 + c * n + i) * 4]; return { o, n, K }; }
+  /** The same in a helper: no picture waits for it. */
+  const aside = (...a) => new Promise((ok, no) => {
+    const w = new Worker(URL.createObjectURL(new Blob([`${unpack};onmessage=e=>unpack(...e.data).then(r=>postMessage(r,[r.o.buffer]))`]))), end = f => v => { w.terminate(); f(v.data); };
+    setTimeout(end(no), 8e3, a); w.onmessage = end(ok); w.onerror = end(no); w.postMessage(a);
+  });
   /** Before anything is drawn: the close-ups on texture unit 7. Until they have arrived a single plain point, and uGrains 0. Whoever only looks at guns never fetches them: item() asks for them with the first sword, knife or sight. */
   function light(gl, u) {
     if (!u.uGrain) return; if (!grains) {
       const plain = gl.createTexture(); gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D_ARRAY, plain); gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.RGBA8, 1, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([128, 128, 255, 128])); gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.NEAREST); grains = { t: plain, on: 0 };
     }
     if (grains.ask === 1) { grains.ask = 2;
-      const s = document.createElement('script'); s.src = `${base}grains.js`; s.onerror = () => s.remove(); s.onload = async () => { s.remove(); try {
-        const map = await createImageBitmap(await (await fetch(wanted)).blob()), K = GRAINS.length, n = small ? map.width >> 3 : map.width >> 2, x = new OffscreenCanvas(n * 4, n * K).getContext('2d', { willReadFrequently: true }); wanted = true; x.imageSmoothingQuality = 'high'; x.drawImage(map, 0, 0, n * 4, n * K); map.close?.(); const d = x.getImageData(0, 0, n * 4, n * K).data, o = new Uint8Array(n * n * K * 4); for (let k = 0; k < K; k++) for (let y = 0; y < n; y++) for (let i = 0; i < n; i++) for (let c = 0; c < 4; c++) o[((k * n + y) * n + i) * 4 + c] = d[((k * n + y) * n * 4 + c * n + i) * 4]; grains.next = { o, n, K };
+      const s = document.createElement('script'); s.src = `${base}grains.js`; s.onerror = () => s.remove(); s.onload = async () => { s.remove(); try { const photo = wanted, K = GRAINS.length; wanted = true; grains.next = await aside(photo, K, small).catch(() => unpack(photo, K, small));
       } catch (e) { console.warn('Grains:', e.message); } }; document.head.append(s);
     }
     if (grains.next) { const { o, n, K } = grains.next; grains.next = null; gl.deleteTexture(grains.t); const t = grains.t = gl.createTexture(); gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D_ARRAY, t); gl.texStorage3D(gl.TEXTURE_2D_ARRAY, Math.log2(n) + 1, gl.RGBA8, n, n, K); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, 0, n, n, K, gl.RGBA, gl.UNSIGNED_BYTE, o); gl.generateMipmap(gl.TEXTURE_2D_ARRAY); gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); const more = gl.getExtension('EXT_texture_filter_anisotropic'); if (more) gl.texParameterf(gl.TEXTURE_2D_ARRAY, more.TEXTURE_MAX_ANISOTROPY_EXT, 4); grains.on = 1; }
